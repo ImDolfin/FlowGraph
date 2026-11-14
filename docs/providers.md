@@ -1,6 +1,6 @@
 # Runtime providers and binding context
 
-Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The package does not yet mount an editor, resolve general bindings or execute other providers.
+Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The [workbench](workbench.md) owns mounting/layout, and [graph feedback setters](graph.md#policy-and-feedback) accept detached annotation/diagnostic snapshots. General binding resolution and other provider execution remain future work.
 
 ## Binding context and panel state
 

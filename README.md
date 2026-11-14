@@ -1,10 +1,10 @@
 # FlowGraph
 
-FlowGraph provides independent contracts and local document editing for schema-driven browser graph authoring.
+FlowGraph provides independent contracts, local document editing and a mountable graph workbench for schema-driven browser authoring.
 
 An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. Focused provider interfaces connect persistence, options, validation, actions and observations.
 
-`serializeContract` and `parseContract` check strict JSON data and supported envelope versions while preserving unknown content. `DocumentModel` adds atomic edits, schema defaults, clipboard and undo/redo with synchronous application policy. Rendering and operation execution remain future work.
+`serializeContract` and `parseContract` check strict JSON data and supported envelope versions while preserving unknown content. `DocumentModel` adds atomic edits, defaults, clipboard and undo/redo with synchronous application policy. `mountWorkbench` creates isolated graph/panel views with gestures, catalogs, docking, preferences and disposal. Inspector fields and operation execution remain future work.
 
 ```typescript
 import { WIRE_FORMAT_VERSION, serializeContract, type EditorDocument } from "@flowgraph/editor";
@@ -21,7 +21,7 @@ const document: EditorDocument = {
 const json = serializeContract(document);
 ```
 
-See [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
+See [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
 ## Development
 
@@ -29,8 +29,10 @@ Use Node.js 24+ and npm 11+ from this repository root:
 
 ```powershell
 npm.cmd ci
+npm.cmd exec -- playwright install chromium
 npm.cmd run verify
 npm.cmd run pack
+npm.cmd run start
 ```
 
 Use `npm` instead of `npm.cmd` on Linux or macOS. See [development](docs/development.md) for build, tests and package verification.

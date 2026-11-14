@@ -6,13 +6,16 @@ Run commands from this repository root with Node.js 24+ and npm 11+. The reposit
 
 ```powershell
 npm.cmd ci
+npm.cmd exec -- playwright install chromium
 npm.cmd run build
 npm.cmd test
 ```
 
 `npm.cmd run verify` runs the build and tests together. On Linux/macOS use `npm`.
 
-Contract and editing tests exercise neutral schema/document data, unknown-content preservation, exact paths/defaults, transactions, clipboard, selection and history. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history through its ESM entry, and type-checks the consumer against its declarations. Installation of that consumer uses only the local tarball. The temporary consumer is removed after the test.
+Contract, editing, graph and layout tests exercise neutral data, unknown-content preservation, defaults, history, graph presentation/permissions and geometry. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history, and type-checks installed declarations. Real Chromium checks exercise that artifact's graph/panel gestures, initial anchors, keyed DOM retention, catalogs, feedback, responsive layout, multiple mounts and disposal. Consumer installation uses only the local tarball, and its temporary directory is removed after testing. Browser tooling is a development dependency; binaries use the normal external browser cache.
+
+`npm.cmd run start` builds and serves the independent two-workbench example at http://127.0.0.1:5173. Set `PORT` to choose another port. This uses the repository's built ESM package and requires no backend. Stop the server with Ctrl+C.
 
 ## Package
 
@@ -28,4 +31,4 @@ Only built library files, the package manifest, and package readme belong in the
 
 The repository workflow verifies installation, build/tests, and packaging on Windows and Linux with Node.js 24. It uses the documented [checkout](https://github.com/actions/checkout) and [setup-node](https://github.com/actions/setup-node) actions.
 
-The same root scripts run locally and in CI. No application repository is checked out or referenced.
+CI installs Chromium with `npx playwright install --with-deps chromium` before verification. The same root scripts run locally and in CI. No application repository is checked out or referenced.

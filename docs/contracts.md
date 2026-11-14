@@ -1,6 +1,6 @@
 # Schema and document contracts
 
-`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers and a [local document model](editing.md). Rendering, general binding evaluation and operation execution are not implemented yet. [Providers](providers.md) defines the separate runtime seams.
+`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers, a [local document model](editing.md) and a [mountable workbench](workbench.md) with [graph editing](graph.md). Inspector contents, general binding evaluation and operation execution are not implemented yet. [Providers](providers.md) defines the separate runtime seams.
 
 ## Versions and ownership
 
@@ -66,6 +66,8 @@ Bindings compose literal JSON, context paths, objects and arrays. They contain n
 `serializeContract(value)` checks strict JSON integrity and the envelope's kind, nonempty string ID and supported version, then returns JSON text. `parseContract(text)` performs the same checks after parsing and returns a raw `JsonObject`, retaining unknown keys. A successful parse is not a typed `EditorDocument` or `EditorSchema` validation result.
 
 The helpers do not check required graph arrays, type references, ID uniqueness, paths, port compatibility, operation bindings or `ValueShape` constraints. They do not resolve defaults or mutate content.
+
+`cloneJson(value)` clones strict JSON data without requiring a schema/document envelope. It shares the same lossy-value rejection rules and is suitable for detached annotations or authoring data. Exact path reading and structural equality use one shared implementation across editing and graph presentation.
 
 Numbers must be finite. Objects must be plain data objects or have a null prototype; arrays must use the standard array prototype, be dense and contain only indexed elements. Undefined values, functions, symbols/symbol properties, cycles, accessors, non-enumerable data properties and runtime objects such as dates are rejected. JSON keys including `__proto__` remain data. Unknown valid JSON values survive the round trip. Object identity, shared references and original text formatting are not preserved.
 

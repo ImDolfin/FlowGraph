@@ -1,0 +1,77 @@
+import type { EditorDocument } from "../contracts/document.js";
+import type { DockSide } from "../contracts/panels.js";
+import type { EditorSchema } from "../contracts/schema.js";
+import type { DocumentModel } from "../editing/document-model.js";
+import type { DocumentModelOptions } from "../editing/types.js";
+import type { PanelLayoutState } from "./layout/types.js";
+import type { Annotation, Diagnostic } from "../contracts/providers.js";
+import type { GraphViewSnapshot } from "../graph/types.js";
+
+/** Editor preferences kept outside authored graph data. */
+export interface WorkbenchPreferences {
+  readonly snapNodesToGrid: boolean;
+  readonly graphGridSize: number;
+  readonly reduceMotion: boolean;
+}
+
+/** Minimal optional storage for scoped workbench preferences and geometry. */
+export interface WorkbenchStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Inputs to one independently owned editor shell. */
+export interface WorkbenchOptions {
+  readonly schema: EditorSchema;
+  readonly document: EditorDocument;
+  readonly documentOptions?: DocumentModelOptions;
+  readonly preferences?: Partial<WorkbenchPreferences>;
+  /** Persistence is enabled only with an explicit storage object and storage key. */
+  readonly storage?: WorkbenchStorage;
+  readonly storageKey?: string;
+}
+
+/** Detached panel visibility and geometry; IDs come directly from schema. */
+export interface WorkbenchPanelState {
+  readonly visible: boolean;
+  readonly layout: PanelLayoutState;
+}
+
+/** Detached instance UI state, separate from document history. */
+export interface WorkbenchUiSnapshot {
+  readonly panels: Readonly<Record<string, WorkbenchPanelState>>;
+  readonly panelOrder: readonly string[];
+  readonly preferences: WorkbenchPreferences;
+  readonly compact: boolean;
+  readonly toolbarCollapsed: boolean;
+}
+
+/** Public lifetime and state boundary of a mounted workbench shell. */
+export interface Workbench {
+  /** Owned host element with an open shadow root; disposal removes only this element. */
+  readonly root: HTMLElement;
+  readonly model: DocumentModel;
+  readonly uiSnapshot: WorkbenchUiSnapshot;
+  /** Detached graph viewport/navigation state, or null when no graph panel is declared. */
+  readonly graphSnapshot: GraphViewSnapshot | null;
+  /** Reconciles schema panels and schedules their current layout after external model changes. */
+  refresh(): void;
+  /** Changes visibility without discarding floating geometry. */
+  setPanelVisible(id: string, visible: boolean): void;
+  /** Moves a panel to an edge or floating placement, optionally beside another edge panel. */
+  dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: "before" | "after"): void;
+  /** Restores schema-defined geometry and ordering, preserving panel visibility and preferences. */
+  resetLayout(): void;
+  /** Updates supported preferences; invalid values leave the corresponding preference unchanged. */
+  setPreferences(preferences: Partial<WorkbenchPreferences>): void;
+  /** Returns the owned content region for a declared panel; feature renderers own its children. */
+  panelBody(id: string): HTMLElement;
+  /** Supplies a detached annotation snapshot addressed only by authored identities. */
+  setAnnotations(annotations: readonly Annotation[]): void;
+  /** Supplies detached validation issues for graph feedback without invoking validation. */
+  setDiagnostics(diagnostics: readonly Diagnostic[]): void;
+  /** Fits all nodes, or only selected nodes, without changing authored positions/history. */
+  fitGraph(selectionOnly?: boolean): void;
+  /** Releases listeners, observers, queued layout work and the owned root; safe to repeat. */
+  dispose(): void;
+}

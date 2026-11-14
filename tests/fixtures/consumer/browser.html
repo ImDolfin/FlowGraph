@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowGraph workbench consumer</title>
+<style>
+  body { margin: 0; background: #e5e9ef; }
+  .mount { width: min(1400px, 100%); height: 700px; margin-bottom: 20px; }
+  #host-control { background: rgb(241, 211, 107); }
+</style>
+<script type="importmap">{"imports":{"@flowgraph/editor":"./node_modules/@flowgraph/editor/dist/index.js"}}</script>
+<button id="host-control">Host control</button>
+<div id="one" class="mount"></div>
+<div id="two" class="mount"></div>
+<script type="module" src="./browser.mjs"></script>
+</html>

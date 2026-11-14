@@ -1,0 +1,59 @@
+# Graph editing
+
+A built-in `graph` panel mounts the graph view inside the [workbench](workbench.md). Nodes, ports, blocks, connections and creation catalogs come from the current schema/document. A built-in `catalog` panel exposes the same node and selection-compatible block creation commands.
+
+## Presentation and identity
+
+- Explicit node labels take precedence over `NodeSchema.appearance.title`; empty or nontext titles fall back to the definition label and type key. Subtitle and badge bindings are exact entity-relative own-property paths. Static badge options compare raw JSON values without coercion.
+- Connection captions combine the source-port label and connection definition label. Captions fit the available space between cards; shortened labels retain their full accessible text and tooltip. Blocks use their definition labels, falling back to unavailable type keys. Slots retain authored array order; phase or traversal values never change that order.
+- Named slots show compact block rows, an overflow count and native scrolling to every row. Add, reorder, select and remove controls work for node-owned and connection-owned blocks.
+- Unknown definitions and slot content remain visible. A referenced missing port is a disabled display anchor. Missing definitions never authorize deleting or normalizing authored content.
+- Null node positions use deterministic display-only placement. Rendering does not apply defaults, author coordinates or create history entries.
+
+Cards, ports, block rows and connection groups reconcile by stable identity. Unchanged elements remain attached so refreshing selection or feedback preserves focused controls. Port centers are measured after cards enter the DOM; initial connections and later schema/position updates use those measured anchors.
+
+## Gestures and commands
+
+Select a card, block or connection directly. Ctrl/Meta-click adds or removes a node from the selection; dragging a selected node moves the explicitly selected nodes. Background left drag selects intersecting cards, with Ctrl/Meta adding to the existing selection. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the pointer; scrolling a block list retains native scrolling. Zoom is bounded between 0.45 and 1.8.
+
+Node movement previews stay outside the authored document until pointer release. A completed group move, its snapped anchor delta and all adapter effects form one transaction. Escape, pointer cancellation, refresh or disposal retires the preview. Pan, zoom, fitting and navigation remain instance UI state outside authored history.
+
+Drag a named output to a compatible input to create a connection. The selected connection type and effective schema rules determine availability. A saturated port cannot silently replace another route. **Reconnect** changes the selected connection's endpoints while retaining its identity, values and owned blocks. Escape, refresh or changing selection cancels armed reconnection. Dropping an output onto empty canvas opens a compatible node/input catalog; choosing an entry creates the node and route in one transaction. Dropping on an incompatible existing element shows an error.
+
+**Add node** and slot add controls open the full schema catalog. Right-clicking the background, a node or a connection opens only recently used compatible definitions; an empty recent list stays empty. Recent node/block keys are exact and case-sensitive, bounded to eight, and persist only through the workbench's explicit storage scope, under `flowgraph.graph.v1:<storageKey>`.
+
+| Key | Behavior |
+| --- | --- |
+| Ctrl/Meta+A | Select all nodes |
+| Ctrl/Meta+C / V | Copy / paste nodes or selected blocks |
+| Delete | Remove selected authored elements and incident connections |
+| Arrow keys / Shift+arrow | Nudge explicitly selected nodes by 8 / 32 canvas pixels |
+| M / Shift+M | Remove the primary target / clear selection |
+| Escape | Cancel an active gesture/menu, otherwise clear selection |
+| Ctrl/Meta+Z / Shift+Z / Y | Workbench undo / redo |
+
+Text controls keep native editing shortcuts. Clipboard duplication remaps declared identities and internal endpoints, clones opaque authored data and offsets repeated node pastes by 48 canvas pixels. Standalone block paste requires a compatible selected owner/slot.
+
+**Find node** filters visible titles, without adding implicit identity searches. **Jump** selects and centers its node. **Fit selection** includes the owning nodes of selected blocks/connections; **Fit all** also includes visible route labels, loops and connection-owned component cards. Back/Forward retains up to 30 selection/viewport navigation snapshots.
+
+## Policy and feedback
+
+UI preflight and final edits share the [local editing](editing.md) constraint implementation. Exported `getNodeRules`, `canCreateBlock`, `canCreateConnection`, `canPasteBlocks`, `getCompatibleNodeInputs` and `hasElementTarget` provide focused read-only queries. Probes do not invoke adapter policy, consume application IDs or change history. Final mutations always pass through `DocumentModel.transact` and `EditPolicy`; rejection remains visible without publishing partial changes or recording recent usage.
+
+Provide execution or validation display data through detached contracts:
+
+```ts
+workbench.setAnnotations([
+  { target: { kind: "node", id: "review" }, tone: "success", label: "Reviewed" },
+  { target: { kind: "connection", id: "accepted-link" }, tone: "info", label: "Current route" }
+]);
+workbench.setDiagnostics([
+  { target: { kind: "block", id: "check-1" }, severity: "warning", code: "evidence", message: "Confirm the evidence." }
+]);
+workbench.fitGraph();
+const navigation = workbench.graphSnapshot;
+```
+
+Each setter replaces its detached snapshot; empty arrays clear the corresponding feedback. Untargeted diagnostics apply to the document. Feedback targets stable document identities and never enters authored values or history. The graph interprets generic labels/tones/severity, without inspecting execution sessions or lifecycle enums. Callers supply current snapshots; mounting does not subscribe to observation providers. Subscription and frame retirement follow the separate [provider contract](providers.md#observations-and-disposal), whose consumer implementation remains future work.
+
+`graphSnapshot` is detached viewport/navigation state, or null when no graph panel is declared. External model changes still require `workbench.refresh()`. Inspector fields and generated custom-panel operations are separate features.

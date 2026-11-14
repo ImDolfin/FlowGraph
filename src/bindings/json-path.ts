@@ -1,0 +1,30 @@
+import type { JsonPath, JsonValue } from "../contracts/json.js";
+
+/** Compares detached JSON structurally, retaining exact key case and value types. */
+export function equalJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = Object.keys(left), b = Object.keys(right);
+  return a.length === b.length && a.every(key => Object.hasOwn(right, key) && equalJson((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
+}
+
+/** Reads an exact own-property path; missing values remain distinct from explicit null. */
+export function readPath(root: unknown, path: JsonPath): { found: boolean; value?: JsonValue } {
+  let value = root;
+  for (const key of path) {
+    checkPathKey(value, key);
+    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) return { found: false };
+    value = (value as Record<string | number, unknown>)[key];
+  }
+  return { found: true, value: value as JsonValue };
+}
+
+/** Enforces numeric array indices and exact string object keys for both reads and writes. */
+export function checkPathKey(container: unknown, key: string | number): void {
+  if (typeof key !== "string" && typeof key !== "number") throw new TypeError("Path segments must be strings or array indices.");
+  if (typeof key === "number" && (!Number.isSafeInteger(key) || key < 0)) throw new TypeError("Invalid array index.");
+  if (container !== null && typeof container === "object" && Array.isArray(container) !== (typeof key === "number")) {
+    throw new TypeError("Array paths require numeric indices; object paths require string keys.");
+  }
+}

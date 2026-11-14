@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { DocumentModel, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "@flowgraph/editor";
+import { DocumentModel, mountWorkbench, canCreateConnection, getNodeRules, hasElementTarget, cloneJson, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "@flowgraph/editor";
 import { schema, document } from "./workspace.mjs";
 
 assert.ok(import.meta.resolve("@flowgraph/editor").includes("/node_modules/@flowgraph/editor/"));
+assert.equal(typeof mountWorkbench, "function");
+assert.equal(canCreateConnection(schema, document, "link", { nodeId: "a", portId: "retry" }, { nodeId: "b", portId: "in" }), true);
+assert.ok(getNodeRules(schema, document, "a").ports.some(port => port.id === "retry"));
+assert.equal(hasElementTarget(document, { kind: "block", id: "note-1" }), true);
+assert.deepEqual(cloneJson(document), document);
 assert.equal(WIRE_FORMAT_VERSION, "1.0");
 assert.equal(isSupportedWireVersion("1.0"), true);
 assert.deepEqual(parseContract(serializeContract(schema)), schema);

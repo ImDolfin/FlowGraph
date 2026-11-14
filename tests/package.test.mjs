@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { verifyWorkbenchBrowser } from "./helpers/workbench-browser.mjs";
+import { verifyGraphBrowser } from "./helpers/graph-browser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -19,7 +21,7 @@ function run(script, args, cwd) {
   return result.stdout;
 }
 
-test("the packed library installs, imports and type-checks without development sources", async () => {
+test("the packed library installs, imports, type-checks and mounts without development sources", async context => {
   const npmCli = process.env.npm_execpath;
   assert.ok(npmCli, "Run tests through npm test.");
   const temporaryRoot = await realpath(tmpdir());
@@ -62,6 +64,9 @@ test("the packed library installs, imports and type-checks without development s
       path.join(consumer, "node_modules", ...manifest.name.split("/"), "package.json"), "utf8"
     ));
     assert.equal(installed.version, manifest.version);
+    assert.equal(installed.dependencies, undefined, "Browser tooling must remain development-only.");
+    await verifyWorkbenchBrowser(context, consumer);
+    await verifyGraphBrowser(context, consumer);
   } finally {
     assert.equal(path.dirname(await realpath(sandbox)), temporaryRoot);
     await rm(sandbox, { recursive: true, force: true });

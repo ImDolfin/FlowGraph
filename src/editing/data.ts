@@ -1,39 +1,14 @@
 import type { EditorDocument, EditorSelection, ElementTarget } from "../contracts/document.js";
 import type { JsonPath, JsonValue } from "../contracts/json.js";
 import type { EditorSchema } from "../contracts/schema.js";
-import { assertJson, serializeContract } from "../contracts/serialization.js";
+import { cloneJson, serializeContract } from "../contracts/serialization.js";
+import { checkPathKey as checkKey, equalJson as equal } from "../bindings/json-path.js";
+export { equalJson as equal, readPath as lookup } from "../bindings/json-path.js";
 
 export type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 
 export function clone<T>(value: T): Mutable<T> {
-  assertJson(value);
-  return JSON.parse(JSON.stringify(value)) as Mutable<T>;
-}
-
-export function equal(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  const a = Object.keys(left), b = Object.keys(right);
-  return a.length === b.length && a.every(key => Object.hasOwn(right, key) && equal((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
-}
-
-export function lookup(root: unknown, path: JsonPath): { found: boolean; value?: JsonValue } {
-  let value = root;
-  for (const key of path) {
-    checkKey(value, key);
-    if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) return { found: false };
-    value = (value as Record<string | number, unknown>)[key];
-  }
-  return { found: true, value: value as JsonValue };
-}
-
-function checkKey(container: unknown, key: string | number): void {
-  if (typeof key !== "string" && typeof key !== "number") throw new TypeError("Path segments must be strings or array indices.");
-  if (typeof key === "number" && (!Number.isSafeInteger(key) || key < 0)) throw new TypeError("Invalid array index.");
-  if (container !== null && typeof container === "object" && Array.isArray(container) !== (typeof key === "number")) {
-    throw new TypeError("Array paths require numeric indices; object paths require string keys.");
-  }
+  return cloneJson(value) as Mutable<T>;
 }
 
 export function write(root: unknown, path: JsonPath, value: JsonValue | undefined): void {

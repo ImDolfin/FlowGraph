@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createWorkbenchPreferences, restoreWorkbenchPreferences } from "../dist/workbench/preferences.js";
+import { createKeyboardShortcutHandler, isTextEditingTarget } from "../dist/workbench/keyboard-shortcuts.js";
+
+test("preference defaults are detached and restoration retains only supported own values", () => {
+  const first = createWorkbenchPreferences();
+  first.reduceMotion = true;
+  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, reduceMotion: false });
+  assert.deepEqual(restoreWorkbenchPreferences({ snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true }), {
+    snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true
+  });
+  for (const input of [null, [], "invalid", { graphGridSize: 17, snapNodesToGrid: "true", reduceMotion: 1 }, Object.create({ reduceMotion: true })]) {
+    assert.deepEqual(restoreWorkbenchPreferences(input), createWorkbenchPreferences());
+  }
+  const fallback = { snapNodesToGrid: true, graphGridSize: 32, reduceMotion: true };
+  assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize: NaN }, fallback), fallback);
+});
+
+test("text editing detection works across realms and recognizes contenteditable descendants", () => {
+  for (const tagName of ["input", "TEXTAREA", "select"]) assert.equal(isTextEditingTarget({ tagName }), true);
+  assert.equal(isTextEditingTarget({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(isTextEditingTarget({ tagName: "DIV" }), false);
+  assert.equal(isTextEditingTarget(null), false);
+});
+
+test("shortcuts match exact modifier combinations and suppress text input via composed paths", () => {
+  const calls = [];
+  const handler = createKeyboardShortcutHandler([{ key: "z", ctrlOrMeta: true, execute: () => calls.push("undo") }]);
+  const base = {
+    key: "Z", code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false,
+    target: { tagName: "DIV" }, preventDefault: () => calls.push("prevent")
+  };
+  assert.equal(handler({ ...base, composedPath: () => [{ tagName: "INPUT" }] }), false);
+  assert.equal(handler({ ...base, shiftKey: true }), false);
+  assert.equal(handler({ ...base, altKey: true }), false);
+  assert.equal(handler(base), true);
+  assert.equal(handler({ ...base, ctrlKey: false, metaKey: true }), true);
+  assert.deepEqual(calls, ["prevent", "undo", "prevent", "undo"]);
+});

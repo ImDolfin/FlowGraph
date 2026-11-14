@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FlowGraph workbench</title>
+  <style>
+    body { margin: 0; padding: 20px; color: #25374b; background: #e8edf3; font: 14px/1.5 system-ui,sans-serif; }
+    h1 { margin: 0; font-size: 22px; } h2 { font-size: 16px; margin: 24px 0 8px; }
+    p { max-width: 70ch; margin: 8px 0 18px; }
+    .workbench { height: 640px; width: 100%; min-width: 0; border-radius: 6px; overflow: hidden; }
+    .secondary { max-width: 960px; height: 500px; }
+  </style>
+  <script type="importmap">{"imports":{"@flowgraph/editor":"/dist/index.js"}}</script>
+</head>
+<body>
+  <h1>Asset review</h1>
+  <p>Select and move cards, connect named ports, or add a node from the graph toolbar. Right-click for recently used compatible definitions.</p>
+  <div id="review" class="workbench" aria-label="Review workbench"></div>
+  <h2>Comparison workspace</h2>
+  <p>This workspace keeps its own panels and preferences.</p>
+  <div id="comparison" class="workbench secondary" aria-label="Comparison workbench"></div>
+  <script type="module" src="/examples/workbench/main.mjs"></script>
+</body>
+</html>

@@ -1,9 +1,9 @@
 import {
-  DocumentModel, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
+  DocumentModel, mountWorkbench, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
   type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget,
   type DataOptionsProvider, type OperationProvider, type PersistenceProvider,
   type ValidationProvider, type ActionProvider, type ObservationProvider,
-  type EditPolicy, type OperationSchema, type OperationBinding, type PanelState
+  type EditPolicy, type OperationSchema, type OperationBinding, type PanelState, type Workbench, type GraphViewSnapshot
 } from "@flowgraph/editor";
 import { schema, document } from "./workspace.mjs";
 
@@ -29,6 +29,28 @@ model.transact("Create", draft => {
 });
 const currentDocument: EditorDocument = model.snapshot.document;
 const changed: boolean = model.undo();
+function createShell(container: HTMLElement): Workbench {
+  const shell = mountWorkbench(container, {
+    schema: schemaContract, document: documentContract,
+    documentOptions: { policy }, preferences: { reduceMotion: true },
+    storage: { getItem: () => null, setItem: () => {} }, storageKey: "example"
+  });
+  shell.setPanelVisible("assets", true);
+  shell.dockPanel("assets", "left", "types", "before");
+  shell.setPreferences({ graphGridSize: 28 });
+  shell.refresh();
+  shell.panelBody("assets").textContent = "";
+  const graph: GraphViewSnapshot | null = shell.graphSnapshot;
+  shell.setAnnotations([{ target: { kind: "node", id: "a" }, tone: "success", label: "Ready" }]);
+  shell.setDiagnostics([{ target: { kind: "block", id: "note-1" }, severity: "warning", code: "review", message: "Review" }]);
+  shell.fitGraph(true);
+  // @ts-expect-error Feedback uses detached generic tones.
+  shell.setAnnotations([{ target: { kind: "node", id: "a" }, tone: "active" }]);
+  void graph;
+  // @ts-expect-error Dock targets are declared edges or floating.
+  shell.dockPanel("assets", "service");
+  return shell;
+}
 // @ts-expect-error A draft target must refer to authored elements.
 model.transact("Bad target", draft => draft.remove({ kind: "session", id: "run" }));
 // @ts-expect-error Field edits accept JSON data only.
@@ -50,5 +72,5 @@ const invalidOperation: OperationSchema = {
 void [
   schemaContract, rawContract, supported, options, operations, persistence,
   validation, actions, observations, panelState, policy, selectionBinding,
-  invalidJson, invalidTarget, invalidOperation, currentDocument, changed
+  invalidJson, invalidTarget, invalidOperation, currentDocument, changed, createShell
 ];

@@ -10,3 +10,7 @@ export * from "./contracts/serialization.js";
 export * from "./editing/types.js";
 export { DocumentDraft } from "./editing/document-draft.js";
 export { DocumentModel } from "./editing/document-model.js";
+export { canCreateBlock, canCreateConnection, canPasteBlocks, getNodeRules, hasElementTarget, getCompatibleNodeInputs } from "./editing/permissions.js";
+export { mountWorkbench } from "./workbench/mount-workbench.js";
+export type { Workbench, WorkbenchOptions, WorkbenchStorage, WorkbenchPreferences, WorkbenchPanelState, WorkbenchUiSnapshot } from "./workbench/types.js";
+export type { GraphViewport, GraphViewSnapshot } from "./graph/types.js";

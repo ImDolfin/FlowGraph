@@ -1,0 +1,13 @@
+/** Instance canvas transform; authored coordinates remain independent of pan and zoom. */
+export interface GraphViewport {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+
+/** Detached graph navigation state, outside authored history and stored documents. */
+export interface GraphViewSnapshot {
+  readonly viewport: GraphViewport;
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+}

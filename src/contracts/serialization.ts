@@ -39,6 +39,12 @@ export function assertJson(value: unknown, ancestors = new Set<object>()): asser
   }
 }
 
+/** Clones strict JSON data without requiring an envelope; rejects lossy values instead of converting them. */
+export function cloneJson<T>(value: T): T {
+  assertJson(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function assertEnvelope(value: JsonValue): asserts value is JsonObject {
   if (value === null || Array.isArray(value) || typeof value !== "object") {
     throw new TypeError("A contract envelope must be an object.");

@@ -1,5 +1,7 @@
 # Examples
 
+Run `npm run start` from the repository root to open the independent two-workbench graph example at http://127.0.0.1:5173. The workbenches share inline schema/document inputs and keep separate models, graph navigation, layouts and stored preferences. The review graph demonstrates named ports, ordered blocks, schema presentation and detached feedback.
+
 Consumer examples belong in this directory and use the public package exports. Each runnable example documents its own setup and avoids application-specific backends.
 
-No runnable editor example is provided until the editor API is available. The existing package-consumer fixture lives under `tests/fixtures/consumer/`.
+The package-consumer fixture under `tests/fixtures/consumer/` also exercises the installed artifact in Chromium.

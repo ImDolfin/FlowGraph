@@ -1,0 +1,22 @@
+import type { Point } from "../../contracts/document.js";
+import type { GraphViewport } from "../types.js";
+import { worldPoint } from "../geometry.js";
+
+/** Changes zoom around a fixed canvas point while preserving its world position. */
+export function zoomAt(viewport: GraphViewport, point: Point, deltaY: number): GraphViewport {
+  const scale = Math.max(.45, Math.min(1.8, viewport.scale * (deltaY < 0 ? 1.08 : .92)));
+  const world = worldPoint(point, viewport);
+  return { x: point.x - world.x * scale, y: point.y - world.y * scale, scale };
+}
+
+/** Resolves one shared drag delta, optionally snapping the anchor node to the grid. */
+export function dragDelta(start: Point, delta: Point, enabled: boolean, size: number): Point {
+  if (!enabled || !Number.isFinite(size) || size <= 0) return { ...delta };
+  return { x: Math.round((start.x + delta.x) / size) * size - start.x, y: Math.round((start.y + delta.y) / size) * size - start.y };
+}
+
+/** Fits world bounds into a canvas without changing authored positions. */
+export function fitBounds(bounds: { left: number; top: number; width: number; height: number }, width: number, height: number, padding = 28): GraphViewport {
+  const scale = Math.max(.45, Math.min(1.8, Math.min(width / (bounds.width + padding * 2), height / (bounds.height + padding * 2))));
+  return { x: width / 2 - (bounds.left + bounds.width / 2) * scale, y: height / 2 - (bounds.top + bounds.height / 2) * scale, scale };
+}

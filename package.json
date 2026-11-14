@@ -1,6 +1,6 @@
 {
   "name": "@flowgraph/editor",
-  "version": "0.2.0-model.0",
+  "version": "0.4.0-graph.0",
   "private": true,
   "description": "Schema-driven browser graph editor.",
   "type": "module",
@@ -25,9 +25,11 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "verify": "npm test",
     "prepack": "npm run build",
-    "pack": "node scripts/pack.mjs"
+    "pack": "node scripts/pack.mjs",
+    "start": "npm run build && node scripts/preview.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "typescript": "7.0.2"
   }
 }
