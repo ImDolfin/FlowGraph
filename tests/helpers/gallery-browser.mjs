@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { copyFile } from "node:fs/promises";
+import path from "node:path";
+import { chromium, expect } from "@playwright/test";
+import { serveConsumer } from "./http-server.mjs";
+
+/** Exercises the neutral gallery solely through an independently installed package. */
+export async function verifyGalleryBrowser(parent, consumer) {
+  await copyFile(new URL("../../examples/gallery/catalog.json", import.meta.url), path.join(consumer, "gallery-catalog.json"));
+  await copyFile(new URL("../../examples/gallery/option-sources.json", import.meta.url), path.join(consumer, "gallery-options.json"));
+  await copyFile(new URL("../../examples/gallery/projection.mjs", import.meta.url), path.join(consumer, "gallery-projection.mjs"));
+  const server = await serveConsumer(consumer), browser = await chromium.launch();
+  try {
+    async function scenario(name, check, query = "") {
+      await parent.test(name, async () => {
+        const context = await browser.newContext({ viewport: { width: 1600, height: 1100 } });
+        const page = await context.newPage(), errors = []; page.on("pageerror", error => errors.push(error.message));
+        try {
+          await page.goto(new URL("gallery.html" + query, server.url).href);
+          await page.waitForFunction(() => window.galleryReady);
+          await check(page); assert.deepEqual(errors, []);
+        } finally { await context.close(); }
+      });
+    }
+    const field = (page, id) => page.locator("[data-inspector-field=" + JSON.stringify(id) + "]");
+    await scenario("gallery deep links edit real package controls and reset disposable state", async page => {
+      await expect(field(page, "LongText").locator("textarea")).toBeVisible();
+      await field(page, "LongText").locator("textarea").fill("Changed example");
+      await field(page, "LongText").locator("textarea").blur();
+      await expect(page.locator("[data-gallery-data]")).toContainText("Changed example");
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(field(page, "LongText").locator("textarea")).toHaveValue(/Line 1/);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+      await expect(field(page, "LongText").locator("textarea")).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false })));
+      await expect(page.locator(".flowgraph-gallery")).toHaveCount(0);
+    }, "?case=text-area&context=node");
+    await scenario("gallery metadata edits preserve values and removal restores base order", async page => {
+      await field(page, "LockedText").locator("input").fill("Retained");
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("PropertyOrder Order", { exact: true }).fill("50");
+      await expect(page.locator("[data-inspector-field]").first()).toHaveAttribute("data-inspector-field", "LaterText");
+      await expect(field(page, "LockedText").locator("input")).toHaveValue("Retained");
+      await page.getByRole("button", { name: "Remove PropertyOrder", exact: true }).click();
+      await expect(page.locator("[data-inspector-field]").first()).toHaveAttribute("data-inspector-field", "LockedText");
+      await page.getByRole("tab", { name: "Details", exact: true }).focus(); await page.keyboard.press("ArrowRight");
+      await expect(page.getByRole("region", { name: "Metadata editor" })).toBeVisible();
+    }, "?case=property-order&context=node");
+    await scenario("gallery composes exact field identities and independent groups", async page => {
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Preset to combine").selectOption("text-area"); await page.getByRole("button", { name: "Combine preset", exact: true }).click();
+      await expect(field(page, "LongText").locator("textarea")).toBeVisible();
+      await page.getByRole("button", { name: "Duplicate field", exact: true }).click();
+      await expect(field(page, "LongText2").locator("textarea")).toBeVisible();
+      await page.getByRole("button", { name: "Add field", exact: true }).click();
+      await expect(field(page, "NewField").locator("input")).toBeVisible();
+      await page.getByRole("button", { name: "Remove field", exact: true }).click();
+      await expect(field(page, "NewField")).toHaveCount(0);
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(field(page, "LongText")).toHaveCount(0);
+    }, "?case=property-order&context=node");
+    await scenario("gallery retains scroll positions and mounts every neutral preset context", async page => {
+      const cases = page.getByRole("navigation", { name: "Metadata examples" });
+      await cases.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      const before = await cases.evaluate(element => element.scrollTop);
+      await page.evaluate(() => gallery.select("tab-group", "node"));
+      await expect.poll(() => cases.evaluate(element => element.scrollTop)).toBe(before);
+      await page.getByRole("button", { name: "Collapse examples", exact: true }).click();
+      await expect(cases).toBeHidden();
+      await page.getByRole("button", { name: "Show examples", exact: true }).click();
+      await expect(cases).toBeVisible();
+      const contexts = await page.evaluate(() => galleryCatalog.presets.flatMap(preset => preset.contexts.map(context => ({ id: preset.id, context: context.id }))));
+      for (const context of contexts) {
+        await page.evaluate(value => gallery.select(value.id, value.context), context);
+        await expect(page.locator("[data-inspector-target]")).toHaveCount(1);
+      }
+      assert.ok(contexts.length > 100);
+      await page.evaluate(() => gallery.dispose());
+      await expect(page.locator(".flowgraph-gallery")).toHaveCount(0);
+    });
+    await scenario("application projections rebuild edited action labels and defaults", async page => {
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Edit metadata for").selectOption({ label: "Component" });
+      await page.getByLabel("InspectorAction Label", { exact: true }).fill("Edited action");
+      await expect(page.getByRole("button", { name: "Edited action", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Remove InspectorAction", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Edited action", exact: true })).toHaveCount(0);
+      await page.evaluate(() => gallery.select("inspector-action-reset-value", "node"));
+      await page.getByLabel("Edit metadata for").selectOption("ReferencedNodeId");
+      await page.getByText("Base field settings", { exact: true }).click();
+      await page.getByLabel("Default Value", { exact: true }).fill("new-default");
+      await page.locator("[data-inspector-action]").click();
+      assert.equal(await page.evaluate(() => lastGalleryAction.defaultValue), "new-default");
+    }, "?case=inspector-action&context=node");
+    await scenario("combined endpoint operations follow remapped parent bindings", async page => {
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Preset to combine").selectOption("data-endpoint-depends-on");
+      await page.getByRole("button", { name: "Combine preset", exact: true }).click();
+      await expect(field(page, "SelectedFlag").locator("select option")).toHaveCount(2);
+      await page.getByLabel("Preset to combine").selectOption("data-endpoint-depends-on");
+      await page.getByRole("button", { name: "Combine preset", exact: true }).click();
+      await expect(field(page, "SelectedFlag2").locator("select option")).toHaveCount(2);
+      await page.getByLabel("Edit metadata for").selectOption("IncludeEntered2");
+      await page.getByLabel("Field value", { exact: true }).check();
+      await expect(field(page, "SelectedFlag2").locator("select option")).toHaveCount(3);
+      await expect(field(page, "SelectedFlag").locator("select option")).toHaveCount(2);
+    }, "?case=property-order&context=node");
+    await scenario("graph metadata edit removal and reset rebuild the preview appearance", async page => {
+      const node = page.locator('[data-graph-node][data-node-id="example"]');
+      await expect(node).toContainText("Guided step");
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Edit metadata for").selectOption({ label: "Component" });
+      await page.getByLabel("GraphDisplay Color", { exact: true }).fill("#ff0000");
+      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#ff0000");
+      await page.getByLabel("GraphDisplay Color", { exact: true }).fill("not-a-color");
+      await expect(page.getByRole("region", { name: "Metadata editor" }).getByRole("status")).toContainText("enter a valid color");
+      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#ff0000");
+      await page.getByRole("button", { name: "Remove GraphDisplay", exact: true }).click();
+      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#607b99");
+      await expect(node).not.toContainText("Guided step");
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(node).toContainText("Guided step");
+      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#367da8");
+    }, "?case=graph-display&context=node");
+    await scenario("literal field identities do not collide with gallery UI state", async page => {
+      await page.evaluate(() => {
+        const context = galleryCatalog.presets.find(item => item.id === "property-order").contexts[0];
+        for (const id of ["condition:literal", "component", "@component"]) {
+          const field = { id, label: id, binding: ["values", id], control: "text", value: { type: "string" }, readOnly: true, metadata: [] };
+          context.schema.nodes[0].fields.push(field); context.baseFields.push(structuredClone(field)); context.document.nodes[0].values[id] = "kept";
+        }
+        gallery.select("property-order", "node");
+      });
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Edit metadata for").selectOption("component");
+      await expect(page.getByLabel("Field label", { exact: true })).toHaveValue("component");
+      await page.getByLabel("Edit metadata for").selectOption({ label: "Component" });
+      await expect(page.getByLabel("Field label", { exact: true })).toHaveCount(0);
+      await page.getByLabel("Edit metadata for").selectOption("LockedText");
+      await page.getByLabel("Field label", { exact: true }).fill("Changed label");
+      for (const id of ["condition:literal", "component", "@component"]) await expect(field(page, id).locator("input")).toHaveValue("kept");
+    }, "?case=property-order&context=node");
+    await scenario("invalid metadata and base bounds retain the accepted preview until corrected", async page => {
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      const editor = page.getByRole("region", { name: "Metadata editor" });
+      const range = field(page, "DurationSeconds").getByRole("slider");
+      await editor.getByLabel("PropertyRange Minimum", { exact: true }).fill("10");
+      await expect(editor.getByRole("status")).toContainText("minimum must not exceed maximum");
+      await expect(range).toHaveAttribute("min", "0");
+      await expect(range).toHaveAttribute("max", "5");
+      await editor.getByLabel("PropertyRange Maximum", { exact: true }).fill("20");
+      await expect(editor.getByRole("status")).toBeEmpty();
+      await expect(range).toHaveAttribute("min", "10");
+      await expect(range).toHaveAttribute("max", "20");
+      await page.evaluate(() => gallery.select("field", "node"));
+      await editor.getByLabel("Edit metadata for").selectOption("GuidanceText");
+      await editor.getByText("Base field settings", { exact: true }).click();
+      const text = field(page, "GuidanceText").locator("input");
+      await editor.getByLabel("Value Max Length", { exact: true }).fill("12");
+      await expect(text).toHaveAttribute("maxlength", "12");
+      await editor.getByLabel("Value Min Length", { exact: true }).fill("20");
+      await expect(editor.getByRole("status")).toContainText("minimum must not exceed maximum");
+      await expect(text).toHaveAttribute("minlength", "2");
+      await editor.getByLabel("Value Min Length", { exact: true }).fill("3");
+      await expect(editor.getByRole("status")).toBeEmpty();
+      await expect(text).toHaveAttribute("minlength", "3");
+    }, "?case=property-range&context=node");
+    await scenario("editable enum metadata updates labels and items then removal and reset restore the base", async page => {
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("EnumOptions Options 1 Label", { exact: true }).fill("First choice");
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "First choice", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Add EnumOptions Options", exact: true }).click();
+      await page.getByLabel("EnumOptions Options 4 Label", { exact: true }).fill("Fourth choice");
+      await page.getByLabel("EnumOptions Options 4 Value", { exact: true }).fill("Delta");
+      await field(page, "ToggleMode").getByRole("button", { name: "Fourth choice", exact: true }).click();
+      await page.getByRole("tab", { name: "Details", exact: true }).click();
+      await expect(page.locator("[data-gallery-data]")).toContainText('"ToggleMode": "Delta"');
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByRole("button", { name: "Remove EnumOptions", exact: true }).click();
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "Fourth choice", exact: true })).toHaveCount(0);
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "First choice", exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "Alpha", exact: true })).toBeVisible();
+      await expect(field(page, "ToggleMode").getByRole("button", { name: "Fourth choice", exact: true })).toHaveCount(0);
+    }, "?case=enum-toggle-buttons&context=node");
+  } finally { await browser.close(); await server.close(); }
+}
+

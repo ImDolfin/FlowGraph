@@ -9,6 +9,7 @@ import { verifyWorkbenchBrowser } from "./helpers/workbench-browser.mjs";
 import { verifyGraphBrowser } from "./helpers/graph-browser.mjs";
 import { verifyInspectorBrowser } from "./helpers/inspector-browser.mjs";
 import { verifyCustomPanelBrowser } from "./helpers/custom-panel-browser.mjs";
+import { verifyGalleryBrowser } from "./helpers/gallery-browser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -39,10 +40,12 @@ test("the packed library installs, imports, type-checks and mounts without devel
     const included = packed.files.map(file => file.path);
     assert.ok(included.includes("dist/index.js"));
     assert.ok(included.includes("dist/index.d.ts"));
+    assert.ok(included.includes("docs/inspectors.md"));
+    assert.ok(included.includes("docs/gallery.md"));
     for (const file of included) {
       assert.ok(file === "package.json"
         || /^(README|LICENSE|NOTICE)(\..*)?$/i.test(file)
-        || file.startsWith("dist/"), "Unexpected package file: " + file);
+        || file.startsWith("dist/") || file.startsWith("docs/"), "Unexpected package file: " + file);
     }
 
     const consumer = path.join(sandbox, "consumer");
@@ -71,6 +74,7 @@ test("the packed library installs, imports, type-checks and mounts without devel
     await verifyGraphBrowser(context, consumer);
     await verifyInspectorBrowser(context, consumer);
     await verifyCustomPanelBrowser(context, consumer);
+    await verifyGalleryBrowser(context, consumer);
   } finally {
     assert.equal(path.dirname(await realpath(sandbox)), temporaryRoot);
     await rm(sandbox, { recursive: true, force: true });

@@ -13,3 +13,5 @@
 | [Contributing](contributing.md) | Change boundaries and review practices |
 
 The package supplies contracts, local editing and a mountable workbench with graph rendering/interactions. Inspectors and generated panels share schema controls and focused option/action providers; observation subscriptions supply detached feedback. Keep work plans and migration status in task records.
+
+[Metadata gallery](gallery.md) owns resettable examples, typed metadata editing and the gallery mount API.

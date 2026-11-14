@@ -15,7 +15,7 @@ npm.cmd test
 
 Contract, editing, graph, inspector and layout tests exercise neutral data, unknown-content preservation, defaults, history, graph presentation/permissions and geometry. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history, and type-checks installed declarations. Real Chromium checks exercise that artifact's graph/panel gestures, initial anchors, keyed DOM retention, catalogs, feedback, responsive layout, multiple mounts and disposal. Installed-package inspector and generated-panel checks cover schema controls, metadata, options, declared reads/actions, local state, history, observations and stale-result retirement. Consumer installation uses only the local tarball, and its temporary directory is removed after testing. Browser tooling is a development dependency; binaries use the normal external browser cache.
 
-`npm.cmd run start` builds and serves the independent two-workbench example at http://127.0.0.1:5173. The [application panels example](http://127.0.0.1:5173/examples/panels/index.html) demonstrates separate handler/transport registration, selection-bound reads and a form/action panel. Set `PORT` to choose another port. This uses the repository's built ESM package and requires no backend. Stop the server with Ctrl+C.
+`npm.cmd run start` builds and serves the independent two-workbench example at http://127.0.0.1:5173. The [application panels example](http://127.0.0.1:5173/examples/panels/index.html) demonstrates separate handler/transport registration, selection-bound reads and a form/action panel. The [metadata gallery](http://127.0.0.1:5173/examples/gallery/index.html) supplies resettable neutral presets using the same workbench. Set `PORT` to choose another port. These examples use the repository's built ESM package and require no backend. Stop the server with Ctrl+C.
 
 ## Package
 
@@ -25,7 +25,7 @@ npm.cmd run pack
 
 This builds the library and writes a versioned tarball into `artifacts/packages/`. Package identity is `@flowgraph/editor`; the current package version is declared in `package.json`. The package is private and can be installed from its tarball. Registry publication is not configured.
 
-Only built library files, the package manifest, and package readme belong in the distribution. Tests, examples, tools, and reports stay outside it. Rebuild `dist/` from source; do not edit generated files.
+Built library files, the package manifest, README and reference docs belong in the distribution. Tests, examples, tools and reports stay outside it. Rebuild `dist/` from source; do not edit generated files.
 
 ## CI
 

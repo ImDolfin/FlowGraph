@@ -1,0 +1,52 @@
+[
+  {
+    "endpointKey": "gallery.flags",
+    "items": [
+      {
+        "values": {
+          "id": "canStart",
+          "name": "Can Start"
+        }
+      },
+      {
+        "values": {
+          "id": "ready",
+          "name": "Ready"
+        }
+      },
+      {
+        "values": {
+          "id": "entered",
+          "name": "Entered"
+        }
+      }
+    ]
+  },
+  {
+    "endpointKey": "gallery.filteredFlags",
+    "items": [
+      {
+        "values": {
+          "id": "canStart",
+          "name": "Can Start"
+        }
+      },
+      {
+        "values": {
+          "id": "ready",
+          "name": "Ready"
+        }
+      },
+      {
+        "values": {
+          "id": "entered",
+          "name": "Entered"
+        },
+        "when": {
+          "field": "IncludeEntered",
+          "value": true
+        }
+      }
+    ]
+  }
+]

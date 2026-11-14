@@ -7,3 +7,5 @@ The [generated panels example](panels/index.html) demonstrates selection-bound a
 Consumer examples belong in this directory and use the public package exports. Each runnable example documents its own setup and avoids application-specific backends.
 
 The package-consumer fixture under `tests/fixtures/consumer/` also exercises the installed artifact in Chromium.
+
+The [metadata gallery](gallery/index.html) supplies 51 neutral presets with node/block/connection experiments, typed metadata editing and in-memory option/action adapters. See [gallery usage](../docs/gallery.md).

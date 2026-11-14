@@ -52,3 +52,5 @@ Use `npm` instead of `npm.cmd` on Linux or macOS. See [development](docs/develop
 Integrations consume the packaged library. Source, tests, docs and tooling belong here and do not require another application checkout.
 
 See the [documentation index](docs/README.md) and [contribution guide](docs/contributing.md).
+
+Explore the [metadata gallery](docs/gallery.md) for resettable schema/control examples and its independently mountable typed metadata editor.
