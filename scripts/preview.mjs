@@ -10,7 +10,7 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const pathname = decodeURIComponent(url.pathname === "/" ? "/examples/workbench/index.html" : url.pathname);
     const file = path.resolve(root, "." + pathname);
-    const allowed = [path.join(root, "dist"), path.join(root, "examples", "workbench")];
+    const allowed = [path.join(root, "dist"), path.join(root, "examples")];
     if (!allowed.some(directory => file.startsWith(directory + path.sep))) { response.writeHead(403).end(); return; }
     const body = await readFile(file);
     response.writeHead(200, {

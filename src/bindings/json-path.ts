@@ -1,4 +1,5 @@
 import type { JsonPath, JsonValue } from "../contracts/json.js";
+import { cloneJson } from "../contracts/serialization.js";
 
 /** Compares detached JSON structurally, retaining exact key case and value types. */
 export function equalJson(left: unknown, right: unknown): boolean {
@@ -26,5 +27,32 @@ export function checkPathKey(container: unknown, key: string | number): void {
   if (typeof key === "number" && (!Number.isSafeInteger(key) || key < 0)) throw new TypeError("Invalid array index.");
   if (container !== null && typeof container === "object" && Array.isArray(container) !== (typeof key === "number")) {
     throw new TypeError("Array paths require numeric indices; object paths require string keys.");
+  }
+}
+
+/** Writes or removes an exact JSON property, cloning values and refusing incompatible or sparse paths. */
+export function writePath(root: unknown, path: JsonPath, value: JsonValue | undefined): void {
+  if (!path.length) throw new TypeError("Edit paths must address a property; replace a document through replace().");
+  let current = root as Record<string | number, unknown>;
+  for (let index = 0; index < path.length; index++) {
+    const key = path[index];
+    checkPathKey(current, key);
+    if (current === null || typeof current !== "object") throw new TypeError("Cannot traverse a scalar path value.");
+    const last = index === path.length - 1;
+    if (Array.isArray(current) && (key as number) > current.length) throw new RangeError("Path would create a sparse array.");
+    if (last) {
+      if (value === undefined) {
+        if (Array.isArray(current) && Object.hasOwn(current, key)) current.splice(key as number, 1);
+        else delete current[key];
+      } else {
+        Object.defineProperty(current, key, { value: cloneJson(value), enumerable: true, configurable: true, writable: true });
+      }
+      return;
+    }
+    if (!Object.hasOwn(current, key)) {
+      if (value === undefined) return;
+      Object.defineProperty(current, key, { value: typeof path[index + 1] === "number" ? [] : {}, enumerable: true, configurable: true, writable: true });
+    }
+    current = current[key] as Record<string | number, unknown>;
   }
 }

@@ -4,7 +4,8 @@ import type { EditorSchema } from "../contracts/schema.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import type { DocumentModelOptions } from "../editing/types.js";
 import type { PanelLayoutState } from "./layout/types.js";
-import type { Annotation, Diagnostic } from "../contracts/providers.js";
+import type { ActionProvider, Annotation, DataOptionsProvider, Diagnostic, ObservationProvider, OperationProvider } from "../contracts/providers.js";
+import type { CustomPanelSnapshot } from "../panels/types.js";
 import type { GraphViewSnapshot } from "../graph/types.js";
 
 /** Editor preferences kept outside authored graph data. */
@@ -25,6 +26,14 @@ export interface WorkbenchOptions {
   readonly schema: EditorSchema;
   readonly document: EditorDocument;
   readonly documentOptions?: DocumentModelOptions;
+  /** Supplies raw option data through named read contracts, independently of transport. */
+  readonly dataOptions?: DataOptionsProvider;
+  /** Executes explicit inspector or panel actions that may propose authored graph changes. */
+  readonly actions?: ActionProvider;
+  /** Invokes declared panel reads and supplies fallback options and explicit actions. */
+  readonly operations?: OperationProvider;
+  /** Subscribes to detached full feedback snapshots for this workbench's document. */
+  readonly observations?: ObservationProvider;
   readonly preferences?: Partial<WorkbenchPreferences>;
   /** Persistence is enabled only with an explicit storage object and storage key. */
   readonly storage?: WorkbenchStorage;
@@ -66,6 +75,8 @@ export interface Workbench {
   setPreferences(preferences: Partial<WorkbenchPreferences>): void;
   /** Returns the owned content region for a declared panel; feature renderers own its children. */
   panelBody(id: string): HTMLElement;
+  /** Returns detached generated-panel state and operation feedback; built-in panels return null. */
+  panelSnapshot(id: string): CustomPanelSnapshot | null;
   /** Supplies a detached annotation snapshot addressed only by authored identities. */
   setAnnotations(annotations: readonly Annotation[]): void;
   /** Supplies detached validation issues for graph feedback without invoking validation. */

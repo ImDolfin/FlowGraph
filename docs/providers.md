@@ -1,6 +1,6 @@
 # Runtime providers and binding context
 
-Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The [workbench](workbench.md) owns mounting/layout, and [graph feedback setters](graph.md#policy-and-feedback) accept detached annotation/diagnostic snapshots. General binding resolution and other provider execution remain future work.
+Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The [workbench](workbench.md) owns mounting/layout, and [graph feedback setters](graph.md#policy-and-feedback) accept detached annotation/diagnostic snapshots. [Inspectors](inspectors.md) resolve declarative bindings and use injected `dataOptions`, `actions` and `operations` providers. [Generated panels](panels.md) implement declared reads/actions and the workbench owns optional observation subscriptions.
 
 ## Binding context and panel state
 
@@ -59,13 +59,13 @@ Provider selection follows these capability rules:
 
 If the provider required by these rules is absent, the operation is unavailable. This optional capability selection defines the generic boundary; integrations do not substitute application-specific behavior. Only `ActionResult.document` may propose graph effects through edit policy/history. Response bindings never mutate the authored document. Command failures or uncertain outcomes must not cause automatic replay.
 
-`OperationSchema` describes request and response values through `ValueShape`. Providers and future consumers must agree on validation policy; the serialization helpers do not validate operation payloads against those descriptions.
+`OperationSchema` describes request and response values through `ValueShape`. Providers and consumers must agree on validation policy; the serialization helpers do not validate operation payloads against those descriptions.
 
 ## Options and asynchronous results
 
 `DataOptionsProvider.load` returns raw JSON for an option operation. Share raw results by operation, resolved request and full captured context before applying each field's item/value/label paths. Fields may project different columns from the same response. Only read operations supply automatically loaded options.
 
-Failures remain visible and retryable; a successful empty result remains a valid result. Retiring or refreshing a request must prevent an earlier completion or failure from replacing newer data or evicting its cache entry. Request sharing and projection are consumer requirements, not an implemented cache in this package.
+Failures remain visible and retryable; a successful empty result remains a valid result. Retiring or refreshing a request must prevent an earlier completion or failure from replacing newer data or evicting its cache entry. Built-in inspectors implement this sharing, projection and retirement per inspector instance. Generated panels reuse that cache for their field options.
 
 `RequestContext` captures document identity, local `changeId` and graph selection. It is independent of the document's persistence revision. Capture input/selection context when starting work, and also track the current request generation per consumer. Before publishing a response, check that the request still belongs to the current context and generation. Cancellation alone does not guarantee that a provider will stop or prevent late publication.
 
@@ -89,7 +89,7 @@ Local edits need no server round trip. Asynchronous validation and action comple
 
 `ObservationProvider.subscribe` publishes detached frames for a document and returns a cleanup function. Frames target stable authored identities and may contain annotations and keyed panel data. Labels, tones and JSON values describe display feedback; no sessions, runtime components or execution lifecycle types cross this boundary.
 
-Every accepted frame is a full snapshot: replace all annotations and set each panel's read-only `observation` object directly from `ObservationFrame.panels[panelId]`. If a panel entry or the entire `panels` property is omitted, clear that panel's observation to `{}`. Leave panel input values, operation results and list selection untouched. This mapping is generic and requires no integration-specific interpretation or custom browser components.
+Every accepted frame is a full snapshot: replace all annotations and set each panel's read-only `observation` object directly from `ObservationFrame.panels[panelId]`. If a panel entry or the entire `panels` property is omitted, clear that panel's observation to `{}`. Frame mapping changes only observation data, leaving panel inputs intact. Normal dependency handling still invalidates results whose request inputs changed and prunes row selections that no longer exist. This mapping is generic and requires no integration-specific interpretation or custom browser components.
 
 Reject frames for old documents or subscriptions, and reject nonincreasing sequence numbers within the current subscription. Sequence scope resets for a new subscription; old subscription callbacks remain retired. Keep all observations outside authored data and history. A schema field or list can bind through `source: "panel"` and an exact `["observation", ...]` path; fields bound there are read-only. Observation updates do not bypass the declared read/action rules or invoke commands automatically.
 

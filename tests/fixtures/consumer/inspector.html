@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Packaged inspector consumer</title>
+<style>
+  body { margin: 0; background: #e6ebf1; }
+  .mount { width: min(1400px, 100%); height: 850px; margin-bottom: 16px; }
+</style>
+<script type="importmap">{"imports":{"@flowgraph/editor":"./node_modules/@flowgraph/editor/dist/index.js"}}</script>
+<button id="host-control">Host control</button>
+<div id="one" class="mount"></div><div id="two" class="mount"></div>
+<script type="module" src="./inspector.mjs"></script>
+</html>

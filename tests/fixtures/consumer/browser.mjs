@@ -12,7 +12,9 @@ export const shellSchema = {
     { id: "outline", kind: "builtin", role: "document", title: "Document", dock: "left" },
     { id: "catalog", kind: "builtin", role: "catalog", title: "Catalog", dock: "left" },
     { id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right" },
-    custom("assets", "Assets", "bottom"),
+    { ...custom("assets", "Assets", "bottom"), initialValues: { localText: "" }, fields: [
+      { id: "local-text", label: "Local text", binding: ["values", "localText"], control: "text", value: { type: "string" } }
+    ] },
     custom("messages", "Messages", "bottom", false),
     custom("__proto__", "Reserved identity", "floating", false),
     custom('unsafe"]<id>', '<img src="missing" onerror="window.compromised=true">', "floating", false)

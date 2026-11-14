@@ -328,14 +328,13 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
       await page.evaluate(() => {
         first.model.transact("First", draft => draft.set({ kind: "document" }, ["values", "edited"], 1));
         second.model.transact("Second", draft => draft.set({ kind: "document" }, ["values", "edited"], 2));
-        const input = document.createElement("input"); input.setAttribute("aria-label", "Local text");
-        first.panelBody("properties").append(input); first.refresh();
+        first.refresh();
       });
       await hostPanel(page, "canvas").click();
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.values.edited), undefined);
       assert.equal(await page.evaluate(() => second.model.snapshot.document.values.edited), 2);
-      await page.locator("#one input[aria-label='Local text']").fill("Keep text");
+      await page.locator('#one [data-panel-id="assets"] input[aria-label="Local text"]').fill("Keep text");
       await page.keyboard.press("Control+Shift+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.values.edited), undefined);
       await page.locator("#host-control").click();

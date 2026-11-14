@@ -1,10 +1,17 @@
 import type { DockSide, PanelSchema } from "../contracts/panels.js";
 import { DocumentModel } from "../editing/document-model.js";
 import { cloneJson } from "../contracts/serialization.js";
-import type { Annotation, Diagnostic } from "../contracts/providers.js";
+import type { Annotation, Diagnostic, ObservationFrame } from "../contracts/providers.js";
+import type { JsonObject } from "../contracts/json.js";
+import type { CustomPanelSnapshot } from "../panels/types.js";
+import { CustomPanelController } from "../panels/controller.js";
+import { CUSTOM_PANEL_CSS } from "../panels/styles.js";
+import { WorkbenchObservations } from "./observations.js";
 import type { GraphViewSnapshot } from "../graph/types.js";
 import { GraphController } from "../graph/interaction-controller.js";
 import { GraphCatalog } from "../graph/catalog.js";
+import { InspectorController } from "../inspector/controller.js";
+import { INSPECTOR_CSS } from "../inspector/styles.js";
 import {
   buildReorderedPanelKeys, hasPanelDragStarted, remapDockSpansToPanelOrder,
   resolveDockThicknessResize, resolvePanelDockLayout, resolvePanelDockTarget,
@@ -78,6 +85,11 @@ class MountedWorkbench implements Workbench {
   private annotations: readonly Annotation[] = [];
   private diagnostics: readonly Diagnostic[] = [];
   private readonly catalogs = new Map<string, { body: HTMLElement; view: GraphCatalog }>();
+  private readonly inspectors = new Map<string, { body: HTMLElement; target: "document" | "selection"; view: InspectorController }>();
+  private readonly customPanels = new Map<string, { body: HTMLElement; view: CustomPanelController }>();
+  private readonly observationStatus: HTMLElement;
+  private observations: WorkbenchObservations | null = null;
+  private panelObservations: Readonly<Record<string, JsonObject>> = {};
 
   constructor(container: HTMLElement, options: WorkbenchOptions) {
     this.document = container.ownerDocument;
@@ -97,7 +109,7 @@ class MountedWorkbench implements Workbench {
     this.root.setAttribute("aria-label", "Graph editor");
     this.shadow = this.root.attachShadow({ mode: "open" });
     const style = this.element("style");
-    style.textContent = WORKBENCH_CSS;
+    style.textContent = WORKBENCH_CSS + INSPECTOR_CSS + CUSTOM_PANEL_CSS;
     this.frame = this.element("div", "frame");
     this.toolbar = this.element("div", "toolbar");
     this.toolbar.setAttribute("data-toolbar", "");
@@ -124,7 +136,9 @@ class MountedWorkbench implements Workbench {
     this.motion = this.checkbox("Reduce motion", optionsMenu.body, "reduce-motion");
     optionsMenu.body.append(this.button("Reset panel layout", "reset-layout"), this.button("Restore panel visibility", "restore-visibility"));
     this.toolbarControls.append(panelMenu.details, optionsMenu.details);
-    this.toolbar.append(this.toolbarControls, this.button("Collapse toolbar", "collapse-toolbar"));
+    this.observationStatus = this.element("span"); this.observationStatus.hidden = true;
+    this.observationStatus.dataset.observationStatus = ""; this.observationStatus.setAttribute("role", "status");
+    this.toolbar.append(this.toolbarControls, this.button("Collapse toolbar", "collapse-toolbar"), this.observationStatus);
     this.workspace = this.element("div", "workspace");
     this.compass = this.element("div", "compass");
     this.compass.hidden = true;
@@ -164,11 +178,12 @@ class MountedWorkbench implements Workbench {
     this.checkDefinitions(definitions);
     const ids = new Set(definitions.map(panel => panel.id));
     if (this.gesture) this.cancelGesture();
-    for (const [id, elements] of this.panels) if (!ids.has(id)) { elements.element.remove(); this.panels.delete(id); this.ui.panels.delete(id); }
+    for (const [id, elements] of this.panels) if (!ids.has(id)) { this.retirePanelContents(id); elements.element.remove(); this.panels.delete(id); this.ui.panels.delete(id); }
     this.ui.panelOrder = this.ui.panelOrder.filter(id => ids.has(id));
     for (const definition of definitions) {
       if (!this.ui.panels.has(definition.id)) { this.ui.panels.set(definition.id, initialPanel(definition)); this.ui.panelOrder.push(definition.id); }
       let elements = this.panels.get(definition.id);
+      if (elements && this.panelContentKind(elements.definition) !== this.panelContentKind(definition)) this.retirePanelContents(definition.id);
       if (!elements) {
         const section = this.element("section", "panel");
         section.dataset.panelId = definition.id;
@@ -197,11 +212,16 @@ class MountedWorkbench implements Workbench {
     }
     this.syncGraph();
     this.refreshCatalogs();
+    this.refreshInspectors();
+    this.refreshCustomPanels();
+    this.syncObservations();
     this.renderToggles();
     this.renderLayout();
   }
 
   panelBody(id: string): HTMLElement { this.checkActive(); return this.panel(id).body; }
+
+  panelSnapshot(id: string): CustomPanelSnapshot | null { this.checkActive(); this.panel(id); return this.customPanels.get(id)?.view.snapshot ?? null; }
 
   setAnnotations(annotations: readonly Annotation[]): void {
     this.checkActive(); this.annotations = cloneJson(annotations); this.graphController?.setAnnotations(this.annotations);
@@ -263,8 +283,11 @@ class MountedWorkbench implements Workbench {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.observations?.dispose(); this.observations = null;
     this.graphController?.dispose(); this.graphController = null; this.graphBody = null;
     for (const catalog of this.catalogs.values()) catalog.view.dispose(); this.catalogs.clear();
+    for (const inspector of this.inspectors.values()) inspector.view.dispose(); this.inspectors.clear();
+    for (const panel of this.customPanels.values()) panel.view.dispose(); this.customPanels.clear();
     if (this.gesture) this.releasePointer(this.gesture.pointerId);
     this.gesture = null;
     this.listeners.abort(); this.observer?.disconnect(); this.observer = null;
@@ -278,8 +301,8 @@ class MountedWorkbench implements Workbench {
     this.shadow.addEventListener("change", event => this.handleChange(event), { signal });
     this.shadow.addEventListener("toggle", event => {
       const menu = event.target as HTMLDetailsElement;
-      if (menu.tagName !== "DETAILS") return;
-      if (menu.open) for (const other of this.shadow.querySelectorAll("details")) if (other !== menu) other.open = false;
+      if (menu.tagName !== "DETAILS" || !menu.closest(".toolbar")) return;
+      if (menu.open) for (const other of this.toolbar.querySelectorAll("details")) if (other !== menu) other.open = false;
       this.positionMenus();
     }, { capture: true, signal });
     this.shadow.addEventListener("pointerdown", event => this.beginPointer(event as PointerEvent), { signal });
@@ -287,10 +310,10 @@ class MountedWorkbench implements Workbench {
     this.document.addEventListener("pointerup", event => this.endPointer(event), { signal });
     this.document.addEventListener("pointercancel", event => { if (this.gesture?.pointerId === event.pointerId) this.cancelGesture(); }, { signal });
     this.document.addEventListener("click", event => {
-      if (!event.composedPath().includes(this.root)) for (const menu of this.shadow.querySelectorAll("details")) menu.open = false;
+      if (!event.composedPath().includes(this.root)) for (const menu of this.toolbar.querySelectorAll("details")) menu.open = false;
     }, { signal });
     const keyboard = createKeyboardShortcutHandler([
-      { key: "Escape", allowInTextInput: true, when: () => this.gesture !== null || [...this.shadow.querySelectorAll("details")].some(menu => menu.open), execute: () => { this.cancelGesture(); for (const menu of this.shadow.querySelectorAll("details")) menu.open = false; } },
+      { key: "Escape", allowInTextInput: true, when: () => this.gesture !== null || [...this.toolbar.querySelectorAll("details")].some(menu => menu.open), execute: () => { this.cancelGesture(); for (const menu of this.toolbar.querySelectorAll("details")) menu.open = false; } },
       { key: "z", ctrlOrMeta: true, execute: () => { this.model.undo(); this.refresh(); } },
       { key: "y", ctrlOrMeta: true, execute: () => { this.model.redo(); this.refresh(); } },
       { key: "z", ctrlOrMeta: true, shift: true, execute: () => { this.model.redo(); this.refresh(); } }
@@ -302,7 +325,7 @@ class MountedWorkbench implements Workbench {
 
   private handleClick(event: Event): void {
     const target = event.composedPath()[0] as Element;
-    if (!target.closest?.("details")) for (const menu of this.shadow.querySelectorAll("details")) menu.open = false;
+    if (!target.closest?.("details")) for (const menu of this.toolbar.querySelectorAll("details")) menu.open = false;
     const button = target.closest?.("button");
     if (!button) return;
     const action = button.getAttribute("data-action");
@@ -314,7 +337,7 @@ class MountedWorkbench implements Workbench {
     else if (action === "restore-visibility") { for (const panel of this.panels.values()) this.ui.panels.get(panel.definition.id)!.visible = panel.definition.visible !== false; this.changed(); }
     else if (action === "collapse-toolbar") {
       this.ui.toolbarCollapsed = !this.ui.toolbarCollapsed;
-      if (this.ui.toolbarCollapsed) for (const menu of this.shadow.querySelectorAll("details")) menu.open = false;
+      if (this.ui.toolbarCollapsed) for (const menu of this.toolbar.querySelectorAll("details")) menu.open = false;
       this.changed();
     }
   }
@@ -387,6 +410,8 @@ class MountedWorkbench implements Workbench {
     for (const toggle of this.toggles.querySelectorAll<HTMLButtonElement>("button")) toggle.setAttribute("aria-pressed", String(this.ui.panels.get(toggle.getAttribute("data-panel-toggle")!)!.visible));
     this.positionMenus();
     this.graphController?.resize();
+    for (const inspector of this.inspectors.values()) inspector.view.layout();
+    for (const panel of this.customPanels.values()) panel.view.layout();
   }
 
   private syncGraph(): void {
@@ -397,7 +422,7 @@ class MountedWorkbench implements Workbench {
       if (body) {
         this.graphController = new GraphController(body, this.model, {
           getPreferences: () => this.ui.preferences,
-          onChange: () => { if (!this.disposed) { this.refreshCatalogs(); this.renderLayout(); } },
+          onChange: () => { if (!this.disposed) { this.refreshCatalogs(); this.refreshInspectors(); this.refreshCustomPanels(); this.renderLayout(); } },
           storage: this.options.storage,
           storageKey: this.options.storageKey
         });
@@ -428,6 +453,78 @@ class MountedWorkbench implements Workbench {
       }
       catalog.view.refresh(snapshot);
     }
+  }
+
+  private refreshInspectors(): void {
+    const declarations = [...this.panels.values()].filter(panel => panel.definition.kind === "builtin" && (panel.definition.role === "inspector" || panel.definition.role === "document"));
+    for (const [id, inspector] of this.inspectors) {
+      const panel = declarations.find(panel => panel.definition.id === id);
+      const target = panel?.definition.kind === "builtin" && panel.definition.role === "document" ? "document" : "selection";
+      if (!panel || panel.body !== inspector.body || inspector.target !== target) {
+        inspector.view.dispose(); this.inspectors.delete(id);
+      }
+    }
+    for (const panel of declarations) {
+      let inspector = this.inspectors.get(panel.definition.id);
+      if (!inspector) {
+        const target = panel.definition.kind === "builtin" && panel.definition.role === "document" ? "document" : "selection";
+        inspector = { body: panel.body, target, view: new InspectorController(panel.body, this.model, {
+          target, dataOptions: this.options.dataOptions, actions: this.options.actions, operations: this.options.operations,
+          onChange: () => { if (!this.disposed) this.refresh(); }
+        }) };
+        this.inspectors.set(panel.definition.id, inspector);
+      }
+      inspector.view.refresh();
+    }
+  }
+
+  private refreshCustomPanels(): void {
+    const declarations = [...this.panels.values()].filter(panel => panel.definition.kind === "custom");
+    for (const [id, panel] of this.customPanels) {
+      if (!declarations.some(candidate => candidate.definition.id === id && candidate.body === panel.body)) {
+        panel.view.dispose(); this.customPanels.delete(id);
+      }
+    }
+    for (const panel of declarations) {
+      if (panel.definition.kind !== "custom") continue;
+      let custom = this.customPanels.get(panel.definition.id);
+      if (!custom) {
+        custom = { body: panel.body, view: new CustomPanelController(panel.body, this.model, panel.definition, {
+          dataOptions: this.options.dataOptions, operations: this.options.operations, actions: this.options.actions,
+          onChange: () => { if (!this.disposed) this.refresh(); }
+        }) };
+        this.customPanels.set(panel.definition.id, custom);
+        custom.view.setObservation(Object.hasOwn(this.panelObservations, panel.definition.id) ? this.panelObservations[panel.definition.id]! : {});
+      }
+      custom.view.sync(panel.definition, this.ui.panels.get(panel.definition.id)!.visible);
+    }
+  }
+
+  private panelContentKind(definition: PanelSchema): string { return definition.kind === "custom" ? "custom" : definition.role; }
+
+  private retirePanelContents(id: string): void {
+    const body = this.panels.get(id)?.body;
+    if (body && this.graphBody === body) { this.graphController?.dispose(); this.graphController = null; this.graphBody = null; }
+    const catalog = this.catalogs.get(id); this.catalogs.delete(id); catalog?.view.dispose();
+    const inspector = this.inspectors.get(id); this.inspectors.delete(id); inspector?.view.dispose();
+    const custom = this.customPanels.get(id); this.customPanels.delete(id); custom?.view.dispose();
+  }
+
+  private syncObservations(): void {
+    if (!this.options.observations) return;
+    if (!this.observations) this.observations = new WorkbenchObservations(this.options.observations,
+      frame => this.acceptObservation(frame),
+      error => { if (!this.disposed) { this.observationStatus.textContent = `Observation unavailable: ${error}`; this.observationStatus.hidden = false; } });
+    this.observations.sync(this.model.snapshot.document.id);
+  }
+
+  private acceptObservation(frame: ObservationFrame): void {
+    if (this.disposed) return;
+    this.annotations = cloneJson(frame.annotations);
+    this.panelObservations = cloneJson(frame.panels ?? {});
+    this.graphController?.setAnnotations(this.annotations);
+    for (const [id, panel] of this.customPanels) panel.view.setObservation(Object.hasOwn(this.panelObservations, id) ? this.panelObservations[id]! : {});
+    this.observationStatus.textContent = ""; this.observationStatus.hidden = true;
   }
 
   private beginPointer(event: PointerEvent): void {
@@ -550,7 +647,7 @@ class MountedWorkbench implements Workbench {
   }
 
   private clearSpans(...sides: (DockEdge | null)[]): void { for (const panel of this.ui.panels.values()) if (sides.includes(panel.layout.dockTo)) panel.layout.dockSpan = null; }
-  private changed(): void { this.renderLayout(); saveUi(this.ui, this.options); }
+  private changed(): void { this.refreshCustomPanels(); this.renderLayout(); saveUi(this.ui, this.options); }
   private scheduleLayout(): void { if (this.disposed || this.pendingFrame) return; this.pendingFrame = this.window.requestAnimationFrame(() => { this.pendingFrame = 0; if (!this.disposed) this.renderLayout(); }); }
   private checkActive(): void { if (this.disposed) throw new Error("This workbench has been disposed."); }
   private panel(id: string): PanelElements { const panel = this.panels.get(id); if (!panel) throw new TypeError("Unknown panel ID."); return panel; }
@@ -572,7 +669,7 @@ class MountedWorkbench implements Workbench {
   private applyRect(element: HTMLElement, rect: Rect): void { element.style.left = `${rect.left}px`; element.style.top = `${rect.top}px`; element.style.width = `${rect.width}px`; element.style.height = `${rect.height}px`; }
   private positionMenus(): void {
     const rootRect = this.root.getBoundingClientRect();
-    for (const details of this.shadow.querySelectorAll("details")) {
+    for (const details of this.toolbar.querySelectorAll("details")) {
       if (!details.open) continue;
       const menu = details.querySelector<HTMLElement>(".menu")!, rect = details.getBoundingClientRect();
       menu.style.left = `${clamp(rect.left - rootRect.left, 8, Math.max(this.root.clientWidth - menu.offsetWidth - 8, 8)) - (rect.left - rootRect.left)}px`;

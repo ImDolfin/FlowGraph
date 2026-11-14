@@ -7,6 +7,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifyWorkbenchBrowser } from "./helpers/workbench-browser.mjs";
 import { verifyGraphBrowser } from "./helpers/graph-browser.mjs";
+import { verifyInspectorBrowser } from "./helpers/inspector-browser.mjs";
+import { verifyCustomPanelBrowser } from "./helpers/custom-panel-browser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -67,6 +69,8 @@ test("the packed library installs, imports, type-checks and mounts without devel
     assert.equal(installed.dependencies, undefined, "Browser tooling must remain development-only.");
     await verifyWorkbenchBrowser(context, consumer);
     await verifyGraphBrowser(context, consumer);
+    await verifyInspectorBrowser(context, consumer);
+    await verifyCustomPanelBrowser(context, consumer);
   } finally {
     assert.equal(path.dirname(await realpath(sandbox)), temporaryRoot);
     await rm(sandbox, { recursive: true, force: true });

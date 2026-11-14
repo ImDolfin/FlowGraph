@@ -34,6 +34,8 @@ export interface FieldSchema {
   /** Absence means no declared default; null is an explicit default. Clone containers on use. */
   readonly defaultValue?: JsonValue;
   readonly options?: OptionSource;
+  /** Exact source field IDs whose direct edits reset this field in the same transaction; resets do not cascade. */
+  readonly dependsOn?: readonly string[];
   readonly visibleWhen?: Condition;
   readonly enabledWhen?: Condition;
   readonly metadata?: readonly MetadataEntry[];

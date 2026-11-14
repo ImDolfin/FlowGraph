@@ -1,9 +1,8 @@
 import type { EditorDocument, EditorSelection, ElementTarget } from "../contracts/document.js";
-import type { JsonPath, JsonValue } from "../contracts/json.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import { cloneJson, serializeContract } from "../contracts/serialization.js";
-import { checkPathKey as checkKey, equalJson as equal } from "../bindings/json-path.js";
-export { equalJson as equal, readPath as lookup } from "../bindings/json-path.js";
+import { equalJson as equal } from "../bindings/json-path.js";
+export { equalJson as equal, readPath as lookup, writePath as write } from "../bindings/json-path.js";
 
 export type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 
@@ -11,31 +10,6 @@ export function clone<T>(value: T): Mutable<T> {
   return cloneJson(value) as Mutable<T>;
 }
 
-export function write(root: unknown, path: JsonPath, value: JsonValue | undefined): void {
-  if (!path.length) throw new TypeError("Edit paths must address a property; replace a document through replace().");
-  let current = root as Record<string | number, unknown>;
-  for (let index = 0; index < path.length; index++) {
-    const key = path[index];
-    checkKey(current, key);
-    if (current === null || typeof current !== "object") throw new TypeError("Cannot traverse a scalar path value.");
-    const last = index === path.length - 1;
-    if (Array.isArray(current) && (key as number) > current.length) throw new RangeError("Path would create a sparse array.");
-    if (last) {
-      if (value === undefined) {
-        if (Array.isArray(current) && Object.hasOwn(current, key)) current.splice(key as number, 1);
-        else delete current[key];
-      } else {
-        Object.defineProperty(current, key, { value: clone(value), enumerable: true, configurable: true, writable: true });
-      }
-      return;
-    }
-    if (!Object.hasOwn(current, key)) {
-      if (value === undefined) return;
-      Object.defineProperty(current, key, { value: typeof path[index + 1] === "number" ? [] : {}, enumerable: true, configurable: true, writable: true });
-    }
-    current = current[key] as Record<string | number, unknown>;
-  }
-}
 
 export function allElements(document: EditorDocument): readonly { readonly id: string }[] {
   return [...document.nodes, ...document.connections, ...[...document.nodes, ...document.connections].flatMap(owner => Object.values(owner.blocks).flat())];

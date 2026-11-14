@@ -33,6 +33,7 @@ function createShell(container: HTMLElement): Workbench {
   const shell = mountWorkbench(container, {
     schema: schemaContract, document: documentContract,
     documentOptions: { policy }, preferences: { reduceMotion: true },
+    dataOptions: options, actions, operations, observations,
     storage: { getItem: () => null, setItem: () => {} }, storageKey: "example"
   });
   shell.setPanelVisible("assets", true);
@@ -41,6 +42,8 @@ function createShell(container: HTMLElement): Workbench {
   shell.refresh();
   shell.panelBody("assets").textContent = "";
   const graph: GraphViewSnapshot | null = shell.graphSnapshot;
+  const panelState = shell.panelSnapshot("assets");
+  void panelState;
   shell.setAnnotations([{ target: { kind: "node", id: "a" }, tone: "success", label: "Ready" }]);
   shell.setDiagnostics([{ target: { kind: "block", id: "note-1" }, severity: "warning", code: "review", message: "Review" }]);
   shell.fitGraph(true);

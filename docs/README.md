@@ -7,7 +7,9 @@
 | [Editing](editing.md) | Local document mutations, transactions, history, defaults, identities and clipboard |
 | [Workbench](workbench.md) | Mount/dispose, schema panel shells, docking, instance preferences and lifecycle |
 | [Graph editing](graph.md) | Schema rendering, graph gestures, creation catalogs, navigation and detached feedback |
+| [Inspectors](inspectors.md) | Schema fields, metadata controls, dependent resets, option loading and explicit actions |
+| [Generated panels](panels.md) | Custom panels, named operations, read/action lifecycle and endpoint-style integration |
 | [Development](development.md) | Installation, build, tests, packaging and CI |
 | [Contributing](contributing.md) | Change boundaries and review practices |
 
-The package supplies contracts, local editing and a mountable workbench with graph rendering/interactions. Inspector fields and generated-panel/provider execution remain future work. Keep work plans and migration status in task records.
+The package supplies contracts, local editing and a mountable workbench with graph rendering/interactions. Inspectors and generated panels share schema controls and focused option/action providers; observation subscriptions supply detached feedback. Keep work plans and migration status in task records.

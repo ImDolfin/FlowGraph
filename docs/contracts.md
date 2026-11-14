@@ -1,6 +1,6 @@
 # Schema and document contracts
 
-`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers, a [local document model](editing.md) and a [mountable workbench](workbench.md) with [graph editing](graph.md). Inspector contents, general binding evaluation and operation execution are not implemented yet. [Providers](providers.md) defines the separate runtime seams.
+`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers, a [local document model](editing.md) and a [mountable workbench](workbench.md) with [graph editing](graph.md). [Inspectors](inspectors.md) render schema fields, evaluate declarative bindings and execute explicit option/action providers. [Generated panels](panels.md) resolve local fields, lists, layout and declared operations. [Providers](providers.md) defines the separate runtime seams.
 
 ## Versions and ownership
 
@@ -41,7 +41,7 @@ A node label instead uses `["label"]`. Document fields address the document root
 
 Path strings are exact, case-sensitive property names; numbers are zero-based array indices. An empty path selects the root. A string containing a dot remains one property name. Lookup reads own properties only and never traverses prototypes. Reserved names such as `__proto__` are literal keys when present as own data properties. There is no implicit camel-casing, fallback lookup or executable expression.
 
-An absent `defaultValue` means no authored default; `defaultValue: null` declares a null default. Containers must be cloned when applying or resetting defaults. A missing value and an explicit null value are distinct. `ValueShape` describes JSON values and constraints; the envelope helpers do not validate values against these shapes.
+An absent `defaultValue` means no authored default; `defaultValue: null` declares a null default. Containers must be cloned when applying or resetting defaults. Optional `dependsOn` lists exact field IDs for direct dependent resets in the same inspector edit; resets do not recurse. A missing value and an explicit null value are distinct. `ValueShape` describes JSON values and constraints; the envelope helpers do not validate values against these shapes.
 
 Named metadata carries presentation hints and retains unknown names and properties. References to fields in metadata use exact field IDs rather than guessed storage names. Explicit normalized schema properties take precedence over metadata describing the same setting. Graph appearance uses exact entity-relative paths for title, subtitle and badges.
 

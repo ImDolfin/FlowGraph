@@ -240,7 +240,7 @@ export async function verifyGraphBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections[0].id), "edge-1");
       await drag(page, await center(port(page, "a", "ok")), await center(port(page, "c", "in")));
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections.length), before + 1, "saturated port cannot silently replace another route");
-      await expect(page.locator("#one [role='status']").last()).not.toBeEmpty();
+      await expect(page.locator("#one .fg-graph-status")).not.toBeEmpty();
       await expect(port(page, "external", "external-out")).toBeDisabled();
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections.length), before);
@@ -459,7 +459,7 @@ export async function verifyGraphBrowser(parent, consumer) {
       await action(page, "add-node").click(); await chooseDefinition(page, "station");
       assert.deepEqual(await page.evaluate(() => first.model.snapshot.document), initial);
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
-      await expect(page.locator("#one [role='status']").last()).toContainText("Creation blocked");
+      await expect(page.locator("#one .fg-graph-status")).toContainText("Creation blocked");
       assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("flowgraph.graph.v1:"))), false, "rejected creations do not become recent");
     });
 

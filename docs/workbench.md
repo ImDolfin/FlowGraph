@@ -25,7 +25,7 @@ workbench.refresh();
 workbench.dispose();
 ```
 
-The workbench supplies panel regions, docking, options, model history shortcuts and [graph editing](graph.md), including full catalog panels. Inspector controls and generated custom-panel contents remain separate features. Mounting never invokes transport, persistence, validation, action or observation providers.
+The workbench supplies docking, preferences, model history shortcuts, [graph editing](graph.md), catalogs and [inspectors](inspectors.md). Built-in `inspector` panels follow primary selection; `document` panels always edit document fields. Supply optional `dataOptions`, `actions` and `operations` providers for inspector options and explicit actions. The integration owns transport. [Generated panels](panels.md) own local fields, lists and named operations. Optional `observations` supplies detached full feedback frames; persistence and validation invocation remain separate capabilities.
 
 ## Panels and layout
 
@@ -55,6 +55,6 @@ The owned root has an open shadow root, scoped styles and instance-owned element
 
 Keyboard handlers belong to the focused root. Ctrl/Meta+Z undoes; Ctrl/Meta+Shift+Z or Ctrl/Meta+Y redoes. Text inputs, selects, textareas and editable content retain native editing shortcuts. Escape cancels panel interaction and dismisses open menus. Tab navigation stays ordinary browser focus navigation.
 
-`dispose()` is safe to repeat. It releases listeners, resize observers, queued layout callbacks and active pointer interactions, and removes only its owned root. Retired callbacks cannot publish a new layout. Mutating shell methods reject use after disposal; detached UI snapshots remain readable. A new mount creates a new model/lifetime.
+`dispose()` is safe to repeat. It releases listeners, resize observers, queued layout callbacks, inspector/panel requests, observation subscriptions and active pointer interactions, and removes only its owned root. Retired callbacks cannot publish layout or authored changes. Mutating shell methods reject use after disposal; detached UI snapshots remain readable. A new mount creates a new model/lifetime.
 
 Run the independent example with `npm run start`; see [development](development.md) for installation and browser verification.
