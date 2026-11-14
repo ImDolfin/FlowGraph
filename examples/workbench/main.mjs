@@ -83,4 +83,4 @@ for (const workbench of workbenches) {
 }
 workbenches[0].setAnnotations([{ target: { kind: "node", id: "review" }, tone: "info", label: "Needs review" }]);
 workbenches[0].setDiagnostics([{ target: { kind: "block", id: "check-1" }, severity: "warning", code: "review-note", message: "Confirm the review evidence." }]);
-window.addEventListener("pagehide", () => workbenches.forEach(workbench => workbench.dispose()), { once: true });
+window.addEventListener("pagehide", event => { if (!event.persisted) workbenches.forEach(workbench => workbench.dispose()); });

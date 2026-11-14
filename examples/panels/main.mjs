@@ -13,4 +13,4 @@ const workbench = mountWorkbench(document.getElementById("editor"), {
 });
 const target = { kind: "node", id: "review" };
 workbench.model.select({ targets: [target], primary: target }); workbench.refresh();
-window.addEventListener("pagehide", () => workbench.dispose(), { once: true });
+window.addEventListener("pagehide", event => { if (!event.persisted) workbench.dispose(); });
