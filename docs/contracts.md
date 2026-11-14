@@ -1,6 +1,6 @@
 # Schema and document contracts
 
-`@flowgraph/editor` version `0.1.0-contracts.0` exports TypeScript contracts and strict JSON envelope helpers. The declarations define the boundary for editor implementations; rendering, binding evaluation, operation execution and edit transactions are not implemented yet. [Providers](providers.md) defines the separate runtime seams.
+`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers and a [local document model](editing.md). Rendering, general binding evaluation and operation execution are not implemented yet. [Providers](providers.md) defines the separate runtime seams.
 
 ## Versions and ownership
 

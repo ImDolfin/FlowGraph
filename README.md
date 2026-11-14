@@ -1,10 +1,10 @@
 # FlowGraph
 
-FlowGraph provides independent contracts for schema-driven browser graph authoring.
+FlowGraph provides independent contracts and local document editing for schema-driven browser graph authoring.
 
 An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. Focused provider interfaces connect persistence, options, validation, actions and observations.
 
-`serializeContract` and `parseContract` check strict JSON data and supported envelope versions while preserving unknown content. They do not validate full schema structure, render an editor, apply edits or execute operations.
+`serializeContract` and `parseContract` check strict JSON data and supported envelope versions while preserving unknown content. `DocumentModel` adds atomic edits, schema defaults, clipboard and undo/redo with synchronous application policy. Rendering and operation execution remain future work.
 
 ```typescript
 import { WIRE_FORMAT_VERSION, serializeContract, type EditorDocument } from "@flowgraph/editor";
@@ -21,7 +21,7 @@ const document: EditorDocument = {
 const json = serializeContract(document);
 ```
 
-See [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for binding, preservation, versioning and integration rules.
+See [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
 ## Development
 

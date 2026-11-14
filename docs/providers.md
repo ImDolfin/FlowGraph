@@ -1,6 +1,6 @@
 # Runtime providers and binding context
 
-Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. This package defines these interfaces; it does not yet mount an editor, resolve bindings, execute transactions or call providers.
+Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The package does not yet mount an editor, resolve general bindings or execute other providers.
 
 ## Binding context and panel state
 
@@ -83,7 +83,7 @@ Generated panels expose loading, empty, success and error/retry states around th
 
 An accepted local edit and all application policy effects form one atomic history entry. Effective per-instance rule changes join that entry through the accepted schema. Undo/redo must restore the corresponding authored state and rule effects together. A rejected proposal does not publish partial changes. Keep the proposal's before state detached so policy evaluation cannot mutate history retrospectively.
 
-Local edits need no server round trip. Asynchronous validation and action completion are separate operations. Action-provided candidate documents still pass through this policy boundary before publication. The interface does not implement transactions or define a history storage engine.
+Local edits need no server round trip. Asynchronous validation and action completion are separate operations. Action-provided candidate documents still pass through this policy boundary before publication. `DocumentModel` implements this transaction boundary and restores accepted schema effects with document history; see [local editing](editing.md).
 
 ## Observations and disposal
 

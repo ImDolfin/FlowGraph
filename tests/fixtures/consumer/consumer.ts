@@ -1,5 +1,5 @@
 import {
-  WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
+  DocumentModel, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
   type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget,
   type DataOptionsProvider, type OperationProvider, type PersistenceProvider,
   type ValidationProvider, type ActionProvider, type ObservationProvider,
@@ -21,6 +21,18 @@ const panelState: PanelState = { values: { query: "" }, results: {}, selection: 
 const policy: EditPolicy = {
   evaluate: proposal => ({ kind: "accept", document: proposal.proposed, schema: proposal.schema })
 };
+const model = new DocumentModel(schemaContract, documentContract, { policy });
+model.transact("Create", draft => {
+  const id: string = draft.createNode("station", { position: { x: 1, y: 2 } });
+  draft.set({ kind: "node", id }, ["values", "Asset.Name"], "New");
+  draft.resetField({ kind: "node", id }, "asset-name");
+});
+const currentDocument: EditorDocument = model.snapshot.document;
+const changed: boolean = model.undo();
+// @ts-expect-error A draft target must refer to authored elements.
+model.transact("Bad target", draft => draft.remove({ kind: "session", id: "run" }));
+// @ts-expect-error Field edits accept JSON data only.
+model.transact("Bad value", draft => draft.set({ kind: "document" }, ["values", "bad"], () => 1));
 const selectionBinding: OperationBinding = {
   operationId: "assets.list",
   request: { source: "selection", path: ["primary", "id"] }
@@ -38,5 +50,5 @@ const invalidOperation: OperationSchema = {
 void [
   schemaContract, rawContract, supported, options, operations, persistence,
   validation, actions, observations, panelState, policy, selectionBinding,
-  invalidJson, invalidTarget, invalidOperation
+  invalidJson, invalidTarget, invalidOperation, currentDocument, changed
 ];

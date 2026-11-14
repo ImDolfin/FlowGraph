@@ -12,7 +12,7 @@ npm.cmd test
 
 `npm.cmd run verify` runs the build and tests together. On Linux/macOS use `npm`.
 
-Contract tests exercise neutral schema/document data, unknown-content preservation and JSON/version boundaries. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, imports its ESM entry, and type-checks the consumer against its declarations. Installation of that consumer uses only the local tarball. The temporary consumer is removed after the test.
+Contract and editing tests exercise neutral schema/document data, unknown-content preservation, exact paths/defaults, transactions, clipboard, selection and history. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history through its ESM entry, and type-checks the consumer against its declarations. Installation of that consumer uses only the local tarball. The temporary consumer is removed after the test.
 
 ## Package
 

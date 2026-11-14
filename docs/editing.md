@@ -1,0 +1,39 @@
+# Local document editing
+
+`DocumentModel` owns one document, schema, selection and undo/redo history. It runs without a browser or backend. Supply the initial document explicitly; integrations own templates and initial-document policy.
+
+```ts
+import { DocumentModel } from "@flowgraph/editor";
+
+const model = new DocumentModel(schema, document, { policy });
+const result = model.transact("Add station", draft => {
+  const id = draft.createNode("station", { position: { x: 40, y: 80 } });
+  draft.set({ kind: "node", id }, ["label"], "Review");
+  draft.select({ targets: [{ kind: "node", id }], primary: { kind: "node", id } });
+});
+if (result.kind === "accepted") model.undo();
+```
+
+Use `snapshot` for detached document/schema/selection state and the current local `changeId`. Mutating inputs, snapshots, clipboard payloads or previously returned policy objects cannot mutate committed history. Observations, validation results and panel request state remain outside the model.
+
+## Transactions and policy
+
+`transact(label, callback)` creates an isolated draft. Use draft operations to create/remove elements, edit exact paths, move blocks, apply defaults or paste content. An exception or rejected policy decision leaves committed state and history unchanged. A successful edit and synchronous `EditPolicy.evaluate` effects publish together as one undoable entry. Effective schema rules and selection changes join that entry. See [edit policy](providers.md#edit-policy-and-history) for the integration boundary.
+
+`propose(label, candidate)` routes an externally prepared document, including an action result, through the same transaction boundary. Document identity stays fixed for a model; create a new model to load a different document. An integration can transform the candidate, remove routes, enforce application compatibility or order blocks in its policy. There is no implicit execution-order policy, required node type or server call.
+
+`undo()` and `redo()` restore document, schema and selection together, returning whether navigation occurred. New authored changes after undo discard the abandoned redo branch; unchanged/rejected attempts do not. History navigation advances the local change identifier rather than reusing an earlier request context. `historyLimit` bounds retained edits. `select(selection)` changes selection without creating an authored undo entry; draft selection joins its edit's entry. Targets use stable element IDs, and stale selections are removed after deletion.
+
+## Fields and preservation
+
+`set(target, path, value)` and `unset(target, path)` address exact own-property paths relative to the complete entity. Document metadata or extension data uses the same mechanism. There is no casing fallback or dotted-key expansion. Container defaults are cloned; an absent default differs from an explicit null. Parent bindings receive defaults before deeper bindings; existing values take precedence. Creation distinguishes defaults from synthesized empty value containers and null positions; an explicitly supplied position takes precedence. `resetField(target, fieldId)` uses the declared binding and default. Loading does not apply defaults or normalize existing content.
+
+Creation looks up definitions in the schema and applies their explicit field defaults. Node ports and slots use document-scoped effective instance rules when present. New or redirected connections check directions, type restrictions, self-connections and maxima; new block attachments check slots, types and maxima. Minimum counts describe completeness for validation and do not prevent incremental editing. Application-specific constraints belong in edit policy. Unknown definitions, fields, hidden values, slot contents and unfamiliar raw members survive unrelated edits and history. Loaded content and copied subgraphs retain invalid structure for validation rather than being silently repaired.
+
+IDs are unique across nodes, blocks and connections. Supply an optional `idFactory` when an integration needs its own identity convention. `setEndpoints` changes connection endpoints while retaining identity and content. `changeType` selects a known definition, preserving existing content and applying missing declared defaults; policy owns resulting route effects. Node deletion removes its incident connections and their owned blocks; deleting a connection removes its owned blocks. Block array order is authored data, and `moveBlock` changes only that order.
+
+## Clipboard
+
+`copy(selection?)` returns detached authored content for selected elements. Copying nodes includes their blocks and internal connections, including connection-owned blocks. An explicitly selected connection requires both endpoint nodes in the selection. Pasting creates fresh identities and remaps internal endpoints, preserving unknown content rather than recreating it from catalog fields. A position offset can place repeated copies. Standalone block copies require an explicit destination owner and slot when pasted. Operating-system clipboard access belongs to the consuming UI.
+
+Arbitrary strings in values/extensions are opaque data. The model remaps declared graph identities and endpoints; integrations own references embedded in application-defined payloads through edit policy.

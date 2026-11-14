@@ -1,7 +1,8 @@
 import type { JsonObject, JsonValue } from "./json.js";
 import { isSupportedWireVersion } from "./version.js";
 
-function assertJson(value: unknown, ancestors = new Set<object>()): asserts value is JsonValue {
+/** Checks strict JSON data without evaluating accessors or converting runtime values. */
+export function assertJson(value: unknown, ancestors = new Set<object>()): asserts value is JsonValue {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new TypeError("JSON numbers must be finite.");

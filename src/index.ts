@@ -7,3 +7,6 @@ export * from "./contracts/panels.js";
 export * from "./contracts/schema.js";
 export * from "./contracts/providers.js";
 export * from "./contracts/serialization.js";
+export * from "./editing/types.js";
+export { DocumentDraft } from "./editing/document-draft.js";
+export { DocumentModel } from "./editing/document-model.js";
