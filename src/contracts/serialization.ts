@@ -1,0 +1,64 @@
+import type { JsonObject, JsonValue } from "./json.js";
+import { isSupportedWireVersion } from "./version.js";
+
+function assertJson(value: unknown, ancestors = new Set<object>()): asserts value is JsonValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("JSON numbers must be finite.");
+    return;
+  }
+  if (typeof value !== "object") throw new TypeError("Only JSON data can cross the contract boundary.");
+  if (ancestors.has(value)) throw new TypeError("JSON data cannot contain cycles.");
+  const array = Array.isArray(value);
+  const prototype = Object.getPrototypeOf(value);
+  if ((array && prototype !== Array.prototype) || (!array && prototype !== Object.prototype && prototype !== null)) {
+    throw new TypeError("JSON objects must be plain data objects.");
+  }
+  if (Object.getOwnPropertySymbols(value).length) throw new TypeError("JSON keys must be strings.");
+  ancestors.add(value);
+  try {
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    if (array) {
+      for (let index = 0; index < value.length; index++) {
+        if (!Object.hasOwn(descriptors, String(index))) throw new TypeError("JSON arrays cannot be sparse.");
+      }
+    }
+    for (const [key, descriptor] of Object.entries(descriptors)) {
+      if (array && key === "length") continue;
+      if (!descriptor.enumerable || !("value" in descriptor)) {
+        throw new TypeError("JSON members must be enumerable data properties.");
+      }
+      if (array && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= value.length)) {
+        throw new TypeError("JSON arrays cannot contain named properties.");
+      }
+      assertJson(descriptor.value, ancestors);
+    }
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+function assertEnvelope(value: JsonValue): asserts value is JsonObject {
+  if (value === null || Array.isArray(value) || typeof value !== "object") {
+    throw new TypeError("A contract envelope must be an object.");
+  }
+  const envelope = value as JsonObject;
+  if (!isSupportedWireVersion(envelope.formatVersion)) throw new TypeError("Unsupported contract wire version.");
+  if (envelope.kind !== "schema" && envelope.kind !== "document") throw new TypeError("Unknown contract envelope kind.");
+  if (typeof envelope.id !== "string" || !envelope.id) throw new TypeError("A contract envelope needs an ID.");
+}
+
+/** Serializes strict JSON data after checking envelope kind/ID/version; does not validate schema references. */
+export function serializeContract(value: unknown): string {
+  assertJson(value);
+  assertEnvelope(value);
+  return JSON.stringify(value);
+}
+
+/** Reads a raw JSON object, checking only JSON integrity and envelope kind/ID/version; retains unknown content. */
+export function parseContract(text: string): JsonObject {
+  const value: unknown = JSON.parse(text);
+  assertJson(value);
+  assertEnvelope(value);
+  return value;
+}

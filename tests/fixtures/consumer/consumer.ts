@@ -1,4 +1,42 @@
-import * as editor from "@flowgraph/editor";
+import {
+  WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
+  type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget,
+  type DataOptionsProvider, type OperationProvider, type PersistenceProvider,
+  type ValidationProvider, type ActionProvider, type ObservationProvider,
+  type EditPolicy, type OperationSchema, type OperationBinding, type PanelState
+} from "@flowgraph/editor";
+import { schema, document } from "./workspace.mjs";
 
-const packageEntry: typeof editor = editor;
-void packageEntry;
+const schemaContract: EditorSchema = schema;
+const documentContract: EditorDocument = document;
+const rawContract = parseContract(serializeContract(documentContract));
+const supported: boolean = isSupportedWireVersion(WIRE_FORMAT_VERSION);
+const options: DataOptionsProvider = { load: async call => call.request };
+const operations: OperationProvider = { invoke: async call => call.request };
+const persistence: PersistenceProvider = { save: async graph => ({ id: graph.id, label: "Saved" }) };
+const validation: ValidationProvider = { validate: async () => [] };
+const actions: ActionProvider = { execute: async request => ({ value: null, document: request.document }) };
+const observations: ObservationProvider = { subscribe: (documentId, publish) => { publish({ documentId, sequence: 1, annotations: [], panels: { assets: { status: "Ready" } } }); return () => {}; } };
+const panelState: PanelState = { values: { query: "" }, results: {}, selection: { matches: [] }, observation: { status: "Ready" } };
+const policy: EditPolicy = {
+  evaluate: proposal => ({ kind: "accept", document: proposal.proposed, schema: proposal.schema })
+};
+const selectionBinding: OperationBinding = {
+  operationId: "assets.list",
+  request: { source: "selection", path: ["primary", "id"] }
+};
+// @ts-expect-error Runtime callbacks are not JSON contract data.
+const invalidJson: JsonValue = () => "data";
+// @ts-expect-error Targets describe authored elements, not runtime sessions.
+const invalidTarget: ElementTarget = { kind: "session", id: "run-1" };
+const invalidOperation: OperationSchema = {
+  id: "bad",
+  // @ts-expect-error Operation effects are read or command.
+  effect: "evaluate",
+  request: { type: "null" }, response: { type: "null" }
+};
+void [
+  schemaContract, rawContract, supported, options, operations, persistence,
+  validation, actions, observations, panelState, policy, selectionBinding,
+  invalidJson, invalidTarget, invalidOperation
+];

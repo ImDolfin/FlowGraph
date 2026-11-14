@@ -12,7 +12,7 @@ npm.cmd test
 
 `npm.cmd run verify` runs the build and tests together. On Linux/macOS use `npm`.
 
-The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, imports its ESM entry, and type-checks the consumer against its declarations. Installation of that consumer uses only the local tarball. The temporary consumer is removed after the test.
+Contract tests exercise neutral schema/document data, unknown-content preservation and JSON/version boundaries. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, imports its ESM entry, and type-checks the consumer against its declarations. Installation of that consumer uses only the local tarball. The temporary consumer is removed after the test.
 
 ## Package
 
@@ -20,7 +20,7 @@ The package test creates a tarball, checks its file boundary, installs it into a
 npm.cmd run pack
 ```
 
-This builds the library and writes a versioned tarball into `artifacts/packages/`. Package identity is `@flowgraph/editor`; the bootstrap version is `0.0.0-bootstrap.0`. The package is private and can be installed from its tarball. Registry publication is not configured.
+This builds the library and writes a versioned tarball into `artifacts/packages/`. Package identity is `@flowgraph/editor`; the current package version is declared in `package.json`. The package is private and can be installed from its tarball. Registry publication is not configured.
 
 Only built library files, the package manifest, and package readme belong in the distribution. Tests, examples, tools, and reports stay outside it. Rebuild `dist/` from source; do not edit generated files.
 
