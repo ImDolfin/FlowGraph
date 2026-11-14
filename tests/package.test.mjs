@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+function run(script, args, cwd) {
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd,
+    encoding: "utf8",
+    timeout: 120_000
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  return result.stdout;
+}
+
+test("the packed library installs, imports and type-checks without development sources", async () => {
+  const npmCli = process.env.npm_execpath;
+  assert.ok(npmCli, "Run tests through npm test.");
+  const temporaryRoot = await realpath(tmpdir());
+  const sandbox = await mkdtemp(path.join(temporaryRoot, "flowgraph-package-"));
+  try {
+    const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    const [packed] = JSON.parse(run(npmCli, [
+      "pack", "--ignore-scripts", "--json", "--pack-destination", sandbox
+    ], root));
+
+    assert.equal(packed.name, manifest.name);
+    assert.equal(packed.version, manifest.version);
+    const included = packed.files.map(file => file.path);
+    assert.ok(included.includes("dist/index.js"));
+    assert.ok(included.includes("dist/index.d.ts"));
+    for (const file of included) {
+      assert.ok(file === "package.json"
+        || /^(README|LICENSE|NOTICE)(\..*)?$/i.test(file)
+        || file.startsWith("dist/"), "Unexpected package file: " + file);
+    }
+
+    const consumer = path.join(sandbox, "consumer");
+    await mkdir(consumer);
+    await writeFile(path.join(consumer, "package.json"), JSON.stringify({
+      name: "flowgraph-package-consumer",
+      private: true,
+      type: "module"
+    }));
+    await cp(path.join(root, "tests/fixtures/consumer"), consumer, { recursive: true });
+    run(npmCli, [
+      "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+      path.join(sandbox, packed.filename)
+    ], consumer);
+
+    run(path.join(consumer, "consumer.mjs"), [], consumer);
+    run(path.join(root, "node_modules/typescript/bin/tsc"), [
+      "--project", path.join(consumer, "tsconfig.json")
+    ], consumer);
+    const installed = JSON.parse(await readFile(
+      path.join(consumer, "node_modules", ...manifest.name.split("/"), "package.json"), "utf8"
+    ));
+    assert.equal(installed.version, manifest.version);
+  } finally {
+    assert.equal(path.dirname(await realpath(sandbox)), temporaryRoot);
+    await rm(sandbox, { recursive: true, force: true });
+  }
+});
