@@ -44,9 +44,12 @@ export function decorateField(wrapper: HTMLElement, field: FieldSchema): void {
 /** Adds normalized descriptions and collection/required help to a field frame. */
 export function appendFieldHelp(wrapper: HTMLElement, field: FieldSchema): void {
   const element = elementFactory(wrapper.ownerDocument);
-  if (field.description) { const description = element("small"); description.textContent = field.description; wrapper.append(description); }
-  if (field.required) { const help = element("small"); help.textContent = field.requiredMessage || "Required."; wrapper.append(help); }
   const lengthHelp = collectionHelp(field);
+  const label = wrapper.querySelector(".fg-inspector-label");
+  if (label && (field.description || field.required || field.placeholder)) {
+    const help = element("span", "fg-inspector-help"); help.textContent = "?"; help.tabIndex = 0;
+    help.title = [field.description, field.required ? field.requiredMessage || "Required." : undefined, field.placeholder].filter(Boolean).join(" "); help.setAttribute("aria-label", help.title); label.append(help);
+  }
   if (lengthHelp) { const help = element("small"); help.textContent = lengthHelp; wrapper.append(help); }
 }
 

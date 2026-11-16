@@ -10,4 +10,6 @@ export interface GraphViewSnapshot {
   readonly viewport: GraphViewport;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  /** Independently marked nodes used by group movement, copying, deletion and fitting. */
+  readonly markedNodeIds: readonly string[];
 }

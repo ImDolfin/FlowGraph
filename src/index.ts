@@ -14,6 +14,7 @@ export { canCreateBlock, canCreateConnection, canPasteBlocks, getNodeRules, hasE
 export { mountWorkbench } from "./workbench/mount-workbench.js";
 export type { Workbench, WorkbenchOptions, WorkbenchStorage, WorkbenchPreferences, WorkbenchPanelState, WorkbenchUiSnapshot } from "./workbench/types.js";
 export type { GraphViewport, GraphViewSnapshot } from "./graph/types.js";
+export { parseGraphViewport } from "./graph/interactions/geometry.js";
 export type { CustomPanelSnapshot, PanelOperationStatus } from "./panels/types.js";
 export * from "./gallery/types.js";
 export { mountInspectorGallery } from "./gallery/mount-gallery.js";

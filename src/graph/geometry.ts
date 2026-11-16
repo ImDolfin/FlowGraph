@@ -2,7 +2,7 @@ import type { EditorDocument, Point, PortReference } from "../contracts/document
 import type { GraphViewport } from "./types.js";
 
 /** Display width shared by graph cards and deterministic fallback placement. */
-export const GRAPH_NODE_WIDTH = 220;
+export const GRAPH_NODE_WIDTH = 144;
 
 /** World-space bounds used by selection and navigation. */
 export interface GraphRect {

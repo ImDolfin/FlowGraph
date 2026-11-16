@@ -14,6 +14,7 @@ export class DocumentDraft {
   private document: Mutable<EditorDocument>;
   private selection: EditorSelection;
   private active = true;
+  private requestedIdentity: string | undefined;
   private readonly reserved = new Set<string>();
   private readonly preserved = new Map<string, NodeDocument | ConnectionDocument>();
 
@@ -77,8 +78,22 @@ export class DocumentDraft {
   /** Writes an exact own-property path, retaining unrelated and unknown authored content. */
   set(target: ElementTarget, path: JsonPath, value: JsonValue): void {
     this.checkActive();
+    if (target.kind === "document" && path.length === 1 && path[0] === "id") {
+      if (typeof value !== "string") throw new TypeError("Document identity must be a string.");
+      this.renameDocument(value);
+      return;
+    }
     this.checkEditable(target, path);
     write(this.entity(target), path, value);
+  }
+
+  /** Changes the document's persistence identity as an explicit undoable edit. */
+  renameDocument(id: string): void {
+    this.checkActive();
+    this.checkEditable({ kind: "document" }, ["id"], true);
+    if (typeof id !== "string" || !id.trim()) throw new TypeError("Document identity must be nonempty.");
+    this.requestedIdentity = id.trim();
+    this.document.id = this.requestedIdentity;
   }
 
   /** Removes an exact property; removing an array item compacts that array. */
@@ -203,10 +218,10 @@ export class DocumentDraft {
   }
 
   /** @internal Expires this draft and returns its detached candidate. */
-  finish(): { document: EditorDocument; selection: EditorSelection; preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument> } {
+  finish(): { document: EditorDocument; selection: EditorSelection; preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument>; requestedIdentity?: string } {
     this.checkActive();
     this.active = false;
-    return { document: clone(this.document), selection: clone(this.selection), preserved: new Map(this.preserved) };
+    return { document: clone(this.document), selection: clone(this.selection), preserved: new Map(this.preserved), ...(this.requestedIdentity === undefined ? {} : { requestedIdentity: this.requestedIdentity }) };
   }
 
   /** @internal Expires a draft without reading or cloning candidate state. */
@@ -261,8 +276,8 @@ export class DocumentDraft {
     return catalog.find(item => item.type === entity.type)?.fields ?? [];
   }
 
-  private checkEditable(target: ElementTarget, path: JsonPath): void {
-    if (!path.length || structural.has(String(path[0]))) throw new TypeError("Use structural editing methods for this property.");
+  private checkEditable(target: ElementTarget, path: JsonPath, identityEdit = false): void {
+    if (!path.length || structural.has(String(path[0])) && !identityEdit) throw new TypeError("Use structural editing methods for this property.");
     for (const field of this.fields(target)) {
       if (field.readOnly && (isPrefix(path, field.binding) || isPrefix(field.binding, path))) throw new TypeError("Field is read-only.");
     }

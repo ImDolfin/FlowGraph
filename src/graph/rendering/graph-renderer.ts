@@ -23,6 +23,7 @@ interface ConnectionElements {
   readonly hit: SVGPathElement;
   readonly path: SVGPathElement;
   readonly ring: SVGCircleElement;
+  readonly markerIcon: SVGPathElement;
   readonly title: SVGTitleElement;
   readonly caption: SVGTextElement;
   readonly feedback: SVGTextElement;
@@ -79,8 +80,6 @@ export class GraphRenderer {
     if (![view.viewport.x, view.viewport.y, view.viewport.scale].every(Number.isFinite) || view.viewport.scale <= 0) throw new TypeError("Graph viewport must contain finite coordinates and a positive scale.");
     this.viewport = { ...view.viewport };
     this.viewportElement.style.transform = `translate(${this.viewport.x}px, ${this.viewport.y}px) scale(${this.viewport.scale})`;
-    this.surface.style.backgroundPosition = `${this.viewport.x}px ${this.viewport.y}px`;
-    this.surface.style.setProperty("--fg-scale", String(this.viewport.scale));
     const document = snapshot.document, schema = snapshot.schema;
     const nodeIds = new Set(document.nodes.map(node => node.id));
     for (const [id, card] of this.nodes) if (!nodeIds.has(id)) { card.element.remove(); this.nodes.delete(id); }
@@ -115,6 +114,7 @@ export class GraphRenderer {
     const bounds = [...this.bounds.values()].map(rect => ({ ...rect }));
     const surface = this.surface.getBoundingClientRect();
     const add = (element: Element) => {
+      if (this.document.defaultView?.getComputedStyle(element).visibility === "hidden") return;
       const rect = element.getBoundingClientRect();
       if (!rect.width && !rect.height) return;
       const point = worldPoint({ x: rect.left - surface.left, y: rect.top - surface.top }, this.viewport);
@@ -172,14 +172,16 @@ export class GraphRenderer {
       const hit = this.svg("path"); hit.classList.add("fg-connection-hit");
       const path = this.svg("path"); path.classList.add("fg-connection-path"); path.dataset.connectionPath = ""; path.dataset.edgePath = "";
       const ring = this.svg("circle"); ring.classList.add("fg-connection-ring");
+      const markerIcon = this.svg("path"); markerIcon.classList.add("fg-connection-marker-icon");
+      markerIcon.setAttribute("d", "M -3.8 -2.7 H 3.8 V -1.1 H -3.8 Z M -2.6 1.1 H 2.6 V 2.7 H -2.6 Z");
       const title = this.svg("title");
       const caption = this.svg("text"); caption.classList.add("fg-connection-caption"); caption.dataset.connectionCaption = "";
       const feedback = this.svg("text"); feedback.classList.add("fg-connection-feedback");
       const blockObject = this.svg("foreignObject"); blockObject.classList.add("fg-edge-blocks"); blockObject.setAttribute("width", "220"); blockObject.setAttribute("height", "195");
       const body = this.document.createElement("div"); body.className = "fg-edge-block-body";
       const slots = new BlockSlots(this.document, { kind: "connection", id: connection.id }); body.append(slots.element); blockObject.append(body);
-      element.append(hit, path, ring, title, caption, feedback, blockObject);
-      elements = { element, hit, path, ring, title, caption, feedback, blockObject, slots }; this.connections.set(connection.id, elements); this.svgElement.insertBefore(element, this.pending);
+      element.append(hit, path, ring, markerIcon, title, caption, feedback, blockObject);
+      elements = { element, hit, path, ring, markerIcon, title, caption, feedback, blockObject, slots }; this.connections.set(connection.id, elements); this.svgElement.insertBefore(element, this.pending);
     }
     const start = this.portAnchor(connection.source.nodeId, connection.source.portId), end = this.portAnchor(connection.target.nodeId, connection.target.portId);
     elements.element.style.display = start && end ? "" : "none";
@@ -190,7 +192,9 @@ export class GraphRenderer {
     elements.path.setAttribute("d", curve); elements.hit.setAttribute("d", curve);
     elements.ring.setAttribute("cx", String(midpoint.x)); elements.ring.setAttribute("cy", String(midpoint.y));
     const hasBlocks = Object.values(connection.blocks).some(blocks => blocks.length > 0);
-    elements.ring.setAttribute("r", hasBlocks ? "8.5" : "7");
+    elements.markerIcon.setAttribute("transform", `translate(${midpoint.x} ${midpoint.y})`);
+    elements.markerIcon.style.display = hasBlocks ? "" : "none";
+    elements.ring.setAttribute("r", hasBlocks ? "8.5" : "8");
     const sourceLabel = getNodeRules(snapshot.schema, snapshot.document, connection.source.nodeId)?.ports.find(port => port.id === connection.source.portId)?.label;
     const caption = connectionCaption(connection, snapshot.schema, sourceLabel);
     const placement = connectionCaptionPlacement(midpoint, sourceBounds, targetBounds);
@@ -207,7 +211,7 @@ export class GraphRenderer {
     elements.element.classList.toggle("is-selected", isSelected);
     elements.slots.update(connection.blocks, snapshot.schema.connections.find(definition => definition.type === connection.type)?.blockSlots ?? [], snapshot.schema, snapshot.selection, view);
     const containsSelectedBlock = Object.values(connection.blocks).flat().some(block => selected(snapshot.selection, { kind: "block", id: block.id }));
-    elements.blockObject.style.display = !elements.slots.element.hidden && (hasBlocks || isSelected || containsSelectedBlock) ? "" : "none";
+    elements.blockObject.style.display = !elements.slots.element.hidden && (isSelected || containsSelectedBlock) ? "" : "none";
     const bodyTop = Math.max(midpoint.y + 20, sourceBounds ? sourceBounds.top + sourceBounds.height + 12 : 0, targetBounds ? targetBounds.top + targetBounds.height + 12 : 0);
     elements.blockObject.setAttribute("x", String(midpoint.x - 110)); elements.blockObject.setAttribute("y", String(bodyTop));
   }

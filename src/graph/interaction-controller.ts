@@ -9,15 +9,16 @@ import type { GraphClipboard } from "../editing/types.js";
 import type { WorkbenchPreferences, WorkbenchStorage } from "../workbench/types.js";
 import { isTextEditingTarget } from "../workbench/keyboard-shortcuts.js";
 import { GraphRenderer } from "./rendering/graph-renderer.js";
-import { nodePosition, worldPoint, intersects } from "./geometry.js";
-import { dragDelta, fitBounds, zoomAt } from "./interactions/geometry.js";
+import { GRAPH_NODE_WIDTH, nodePosition, worldPoint, intersects } from "./geometry.js";
+import { dragDelta, fitBounds, parseGraphViewport, zoomAt } from "./interactions/geometry.js";
 import { definitionGroups, menuPosition, recentDefinitions, recordRecent, restoreRecents, type RecentTypes } from "./interactions/menus.js";
-import { nodeSelection, selectedNodeIds } from "./interactions/selection.js";
+import { selectedNodeIds } from "./interactions/selection.js";
+import { graphLayout } from "./interactions/layout.js";
 import type { GraphViewport, GraphViewSnapshot } from "./types.js";
 
 type Owner = { readonly kind: "node" | "connection"; readonly id: string };
 interface Location { owner: Owner; slot: string; blocks: readonly BlockDocument[]; index: number; }
-interface Navigation { viewport: GraphViewport; selection: EditorSelection; }
+interface Navigation { viewport: GraphViewport; selection: EditorSelection; marks: readonly string[]; }
 interface MenuEntry { readonly label: string; readonly detail: string; readonly kind: "node" | "block"; readonly inputPortId?: string; readonly run: () => void; }
 interface MenuGroup { readonly title: string; readonly entries: readonly MenuEntry[]; }
 interface Gesture {
@@ -26,6 +27,7 @@ interface Gesture {
   readonly start: Point;
   readonly viewport: GraphViewport;
   readonly selection: EditorSelection;
+  readonly marks: readonly string[];
   readonly changeId: string;
   readonly positions: ReadonlyMap<string, Point>;
   readonly anchor?: string;
@@ -44,6 +46,12 @@ export interface GraphControllerOptions {
   readonly onChange: () => void;
   readonly storage?: WorkbenchStorage;
   readonly storageKey?: string;
+  /** Optional owned region for graph navigation controls outside the canvas. */
+  readonly toolbar?: HTMLElement;
+  /** Initial canvas transform; mounting never fits or moves an existing document. */
+  readonly viewport?: GraphViewport;
+  /** Receives detached transforms only when navigation changes the owned viewport. */
+  readonly onViewportChange?: (viewport: GraphViewport) => void;
 }
 
 /** Owns graph gestures and commands while all authored changes use DocumentModel transactions. */
@@ -59,8 +67,11 @@ export class GraphController {
   private readonly picker: HTMLSelectElement;
   private readonly connectionType: HTMLSelectElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
+  private readonly controls: HTMLElement;
+  private readonly marks = new Set<string>();
   private menuListeners: AbortController | null = null;
   private viewport: GraphViewport = { x: 0, y: 0, scale: 1 };
+  private lastPublishedViewport: GraphViewport;
   private readonly back: Navigation[] = [];
   private readonly forward: Navigation[] = [];
   private annotations: readonly Annotation[] = [];
@@ -74,7 +85,6 @@ export class GraphController {
   private reconnectId: string | undefined;
   private postGestureClick: number | null = null;
   private lastPrimaryId: string | undefined;
-  private autoFit = true;
   private lastSize: { width: number; height: number } | null = null;
   private disposed = false;
 
@@ -84,13 +94,16 @@ export class GraphController {
     if (!this.document.defaultView) throw new TypeError("A graph view needs a browser document.");
     this.window = this.document.defaultView as Window & typeof globalThis;
     this.listeners = new this.window.AbortController();
+    if (options.viewport) this.viewport = this.validViewport(options.viewport);
+    this.lastPublishedViewport = { ...this.viewport };
     this.recents = this.loadRecents();
     this.root = this.element("div", "fg-graph-view");
     this.root.tabIndex = 0;
     this.root.setAttribute("aria-label", "Graph workspace");
     const style = this.element("style");
-    style.textContent = `.fg-graph-view{height:100%;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden}.fg-graph-controls{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px;flex:none}.fg-graph-controls input{width:115px;min-width:0}.fg-graph-controls select{max-width:150px;min-width:0}.fg-graph-renderer{position:relative;flex:1;min-height:100px;min-width:0;overflow:hidden}.fg-graph-menu{position:absolute;z-index:30;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;padding:8px;background:#202c3b;border:1px solid #7794b8;border-radius:5px;box-shadow:0 6px 20px #0007}.fg-graph-menu h3{font-size:12px;margin:5px 0}.fg-graph-menu button{display:flex;flex-direction:column;width:100%;text-align:left;overflow-wrap:anywhere;margin:3px 0}.fg-graph-menu small{opacity:.7}.fg-graph-status{font-size:12px;padding:0 6px;min-height:0;flex:none}.fg-graph-status:empty{display:none}.fg-graph-marquee{position:absolute;z-index:20;pointer-events:none;background:#67a9ed22;border:1px solid #96caff}`;
+    style.textContent = `.fg-graph-view{height:100%;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden}.fg-graph-controls{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px;flex:none}.fg-graph-controls input{width:115px;min-width:0}.fg-graph-controls select{max-width:150px;min-width:0}.fg-graph-renderer{position:relative;flex:1;min-height:100px;min-width:0;overflow:hidden}.fg-graph-menu{position:absolute;z-index:30;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;padding:8px;background:var(--surface-strong,rgba(14,16,31,.98));border:1px solid var(--surface-border,rgba(96,221,255,.18));border-radius:6px;box-shadow:0 10px 32px rgba(0,0,0,.34)}.fg-graph-menu h3{font-size:12px;margin:5px 0}.fg-graph-menu button{display:flex;flex-direction:column;width:100%;text-align:left;overflow-wrap:anywhere;margin:3px 0}.fg-graph-menu small{opacity:.7}.fg-graph-status{font-size:12px;padding:0 6px;min-height:0;flex:none}.fg-graph-status:empty{display:none}.fg-graph-marquee{position:absolute;z-index:20;pointer-events:none;background:color-mix(in srgb,var(--accent,#61f3ff) 16%,transparent);border:1px solid var(--accent,#61f3ff)}`;
     const controls = this.element("div", "fg-graph-controls");
+    this.controls = controls;
     controls.setAttribute("role", "toolbar"); controls.setAttribute("aria-label", "Graph controls");
     controls.append(this.button("Add node", "add-node"), this.button("Fit all", "fit-all"), this.button("Fit selection", "fit-selection"), this.button("Back", "back"), this.button("Forward", "forward"));
     this.filter = this.element("input"); this.filter.type = "search"; this.filter.placeholder = "Find node"; this.filter.setAttribute("aria-label", "Find node");
@@ -102,7 +115,9 @@ export class GraphController {
     this.menu = this.element("div", "fg-graph-menu"); this.menu.hidden = true; this.menu.setAttribute("data-graph-context-menu", ""); this.menu.setAttribute("data-graph-menu", ""); this.menu.setAttribute("role", "menu");
     this.marquee = this.element("div", "fg-graph-marquee"); this.marquee.hidden = true; this.marquee.setAttribute("data-graph-marquee", "");
     this.status = this.element("div", "fg-graph-status"); this.status.setAttribute("role", "status");
-    this.root.append(style, controls, host, this.status, this.menu);
+    this.root.append(style, host, this.status, this.menu);
+    if (options.toolbar) options.toolbar.append(controls);
+    else this.root.insertBefore(controls, host);
     container.append(this.root);
     let renderer: GraphRenderer | undefined;
     try {
@@ -115,21 +130,18 @@ export class GraphController {
   }
 
   /** Returns detached viewport and navigation availability. */
-  get snapshot(): GraphViewSnapshot { return { viewport: { ...this.viewport }, canGoBack: this.back.length > 0, canGoForward: this.forward.length > 0 }; }
+  get snapshot(): GraphViewSnapshot { return { viewport: { ...this.viewport }, canGoBack: this.back.length > 0, canGoForward: this.forward.length > 0, markedNodeIds: [...this.marks] }; }
 
   /** Reconciles external model changes and retires a transient pointer gesture. */
   refresh(): void { this.checkActive(); this.cancelGesture(); this.hideMenu(); this.render(); }
 
-  /** Recomputes measured anchors; fits the initial graph once nonempty geometry is available. */
+  /** Recomputes measured anchors without changing the canvas transform. */
   resize(): void {
     if (this.disposed) return;
     const size = { width: this.renderer.surface.clientWidth, height: this.renderer.surface.clientHeight };
     if (this.gesture && this.lastSize && (size.width !== this.lastSize.width || size.height !== this.lastSize.height)) this.cancelGesture();
     this.lastSize = size;
     this.render();
-    if (this.autoFit && this.model.snapshot.document.nodes.length && this.renderer.surface.clientWidth > 0 && this.renderer.surface.clientHeight > 0) {
-      this.fitInternal(false); this.autoFit = false; this.render();
-    }
   }
 
   /** Replaces detached annotations without changing authored content or history. */
@@ -138,10 +150,69 @@ export class GraphController {
   /** Replaces detached validation messages without changing authored content or history. */
   setDiagnostics(diagnostics: readonly Diagnostic[]): void { this.checkActive(); this.diagnostics = clone(diagnostics); this.render(); }
 
+  /** Opens the complete schema catalog at the graph's creation point. */
+  addNode(): void {
+    this.checkActive();
+    const rect = this.renderer.surface.getBoundingClientRect();
+    this.nodeMenu({ x: rect.width / 2 - GRAPH_NODE_WIDTH / 2 * this.viewport.scale, y: rect.height / 2 - 44 * this.viewport.scale }, false, { x: 8, y: 8 });
+  }
+
+  /** Copies marked nodes, or the selected nodes or blocks when no marks apply. */
+  copySelection(): void { this.checkActive(); this.copy(); }
+
+  /** Pastes the instance-owned clipboard through the ordinary edit boundary. */
+  pasteSelection(): void { this.checkActive(); this.paste(); }
+
+  /** Toggles the primary node's mark while retaining primary selection. */
+  toggleMark(): void {
+    this.checkActive();
+    const primary = this.model.snapshot.selection.primary;
+    if (primary?.kind !== "node") return;
+    if (this.marks.has(primary.id)) this.marks.delete(primary.id);
+    else this.marks.add(primary.id);
+    const ids = [...this.marks]; if (!ids.includes(primary.id)) ids.push(primary.id);
+    this.model.select({ targets: ids.map(id => ({ kind: "node", id })), primary });
+    this.render(); this.options.onChange();
+  }
+
+  /** Clears group marks without changing the selected inspector target. */
+  clearMarks(): void {
+    this.checkActive(); this.marks.clear();
+    const primary = this.model.snapshot.selection.primary;
+    if (primary) this.model.select({ targets: [primary], primary });
+    this.render(); this.options.onChange();
+  }
+
+  /** Applies a stable route-layer layout as one undoable document transaction. */
+  layoutGraph(): void {
+    this.checkActive();
+    const positions = graphLayout(this.model.snapshot.document);
+    this.perform("Grid layout", draft => { for (const [id, position] of positions) draft.set({ kind: "node", id }, ["position"], { x: position.x, y: position.y }); });
+  }
+
+  /** Clears only this instance's recent node and block creation choices. */
+  clearRecentAdditions(): void { this.checkActive(); this.recents = restoreRecents(null); this.saveRecents(); this.hideMenu(); }
+
+  /** Records an accepted block creation from another editor surface without changing selection or history. */
+  recordBlockAddition(type: string): void { this.checkActive(); recordRecent(this.recents, "blocks", type); this.saveRecents(); }
+
+  /** Restores a finite canvas transform without changing authored coordinates or history. */
+  setViewport(viewport: GraphViewport): void { this.checkActive(); this.viewport = this.validViewport(viewport); this.render(); }
+
+  /** Moves the owned navigation controls without resetting graph state or replacing their elements. */
+  setToolbar(destination?: HTMLElement): void {
+    this.checkActive();
+    if (destination && (destination.ownerDocument !== this.document || destination === this.controls || this.controls.contains(destination))) throw new TypeError("A graph toolbar must be a separate region in its document.");
+    const host = destination ?? this.root;
+    if (this.controls.parentElement === host) return;
+    if (destination) destination.append(this.controls);
+    else this.root.insertBefore(this.controls, this.renderer.surface.parentElement);
+  }
+
   /** Creates a catalog node through the shared edit boundary and records successful type usage. */
   createNode(type: string, position?: Point): void {
     this.checkActive(); this.cancelGesture(); this.hideMenu();
-    const point = position ?? worldPoint({ x: this.renderer.surface.clientWidth / 2 - 110 * this.viewport.scale, y: this.renderer.surface.clientHeight / 2 - 44 * this.viewport.scale }, this.viewport);
+    const point = position ?? worldPoint({ x: this.renderer.surface.clientWidth / 2 - GRAPH_NODE_WIDTH / 2 * this.viewport.scale, y: this.renderer.surface.clientHeight / 2 - 44 * this.viewport.scale }, this.viewport);
     if (this.perform("Add node", draft => { const id = draft.createNode(type, { position: point }); draft.select({ targets: [{ kind: "node", id }], primary: { kind: "node", id } }); })) {
       recordRecent(this.recents, "nodes", type); this.saveRecents(); this.root.focus({ preventScroll: true });
     }
@@ -157,18 +228,20 @@ export class GraphController {
 
   /** Records navigation and fits all nodes or the current selected elements' owning nodes. */
   fit(selectionOnly = false): void {
-    this.checkActive(); this.cancelGesture(); this.recordNavigation(); this.fitInternal(selectionOnly); this.autoFit = false; this.render();
+    this.checkActive(); this.cancelGesture(); this.recordNavigation(); this.fitInternal(selectionOnly); this.render();
   }
 
   /** Releases scoped handlers, transient capture and owned graph DOM. Safe to repeat. */
   dispose(): void {
     if (this.disposed) return;
-    this.cancelGesture(); this.hideMenu(); this.disposed = true; this.listeners.abort(); this.renderer.dispose(); this.root.remove();
+    this.cancelGesture(); this.hideMenu(); this.disposed = true; this.listeners.abort(); this.renderer.dispose(); this.controls.remove(); this.root.remove();
   }
 
   private bind(): void {
     const signal = this.listeners.signal;
-    this.root.addEventListener("click", event => this.click(event), { signal });
+    this.root.addEventListener("click", event => { if (!event.composedPath().includes(this.controls)) this.click(event); }, { signal });
+    this.controls.addEventListener("click", event => this.click(event), { signal });
+    this.controls.addEventListener("keydown", event => this.keyDown(event), { signal });
     this.renderer.surface.addEventListener("contextmenu", event => this.contextMenu(event), { signal });
     this.renderer.surface.addEventListener("pointerdown", event => this.pointerDown(event), { signal });
     this.document.addEventListener("pointermove", event => this.pointerMove(event), { signal });
@@ -179,9 +252,9 @@ export class GraphController {
       const scrollingBlocks = event.composedPath().some(target => target instanceof this.window.HTMLElement
         && target.hasAttribute("data-graph-block-scroll") && target.scrollHeight > target.clientHeight);
       if (scrollingBlocks) return;
-      event.preventDefault(); this.cancelGesture(); this.hideMenu(); this.viewport = zoomAt(this.viewport, this.surfacePoint(event.clientX, event.clientY), event.deltaY); this.autoFit = false; this.render();
+      event.preventDefault(); this.cancelGesture(); this.hideMenu(); this.viewport = zoomAt(this.viewport, this.surfacePoint(event.clientX, event.clientY), event.deltaY); this.render();
     }, { passive: false, signal });
-    this.root.addEventListener("keydown", event => this.keyDown(event), { signal });
+    this.root.addEventListener("keydown", event => { if (!event.composedPath().includes(this.controls)) this.keyDown(event); }, { signal });
     this.filter.addEventListener("input", () => this.updateToolbar(), { signal });
     this.document.addEventListener("pointerdown", event => {
       // A real next pointer action retires suppression even if a drag emitted no native click.
@@ -192,16 +265,22 @@ export class GraphController {
 
   private render(): void {
     if (this.disposed) return;
+    const snapshot = this.model.snapshot;
+    const nodeIds = new Set(snapshot.document.nodes.map(node => node.id));
+    for (const id of this.marks) if (!nodeIds.has(id)) this.marks.delete(id);
     const gesture = this.gesture;
-    this.renderer.render(this.model.snapshot, {
-      viewport: this.viewport, positions: this.previewPositions, annotations: this.annotations, diagnostics: this.diagnostics,
+    this.renderer.render(snapshot, {
+      viewport: this.viewport, markedNodeIds: [...this.marks], positions: this.previewPositions, annotations: this.annotations, diagnostics: this.diagnostics,
       pendingConnection: gesture?.kind === "connection" && gesture.source ? { source: gesture.source, current: worldPoint(gesture.current, this.viewport), target: gesture.target, valid: gesture.valid } : undefined
     });
-    this.updateToolbar();
+    this.updateToolbar(snapshot);
+    if (this.viewport.x !== this.lastPublishedViewport.x || this.viewport.y !== this.lastPublishedViewport.y || this.viewport.scale !== this.lastPublishedViewport.scale) {
+      this.lastPublishedViewport = { ...this.viewport };
+      this.options.onViewportChange?.({ ...this.viewport });
+    }
   }
 
-  private updateToolbar(): void {
-    const snapshot = this.model.snapshot;
+  private updateToolbar(snapshot = this.model.snapshot): void {
     const selected = this.picker.value;
     const query = this.filter.value.toLocaleLowerCase();
     this.picker.replaceChildren();
@@ -238,9 +317,9 @@ export class GraphController {
     const target = this.target(event);
     if (target && !this.menu.contains(target)) this.hideMenu();
     const action = target?.closest<HTMLElement>("[data-graph-action]");
-    if (action && this.root.contains(action)) {
+    if (action && (this.root.contains(action) || this.controls.contains(action))) {
       const kind = action.dataset.graphAction;
-      if (kind === "add-node") { const rect = this.renderer.surface.getBoundingClientRect(); const button = action.getBoundingClientRect(); this.nodeMenu({ x: rect.width / 2 - 110 * this.viewport.scale, y: rect.height / 2 - 44 * this.viewport.scale }, false, this.rootPoint(button.left, button.bottom)); }
+      if (kind === "add-node") { const rect = this.renderer.surface.getBoundingClientRect(); const button = action.getBoundingClientRect(); this.nodeMenu({ x: rect.width / 2 - GRAPH_NODE_WIDTH / 2 * this.viewport.scale, y: rect.height / 2 - 44 * this.viewport.scale }, false, this.rootPoint(button.left, button.bottom)); }
       else if (kind === "fit-all") this.fit();
       else if (kind === "fit-selection") this.fit(true);
       else if (kind === "back") this.navigate(this.back, this.forward);
@@ -295,7 +374,7 @@ export class GraphController {
       const node = target.closest<HTMLElement>("[data-node-id]");
       if (node?.dataset.nodeId) {
         const id = node.dataset.nodeId;
-        this.selectNode(id, event.ctrlKey || event.metaKey);
+        this.selectNode(id, event.ctrlKey || event.metaKey, true);
         if (!event.ctrlKey && !event.metaKey) {
           const current = this.model.snapshot;
           const ids = this.authoringNodeIds();
@@ -324,7 +403,7 @@ export class GraphController {
     const delta = { x: point.x - gesture.start.x, y: point.y - gesture.start.y };
     gesture.moved ||= Math.abs(delta.x) > 4 || Math.abs(delta.y) > 4;
     if (gesture.kind === "pan") {
-      this.viewport = { ...gesture.viewport, x: gesture.viewport.x + delta.x, y: gesture.viewport.y + delta.y }; this.autoFit = false;
+      this.viewport = { ...gesture.viewport, x: gesture.viewport.x + delta.x, y: gesture.viewport.y + delta.y };
     } else if (gesture.kind === "nodes" && gesture.anchor) {
       const start = gesture.positions.get(gesture.anchor)!;
       const preferences = this.options.getPreferences();
@@ -352,12 +431,16 @@ export class GraphController {
     if (gesture.kind === "nodes" && gesture.moved) {
       const positions = new Map(this.previewPositions); this.previewPositions.clear();
       this.perform(positions.size > 1 ? "Move nodes" : "Move node", draft => { for (const [id, position] of positions) draft.set({ kind: "node", id }, ["position"], { x: position.x, y: position.y }); });
+    } else if (gesture.kind === "nodes" && gesture.anchor) {
+      this.selectNode(gesture.anchor, false);
     } else if (gesture.kind === "marquee") {
       if (gesture.moved) {
         const from = worldPoint(gesture.start, this.viewport), to = worldPoint(gesture.current, this.viewport);
         const area = { left: Math.min(from.x, to.x), top: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
         const targets = this.model.snapshot.document.nodes.filter(node => { const bounds = this.renderer.nodeBounds(node.id); return bounds && intersects(bounds, area); }).map(node => ({ kind: "node" as const, id: node.id }));
-        const combined = gesture.additive ? [...gesture.selection.targets, ...targets] : targets;
+        const combined = gesture.additive ? [...gesture.marks.map(id => ({ kind: "node" as const, id })), ...targets] : targets;
+        this.marks.clear();
+        for (const target of combined) if (target.kind === "node") this.marks.add(target.id);
         this.select({ targets: combined, ...(combined.length ? { primary: combined.at(-1)! } : {}) });
       } else if (!gesture.additive) this.select({ targets: [] });
     } else if (gesture.kind === "connection" && gesture.source) {
@@ -382,7 +465,7 @@ export class GraphController {
 
   private newGesture(kind: Gesture["kind"], event: PointerEvent, point: Point): Gesture {
     const snapshot = this.model.snapshot;
-    return { kind, pointerId: event.pointerId, start: point, current: point, viewport: { ...this.viewport }, selection: snapshot.selection, changeId: snapshot.changeId, positions: new Map(), moved: false, valid: false };
+    return { kind, pointerId: event.pointerId, start: point, current: point, viewport: { ...this.viewport }, selection: snapshot.selection, marks: [...this.marks], changeId: snapshot.changeId, positions: new Map(), moved: false, valid: false };
   }
 
   private cancelGesture(): void {
@@ -402,8 +485,15 @@ export class GraphController {
     else if (connection) this.select({ targets: [{ kind: "connection", id: connection }], primary: { kind: "connection", id: connection } });
   }
 
-  private selectNode(id: string, additive: boolean): void {
-    this.select(nodeSelection(this.model.snapshot.selection, id, additive));
+  private selectNode(id: string, additive: boolean, preserveGroup = false): void {
+    let primaryId = id;
+    if (additive) {
+      if (this.marks.has(id)) { this.marks.delete(id); primaryId = [...this.marks].at(-1) ?? id; }
+      else this.marks.add(id);
+    } else if (!preserveGroup || !this.marks.has(id)) { this.marks.clear(); this.marks.add(id); }
+    const targets: ElementTarget[] = [...(additive ? this.model.snapshot.selection.targets.filter(target => target.kind !== "node" && target.kind !== "document") : []), ...[...this.marks].map(id => ({ kind: "node" as const, id }))];
+    if (!targets.some(target => target.kind === "node" && target.id === primaryId)) targets.push({ kind: "node", id: primaryId });
+    this.select({ targets, primary: { kind: "node", id: primaryId } });
   }
 
   private keyDown(event: KeyboardEvent): void {
@@ -417,18 +507,14 @@ export class GraphController {
     const modifier = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     let handled = true;
-    if (modifier && !event.shiftKey && key === "a") { const targets = this.model.snapshot.document.nodes.map(node => ({ kind: "node" as const, id: node.id })); this.select({ targets, ...(targets.length ? { primary: targets[0] } : {}) }); this.render(); }
+    if (modifier && !event.shiftKey && key === "a") { const targets = this.model.snapshot.document.nodes.map(node => ({ kind: "node" as const, id: node.id })); this.marks.clear(); for (const target of targets) this.marks.add(target.id); this.select({ targets, ...(targets.length ? { primary: targets[0] } : {}) }); this.render(); }
     else if (modifier && !event.shiftKey && key === "c") this.copy();
     else if (modifier && !event.shiftKey && key === "v") this.paste();
     else if (!modifier && event.key === "Delete") this.deleteSelection();
     else if (!modifier && (event.key === "Enter" || event.key === " ") && target && this.renderer.surface.contains(target) && !target.closest("button")) { this.selectTarget(target, event.ctrlKey || event.metaKey); this.render(); }
     else if (!modifier && event.key === "Escape") { this.select({ targets: [] }); this.render(); }
-    else if (!modifier && key === "m") {
-      const selection = this.model.snapshot.selection;
-      const primary = selection.primary;
-      const targets = event.shiftKey ? [] : selection.targets.filter(target => JSON.stringify(target) !== JSON.stringify(primary));
-      this.select({ targets, ...(targets.length ? { primary: targets.at(-1)! } : {}) }); this.render();
-    } else if (!modifier && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && this.authoringNodeIds().length) {
+    else if (!modifier && key === "m") { if (event.shiftKey) this.clearMarks(); else this.toggleMark(); }
+    else if (!modifier && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && this.authoringNodeIds().length) {
       const step = event.shiftKey ? 32 : 8;
       const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
       const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
@@ -524,8 +610,13 @@ export class GraphController {
     this.cancelGesture(); this.hideMenu();
     this.status.textContent = "";
     try {
+      const selection = JSON.stringify(this.model.snapshot.selection);
       const outcome = this.model.transact(label, edit);
       if (outcome.kind === "rejected") this.status.textContent = outcome.diagnostics.map(issue => issue.message).join(" ") || "The edit was rejected.";
+      if (outcome.kind === "accepted" && selection !== JSON.stringify(this.model.snapshot.selection)) {
+        this.marks.clear();
+        for (const target of this.model.snapshot.selection.targets) if (target.kind === "node") this.marks.add(target.id);
+      }
       this.render(); this.options.onChange(); return outcome.kind === "accepted";
     } catch (error) {
       this.status.textContent = error instanceof Error ? error.message : "The edit failed."; this.render(); return false;
@@ -536,7 +627,9 @@ export class GraphController {
 
   private deleteSelection(): void {
     this.retireReconnect();
-    const targets = this.model.snapshot.selection.targets.filter((target): target is Exclude<ElementTarget, { kind: "document" }> => target.kind !== "document");
+    const targets: Exclude<ElementTarget, { kind: "document" }>[] = this.marks.size
+      ? [...this.marks].map(id => ({ kind: "node", id }))
+      : this.model.snapshot.selection.targets.filter((target): target is Exclude<ElementTarget, { kind: "document" }> => target.kind !== "document");
     if (!targets.length) return;
     const rank = { block: 0, connection: 1, node: 2 };
     this.perform("Delete selection", draft => { for (const target of [...targets].sort((a, b) => rank[a.kind] - rank[b.kind])) if (targetExists(draft.snapshot.document, target)) draft.remove(target); });
@@ -545,7 +638,9 @@ export class GraphController {
   private copy(): void {
     this.retireReconnect();
     const selection = this.model.snapshot.selection;
-    const targets = selection.targets.filter(target => target.kind === "node" || target.kind === "block");
+    const targets: ElementTarget[] = selection.primary?.kind !== "block" && this.marks.size
+      ? [...this.marks].map(id => ({ kind: "node", id }))
+      : selection.targets.filter(target => target.kind === "node" || target.kind === "block");
     if (!targets.length) { this.status.textContent = "Select nodes or blocks to copy."; return; }
     this.clipboard = this.model.copy({ targets }); this.pasteCount = 0;
     this.status.textContent = "Selection copied.";
@@ -572,11 +667,11 @@ export class GraphController {
 
   private selectedNodeIds(): string[] {
     const snapshot = this.model.snapshot;
-    return selectedNodeIds(snapshot.document, snapshot.selection);
+    return this.marks.size ? [...this.marks] : selectedNodeIds(snapshot.document, snapshot.selection);
   }
 
   private authoringNodeIds(): string[] {
-    return this.model.snapshot.selection.targets.flatMap(target => target.kind === "node" ? [target.id] : []);
+    return this.marks.size ? [...this.marks] : this.model.snapshot.selection.targets.flatMap(target => target.kind === "node" ? [target.id] : []);
   }
 
   private slots(owner: Owner): readonly BlockSlotSchema[] {
@@ -610,7 +705,7 @@ export class GraphController {
     if (!bounds) return;
     this.recordNavigation(); this.select({ targets: [{ kind: "node", id }], primary: { kind: "node", id } });
     this.viewport = { ...this.viewport, x: this.renderer.surface.clientWidth / 2 - (bounds.left + bounds.width / 2) * this.viewport.scale, y: this.renderer.surface.clientHeight / 2 - (bounds.top + bounds.height / 2) * this.viewport.scale };
-    this.autoFit = false; this.render();
+    this.render();
   }
 
   private recordNavigation(): void {
@@ -622,11 +717,16 @@ export class GraphController {
   private navigate(source: Navigation[], destination: Navigation[]): void {
     const saved = source.pop(); if (!saved) return;
     this.cancelGesture(); destination.push(this.navigation()); if (destination.length > 30) destination.shift();
-    this.viewport = { ...saved.viewport }; this.select(saved.selection); this.autoFit = false; this.render();
+    this.viewport = { ...saved.viewport }; this.marks.clear(); for (const id of saved.marks) this.marks.add(id); this.select(saved.selection); this.render();
   }
 
-  private navigation(): Navigation { return { viewport: { ...this.viewport }, selection: this.model.snapshot.selection }; }
-  private select(selection: EditorSelection): void { this.retireReconnect(); this.model.select(selection); this.options.onChange(); }
+  private navigation(): Navigation { return { viewport: { ...this.viewport }, selection: this.model.snapshot.selection, marks: [...this.marks] }; }
+  private select(selection: EditorSelection): void { this.retireReconnect(); if (!selection.targets.length || selection.primary?.kind !== "node") this.marks.clear(); this.model.select(selection); this.options.onChange(); }
+  private validViewport(viewport: GraphViewport): GraphViewport {
+    const parsed = parseGraphViewport(viewport);
+    if (!parsed) throw new TypeError("Graph viewport needs finite coordinates and a supported scale.");
+    return parsed;
+  }
   private retireReconnect(): void { if (this.reconnectId !== undefined) { this.reconnectId = undefined; this.status.textContent = ""; } }
   private nodeTitle(node: NodeDocument): string {
     const rendered = [...this.renderer.surface.querySelectorAll<HTMLElement>("[data-node-id]")].find(element => element.dataset.nodeId === node.id);

@@ -28,13 +28,19 @@ export interface PanelPresentation {
   readonly title: string;
   readonly dock?: DockSide;
   readonly visible?: boolean;
+  /** Panels with the same group share one shell, visibility and geometry, with one active tab. */
+  readonly tabGroup?: { readonly id: string; readonly title: string };
   readonly metadata?: readonly MetadataEntry[];
 }
 
 /** Schema declarations of editor-owned panel behavior. */
 export interface BuiltInPanelSchema extends PanelPresentation {
   readonly kind: "builtin";
-  readonly role: "graph" | "inspector" | "catalog" | "document" | "validation" | "console" | "json";
+  readonly role: "graph" | "inspector" | "catalog" | "document" | "navigation" | "validation" | "console" | "json";
+  /** Limits document panels to these schema field IDs, preserving the declared order. */
+  readonly fields?: readonly string[];
+  /** Optional catalog type filters; absent lists keep the full matching definition catalog. */
+  readonly catalog?: { readonly nodes?: readonly string[]; readonly blocks?: readonly string[] };
 }
 
 /** A read response stored under panel.results[id]; only read operations may refresh automatically. */
@@ -65,7 +71,7 @@ export interface PanelAction {
 /** Ordered layout references; definitions remain in the panel's fields/lists/actions catalogs. */
 export type PanelLayoutItem =
   | { readonly kind: "field" | "list" | "action"; readonly id: string }
-  | { readonly kind: "group"; readonly title?: string; readonly items: readonly PanelLayoutItem[] };
+  | { readonly kind: "group"; readonly title?: string; readonly orientation?: "horizontal" | "vertical"; readonly items: readonly PanelLayoutItem[] };
 
 /** A generated application panel, with no browser component or callback in its wire schema. */
 export interface CustomPanelSchema extends PanelPresentation {

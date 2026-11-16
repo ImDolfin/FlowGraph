@@ -61,6 +61,8 @@ export interface InspectorGalleryOptions {
   readonly initialContext?: string;
   readonly dataOptions?: DataOptionsProvider;
   readonly actions?: ActionProvider;
+  /** Application branding/menu projected from the gallery's light DOM; disposal restores its original parent and slot. */
+  readonly toolbarStart?: HTMLElement;
   /** Reprojects application-owned presentation/actions after disposable metadata edits. Must be synchronous and detached. */
   readonly projectSchema?: (schema: EditorSchema, target: ElementTarget, document: EditorDocument) => EditorSchema;
   readonly onSelectionChange?: (selection: GallerySelection) => void;

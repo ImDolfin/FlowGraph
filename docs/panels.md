@@ -2,6 +2,8 @@
 
 Declare a `CustomPanelSchema` in `EditorSchema.panels` to generate application fields, lists, groups and actions inside the normal workbench. Panel IDs share the docking, visibility and selection context of built-in panels. No browser component is required.
 
+Optional `tabGroup: { id, title }` places built-in and generated panels in one shared tabbed shell. Each member retains its own state and public panel body. Inactive tabs are hidden and retire pending reads; selecting a member restores its accepted local state and triggers only its declared open reads. Group tabs, visibility and geometry are detached workbench preferences, outside authored history.
+
 Run `npm run start`, then open [/examples/panels/index.html](http://127.0.0.1:5173/examples/panels/index.html). The standalone example has a selection-bound asset search and a review-note form, using separate endpoint registration and transport adapters. Search and form inputs remain outside graph history; assignment returns an undoable document candidate.
 
 ## Declarations and local state
@@ -18,6 +20,8 @@ Fields use the [inspector control and metadata contract](inspectors.md). Their b
 Only bindings below `values` are editable. Result, list-selection and observation fields stay read-only even if a declaration mistakenly marks them writable. Rendering does not synthesize defaults. Reset applies a cloned explicit field default or removes the bound input; direct `dependsOn` resets join the same local edit. Panel input changes never create authored graph history.
 
 Without `layout`, fields use their metadata groups/tabs, followed by lists and unbound actions. With `layout`, ordered field/list/action references and nested groups determine placement. Definitions are declared once; unknown or repeated references show feedback. Field-bound actions appear beside their field unless explicitly placed in the panel layout. Unreferenced definitions remain available to bindings but are not implicitly appended to an explicit layout.
+
+A layout group's optional `orientation: "horizontal"` places its fields/actions in a responsive compact row; the default is vertical. Untitled groups provide unboxed layout structure, while titled groups retain their visible section heading and boundary.
 
 A list resolves its `items` binding to an array. Its `rowKey` and column paths are relative to each row. Keys are unique strings or numbers; `1` and `"1"` are distinct selections. Missing items produce the empty state. Invalid or duplicate identities show feedback; unsupported rows are omitted. When accepted data removes rows, their selected keys are pruned before subsequent action requests.
 

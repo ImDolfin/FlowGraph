@@ -23,6 +23,40 @@ export async function verifyGalleryBrowser(parent, consumer) {
       });
     }
     const field = (page, id) => page.locator("[data-inspector-field=" + JSON.stringify(id) + "]");
+    await scenario("application toolbar styling and listeners survive gallery preview remounts and disposal", async page => {
+      await page.addStyleTag({ content: ".application-brand{color:rgb(12,34,56)}.application-brand img{width:24px;height:24px}" });
+      await page.evaluate(async () => {
+        gallery.dispose();
+        const holder = document.createElement("div"); holder.id = "brand-parent";
+        const before = document.createElement("span"), after = document.createElement("span"); after.id = "brand-next";
+        const brand = document.createElement("div"); brand.id = "application-brand"; brand.className = "application-brand"; brand.slot = "original-slot";
+        const image = document.createElement("img"); image.alt = "Application icon";
+        image.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="red"/></svg>');
+        const action = document.createElement("button"); action.textContent = "Host action";
+        window.brandClicks = 0; action.addEventListener("click", () => window.brandClicks++);
+        brand.append(image, action); holder.append(before, brand, after); document.body.prepend(holder);
+        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        window.gallery = mountInspectorGallery(document.querySelector("#gallery"), { catalog: galleryCatalog, initialCaseId: "text-area", initialContext: "node", toolbarStart: brand });
+      });
+      const brand = page.locator("#application-brand");
+      const geometry = () => brand.evaluate(element => ({ width: element.querySelector("img").getBoundingClientRect().width, color: getComputedStyle(element).color, lightDom: element.parentElement === gallery.root, slot: element.assignedSlot?.name }));
+      assert.deepEqual(await geometry(), { width: 24, color: "rgb(12, 34, 56)", lightDom: true, slot: "gallery-toolbar-start" });
+      await page.evaluate(() => { gallery.select("property-order", "node"); gallery.select("text-area", "node"); });
+      assert.deepEqual(await geometry(), { width: 24, color: "rgb(12, 34, 56)", lightDom: true, slot: "gallery-toolbar-start" });
+      await page.getByRole("button", { name: "Host action", exact: true }).click();
+      assert.equal(await page.evaluate(() => brandClicks), 1);
+      await page.evaluate(() => { gallery.dispose(); gallery.dispose(); });
+      const restored = await brand.evaluate(element => ({ parent: element.parentElement.id, next: element.nextSibling.id, slot: element.getAttribute("slot"), color: getComputedStyle(element).color, width: element.querySelector("img").getBoundingClientRect().width }));
+      assert.deepEqual(restored, { parent: "brand-parent", next: "brand-next", slot: "original-slot", color: "rgb(12, 34, 56)", width: 24 });
+      const failed = await page.evaluate(async () => {
+        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        const brand = document.querySelector("#application-brand"); let rejected = false;
+        try { mountInspectorGallery(document.querySelector("#gallery"), { catalog: galleryCatalog, toolbarStart: brand, projectSchema() { throw Error("Expected projection failure"); } }); }
+        catch { rejected = true; }
+        return { rejected, parent: brand.parentElement.id, next: brand.nextSibling.id, slot: brand.getAttribute("slot"), galleries: document.querySelectorAll(".flowgraph-gallery").length };
+      });
+      assert.deepEqual(failed, { rejected: true, parent: "brand-parent", next: "brand-next", slot: "original-slot", galleries: 0 });
+    });
     await scenario("gallery deep links edit real package controls and reset disposable state", async page => {
       await expect(field(page, "LongText").locator("textarea")).toBeVisible();
       await field(page, "LongText").locator("textarea").fill("Changed example");
@@ -116,11 +150,34 @@ export async function verifyGalleryBrowser(parent, consumer) {
       await expect(page.getByRole("region", { name: "Metadata editor" }).getByRole("status")).toContainText("enter a valid color");
       await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#ff0000");
       await page.getByRole("button", { name: "Remove GraphDisplay", exact: true }).click();
-      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#607b99");
+      await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("");
+      await expect(node).not.toHaveClass(/fg-node--colored/);
       await expect(node).not.toContainText("Guided step");
       await page.getByRole("button", { name: "Reset Case", exact: true }).click();
       await expect(node).toContainText("Guided step");
       await expect.poll(() => node.evaluate(element => element.style.getPropertyValue("--fg-node-accent"))).toBe("#367da8");
+    }, "?case=graph-display&context=node");
+    await scenario("GraphDisplay edits and removal preserve declared identity and unrelated presentation", async page => {
+      await page.evaluate(() => {
+        const context = galleryCatalog.presets.find(preset => preset.id === "graph-display").contexts.find(context => context.id === "node");
+        const entity = context.document.nodes.find(node => node.id === context.target.id);
+        const definition = context.schema.nodes.find(node => node.type === entity.type);
+        entity.values.StableIdentity = "canonical-gallery-id";
+        definition.appearance = { ...definition.appearance, identity: ["values", "StableIdentity"], futurePresentation: { preserved: true } };
+        gallery.select("graph-display", "node");
+      });
+      const node = page.locator('[data-graph-node]').filter({ hasText: "canonical-gallery-id" });
+      await expect(node).toHaveCount(1);
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Edit metadata for").selectOption({ label: "Component" });
+      await page.getByLabel("GraphDisplay Color", { exact: true }).fill("#ff0000");
+      await expect(node).toHaveCount(1);
+      await page.getByRole("button", { name: "Remove GraphDisplay", exact: true }).click();
+      await expect(node).toHaveCount(1);
+      const appearance = await page.locator("[data-gallery-schema]").evaluate(element => JSON.parse(element.textContent).appearance);
+      assert.deepEqual(appearance.identity, ["values", "StableIdentity"]);
+      assert.deepEqual(appearance.futurePresentation, { preserved: true });
+      assert.equal(Object.hasOwn(appearance, "title"), false);
     }, "?case=graph-display&context=node");
     await scenario("literal field identities do not collide with gallery UI state", async page => {
       await page.evaluate(() => {

@@ -9,6 +9,7 @@ import { equalJson } from "../bindings/json-path.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import type { DocumentSnapshot } from "../editing/types.js";
+import { rulesFor } from "../editing/document-draft.js";
 import { createFieldControl, resizeMultilineControls } from "./controls.js";
 import { appendInspectorLayout } from "./layout.js";
 import { displayValue, hasMetadata, isFieldEnabled, isFieldVisible, matchesInspectorCondition, readInspectorPath, resolveInspectorBinding } from "./metadata.js";
@@ -22,6 +23,12 @@ export interface InspectorControllerOptions {
   readonly operations?: OperationProvider;
   readonly onChange: () => void;
   readonly target?: "document" | "selection";
+  /** Optional document-field IDs for focused panels over the same document schema. */
+  readonly fields?: readonly string[];
+  /** Explicit target used by a nested block editor without changing global selection. */
+  readonly elementTarget?: ElementTarget;
+  /** Records an explicitly accepted block addition in the owning workbench's recent list. */
+  readonly onBlockCreated?: (type: string) => void;
 }
 
 interface ResolvedTarget {
@@ -44,10 +51,12 @@ export class InspectorController {
   private disposed = false;
   private contextKey = "";
   private status: HTMLElement | null = null;
+  private readonly children: InspectorController[] = [];
 
   /** Creates a renderer in an owned content region; providers remain outside serialized authoring data. */
   constructor(private readonly body: HTMLElement, private readonly model: DocumentModel, private readonly options: InspectorControllerOptions) {
     this.document = body.ownerDocument;
+    this.body.tabIndex = -1;
     const dataOptions = options.dataOptions ?? (options.operations ? { load: options.operations.invoke.bind(options.operations) } : undefined);
     this.loader = new InspectorOptions(dataOptions);
     this.refresh();
@@ -58,17 +67,18 @@ export class InspectorController {
     if (this.disposed) return;
     const generation = ++this.generation;
     for (const request of this.requests) request.abort(); this.requests.clear();
-    const snapshot = this.model.snapshot, resolved = resolveTarget(snapshot, this.options.target);
+    const snapshot = this.model.snapshot, source = resolveTarget(snapshot, this.options.target, this.options.elementTarget);
+    const resolved = this.options.fields && source.target.kind === "document" ? { ...source, fields: this.options.fields.flatMap(id => source.fields.filter(field => field.id === id)) } : source;
     const contextKey = JSON.stringify([snapshot.changeId, snapshot.selection, snapshot.schema, resolved.target]);
     if (contextKey !== this.contextKey) { this.loader.retire(); this.contextKey = contextKey; }
     const focused = this.captureFocus();
     const scroll = this.body.scrollTop;
+    for (const child of this.children) child.dispose(); this.children.length = 0;
     for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details.fg-inspector-foldout")) this.foldouts.set(details.dataset.inspectorGroup!, details.open);
     this.body.replaceChildren(); this.body.classList.add("fg-inspector");
     this.body.dataset.inspectorTarget = resolved.target.kind === "document" ? "document" : `${resolved.target.kind}:${resolved.target.id}`;
     const heading = this.element("h3"); heading.textContent = resolved.label; this.body.append(heading);
     const status = this.element("div", "fg-inspector-status"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.hidden = true; this.status = status; this.body.append(status);
-    if (resolved.definition?.description) { const description = this.element("p"); description.textContent = resolved.definition.description; this.body.append(description); }
     appendFieldMessages(this.body, resolved.definition?.metadata, "TypeInfoBox");
     if (resolved.unknown) {
       const text = this.element("p"); text.textContent = "Definition unavailable. Authored data is preserved.";
@@ -102,7 +112,8 @@ export class InspectorController {
       render(undefined, field.options?.kind === "operation");
       appendFieldHelp(wrapper, field);
       const actions = this.element("div", "fg-inspector-field-actions");
-      if (Object.hasOwn(field, "defaultValue") || value !== undefined) {
+      const identity = resolved.target.kind === "document" && field.binding.length === 1 && field.binding[0] === "id";
+      if (!identity || Object.hasOwn(field, "defaultValue") && typeof field.defaultValue === "string" && field.defaultValue.trim().length > 0) {
         const reset = this.button("Reset", () => this.reset(field, resolved, snapshot, generation)); reset.dataset.inspectorReset = field.id; reset.setAttribute("aria-label", `Reset ${field.label}`); reset.disabled = !enabled; actions.append(reset);
       }
       for (const action of resolved.definition?.actions ?? []) if (action.fieldId === field.id) actions.append(this.actionButton(action, context, resolved, snapshot, generation, enabled));
@@ -126,11 +137,23 @@ export class InspectorController {
     }
     const fields = this.element("div", "fg-inspector-fields");
     appendInspectorLayout(fields, { fields: resolved.fields, context, elements, tabs: this.tabs, foldouts: this.foldouts, commit: (field, value) => this.commit(field, value, resolved, snapshot, generation, true) });
-    this.body.append(fields);
+    const card = this.element("section", "fg-inspector-card");
+    if (resolved.target.kind !== "document") {
+      const summary = this.element("div", "fg-inspector-identity");
+      const type = this.element("div"); type.textContent = `Type: ${resolved.definition?.label ?? (resolved.entity as { type?: string }).type ?? ""}`;
+      const identity = resolved.target.kind === "node" ? snapshot.schema.nodes.find(node => node.type === (resolved.entity as { type?: string }).type)?.appearance?.identity : undefined;
+      const id = this.element("div"); id.textContent = `Id: ${identity ? displayValue(readInspectorPath(resolved.entity, identity).value) : resolved.target.id}`;
+      summary.append(type, id); card.append(summary);
+      if (identity) for (const field of resolved.fields) if ((field.readOnly || hasMetadata(field, "ReadOnly")) && equalJson(field.binding, identity) && !readInspectorPath(resolved.entity, field.binding).error) { const element = elements.get(field.id); if (element) element.hidden = true; }
+    }
+    card.append(fields); this.body.append(card);
+    this.appendBlockSlots(resolved, snapshot);
     for (const action of resolved.definition?.actions ?? []) if (!action.fieldId) this.body.append(this.actionButton(action, context, resolved, snapshot, generation, true));
     if (!resolved.fields.length) { const empty = this.element("p"); empty.textContent = "No editable fields."; this.body.append(empty); }
-    const raw = this.element("details", "fg-inspector-authored"); const summary = this.element("summary"); summary.textContent = "Authored data";
-    const json = this.element("pre", "fg-inspector-raw"); json.dataset.inspectorRaw = ""; json.textContent = JSON.stringify(resolved.entity, null, 2); raw.append(summary, json); this.body.append(raw);
+    if (resolved.fields.some(field => readInspectorPath(resolved.entity, field.binding).error)) {
+      const raw = this.element("details", "fg-inspector-authored"); const summary = this.element("summary"); summary.textContent = "Authored data";
+      const json = this.element("pre", "fg-inspector-raw"); json.dataset.inspectorRaw = ""; json.textContent = JSON.stringify(resolved.entity, null, 2); raw.append(summary, json); this.body.append(raw);
+    }
     resizeMultilineControls(this.body);
     this.body.scrollTop = scroll; this.restoreFocus(focused);
   }
@@ -139,12 +162,57 @@ export class InspectorController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true; ++this.generation; this.loader.dispose();
+    for (const child of this.children) child.dispose(); this.children.length = 0;
     for (const request of this.requests) request.abort(); this.requests.clear();
     this.tabs.clear(); this.foldouts.clear(); this.body.replaceChildren(); this.body.classList.remove("fg-inspector"); delete this.body.dataset.inspectorTarget;
   }
 
   /** Remeasures visible multiline controls after panel visibility, width or docking changes. */
   layout(): void { if (!this.disposed) resizeMultilineControls(this.body); }
+
+  private appendBlockSlots(target: ResolvedTarget, snapshot: DocumentSnapshot): void {
+    if (target.target.kind !== "node" && target.target.kind !== "connection") return;
+    const owner: { kind: "node" | "connection"; id: string } = { kind: target.target.kind, id: target.target.id };
+    const entity = owner.kind === "node" ? snapshot.document.nodes.find(node => node.id === owner.id) : snapshot.document.connections.find(edge => edge.id === owner.id);
+    if (!entity) return;
+    const slots = owner.kind === "node" ? rulesFor(snapshot.schema, snapshot.document, entity as typeof snapshot.document.nodes[number])?.blockSlots ?? []
+      : snapshot.schema.connections.find(definition => definition.type === entity.type)?.blockSlots ?? [];
+    const edit = (label: string, apply: Parameters<DocumentModel["transact"]>[1], accepted?: () => void): void => {
+      try { const result = this.model.transact(label, apply); if (result.kind === "rejected") this.message(result.diagnostics.map(item => item.message).join("\n") || "Edit rejected.", true); else { if (result.kind === "accepted") accepted?.(); this.changed(); } }
+      catch (failure) { this.message(errorMessage(failure), true); }
+    };
+    for (const slot of slots) {
+      const blocks = entity.blocks[slot.id] ?? [];
+      if (!slot.allowedTypes.length && !blocks.length) continue;
+      const section = this.element("section", "fg-inspector-blocks"); section.dataset.inspectorSlot = slot.id;
+      const header = this.element("div", "fg-inspector-slot-header"), heading = this.element("h4"); heading.textContent = slot.label;
+      const picker = this.element("div", "fg-inspector-block-picker"); picker.hidden = true;
+      const add = this.button(`Add ${slot.label}`, () => { picker.hidden = !picker.hidden; }); add.dataset.inspectorAddBlock = slot.id;
+      add.disabled = slot.maxItems !== undefined && blocks.length >= slot.maxItems;
+      header.append(heading, add); section.append(header, picker);
+      for (const type of slot.allowedTypes) {
+        const definition = snapshot.schema.blocks.find(block => block.type === type);
+        if (!definition) continue;
+        picker.append(this.button(definition.label, () => edit(`Add ${definition.label}`, draft => { draft.createBlock(owner, slot.id, type); }, () => this.options.onBlockCreated?.(type))));
+      }
+      if (!blocks.length) { const empty = this.element("p", "fg-inspector-empty"); empty.textContent = `No ${slot.label.toLowerCase()} configured.`; section.append(empty); }
+      for (const [index, block] of blocks.entries()) {
+        const definition = snapshot.schema.blocks.find(candidate => candidate.type === block.type);
+        const item = this.element("details", "fg-inspector-block"); item.open = true; item.dataset.inspectorBlock = block.id;
+        const summary = this.element("summary"), title = this.element("span"); title.textContent = definition?.label ?? block.type;
+        summary.append(title);
+        for (const [symbol, label, next] of [["↑", "Move up", index - 1], ["↓", "Move down", index + 1]] as const) {
+          const move = this.button(symbol, () => edit(label, draft => { draft.moveBlock(block.id, next); })); move.setAttribute("aria-label", `${label} ${definition?.label ?? block.type}`); move.disabled = next < 0 || next >= blocks.length;
+          move.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); }); summary.append(move);
+        }
+        const remove = this.button("×", () => edit(`Remove ${definition?.label ?? block.type}`, draft => { draft.remove({ kind: "block", id: block.id }); })); remove.setAttribute("aria-label", `Remove ${definition?.label ?? block.type}`);
+        remove.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); }); summary.append(remove);
+        const content = this.element("div", "fg-inspector-block-content"); item.append(summary, content); section.append(item);
+        this.children.push(new InspectorController(content, this.model, { ...this.options, target: "selection", fields: undefined, elementTarget: { kind: "block", id: block.id }, onChange: () => this.changed() }));
+      }
+      this.body.append(section);
+    }
+  }
 
   private commit(field: FieldSchema, value: JsonValue, target: ResolvedTarget, snapshot: DocumentSnapshot, generation: number, groupHeader = false): void {
     if (!this.current(snapshot, generation) || !this.editable(field, target, snapshot, groupHeader)) return;
@@ -229,8 +297,12 @@ export class InspectorController {
 
   private changed(): void {
     const generation = this.generation;
+    const root = this.body.getRootNode(), active = root instanceof this.document.defaultView!.ShadowRoot ? root.activeElement : this.document.activeElement;
+    const ownedFocus = Boolean(active && this.body.contains(active));
     this.options.onChange();
     if (!this.disposed && generation === this.generation) this.refresh();
+    const next = root instanceof this.document.defaultView!.ShadowRoot ? root.activeElement : this.document.activeElement;
+    if (ownedFocus && this.body.isConnected && (!next || !this.body.contains(next))) this.body.focus({ preventScroll: true });
   }
 
   private message(text: string, error: boolean): void {
@@ -239,17 +311,17 @@ export class InspectorController {
     if (error) this.status.dataset.inspectorError = ""; else delete this.status.dataset.inspectorError;
   }
 
-  private captureFocus(): { field?: string; index: number; start: number | null; end: number | null } | null {
+  private captureFocus(): { field?: string; owner?: string; index: number; start: number | null; end: number | null } | null {
     const active = this.body.getRootNode() instanceof this.document.defaultView!.ShadowRoot ? (this.body.getRootNode() as ShadowRoot).activeElement : this.document.activeElement;
     if (!active || !this.body.contains(active)) return null;
     const field = active.closest<HTMLElement>("[data-inspector-field]"); if (!field) return null;
     const input = active as HTMLInputElement;
-    return { field: field.dataset.inspectorField, index: [...field.querySelectorAll("input,textarea,select,button")].indexOf(active), start: input.selectionStart ?? null, end: input.selectionEnd ?? null };
+    return { field: field.dataset.inspectorField, owner: active.closest<HTMLElement>("[data-inspector-target]")?.dataset.inspectorTarget, index: [...field.querySelectorAll("input,textarea,select,button")].indexOf(active), start: input.selectionStart ?? null, end: input.selectionEnd ?? null };
   }
 
   private restoreFocus(focus: ReturnType<InspectorController["captureFocus"]>): void {
     if (!focus?.field) return;
-    const field = [...this.body.querySelectorAll<HTMLElement>("[data-inspector-field]")].find(field => field.dataset.inspectorField === focus.field);
+    const field = [...this.body.querySelectorAll<HTMLElement>("[data-inspector-field]")].find(field => field.dataset.inspectorField === focus.field && (!focus.owner || field.closest<HTMLElement>("[data-inspector-target]")?.dataset.inspectorTarget === focus.owner));
     const input = field?.querySelectorAll<HTMLInputElement>("input,textarea,select,button")[focus.index];
     if (!input || input.disabled || field?.hidden) return;
     input.focus({ preventScroll: true });
@@ -260,9 +332,9 @@ export class InspectorController {
   private button(label: string, activate: () => void): HTMLButtonElement { const button = this.element("button"); button.type = "button"; button.textContent = label; button.addEventListener("click", activate); return button; }
 }
 
-function resolveTarget(snapshot: DocumentSnapshot, mode: "document" | "selection" | undefined): ResolvedTarget {
+function resolveTarget(snapshot: DocumentSnapshot, mode: "document" | "selection" | undefined, explicit?: ElementTarget): ResolvedTarget {
   const document = snapshot.document, selection = snapshot.selection;
-  const target = mode === "document" ? { kind: "document" } as const : selection.primary ?? selection.targets[0] ?? { kind: "document" } as const;
+  const target = explicit ?? (mode === "document" ? { kind: "document" } as const : selection.primary ?? selection.targets[0] ?? { kind: "document" } as const);
   if (target.kind === "document") return { target, entity: document, fields: snapshot.schema.fields, label: "Document", unknown: false };
   const entity = target.kind === "node" ? document.nodes.find(node => node.id === target.id)
     : target.kind === "connection" ? document.connections.find(connection => connection.id === target.id)
@@ -270,7 +342,8 @@ function resolveTarget(snapshot: DocumentSnapshot, mode: "document" | "selection
   if (!entity) return { target: { kind: "document" }, entity: document, fields: snapshot.schema.fields, label: "Document", unknown: false };
   const catalog = target.kind === "node" ? snapshot.schema.nodes : target.kind === "connection" ? snapshot.schema.connections : snapshot.schema.blocks;
   const definition = catalog.find(item => item.type === entity.type);
-  return { target, entity, fields: definition?.fields ?? [], definition, label: definition?.label ?? entity.type, unknown: !definition };
+  const label = "label" in entity && typeof entity.label === "string" && entity.label ? entity.label : definition?.label ?? entity.type;
+  return { target, entity, fields: definition?.fields ?? [], definition, label, unknown: !definition };
 }
 
 function errorMessage(failure: unknown): string { return failure instanceof Error ? failure.message : String(failure); }

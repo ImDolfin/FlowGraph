@@ -6,13 +6,15 @@ import type { DocumentModelOptions } from "../editing/types.js";
 import type { PanelLayoutState } from "./layout/types.js";
 import type { ActionProvider, Annotation, DataOptionsProvider, Diagnostic, ObservationProvider, OperationProvider } from "../contracts/providers.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
-import type { GraphViewSnapshot } from "../graph/types.js";
+import type { GraphViewSnapshot, GraphViewport } from "../graph/types.js";
 
 /** Editor preferences kept outside authored graph data. */
 export interface WorkbenchPreferences {
   readonly snapNodesToGrid: boolean;
   readonly graphGridSize: number;
   readonly reduceMotion: boolean;
+  /** Maximum visible rows in a detached execution timeline. */
+  readonly executionTimelineRows: number;
 }
 
 /** Minimal optional storage for scoped workbench preferences and geometry. */
@@ -38,6 +40,12 @@ export interface WorkbenchOptions {
   /** Persistence is enabled only with an explicit storage object and storage key. */
   readonly storage?: WorkbenchStorage;
   readonly storageKey?: string;
+  /** Moves this instance-owned host control element into the leading toolbar slot. */
+  readonly toolbarStart?: HTMLElement;
+  /** Initial canvas navigation; valid matching persisted navigation takes precedence. */
+  readonly viewport?: GraphViewport;
+  /** Initial detached UI state; persisted instance state takes precedence. */
+  readonly initialUi?: Partial<WorkbenchUiSnapshot>;
 }
 
 /** Detached panel visibility and geometry; IDs come directly from schema. */
@@ -53,6 +61,8 @@ export interface WorkbenchUiSnapshot {
   readonly preferences: WorkbenchPreferences;
   readonly compact: boolean;
   readonly toolbarCollapsed: boolean;
+  /** Active panel ID for each schema-declared tab group. */
+  readonly activeTabs?: Readonly<Record<string, string>>;
 }
 
 /** Public lifetime and state boundary of a mounted workbench shell. */
@@ -83,6 +93,22 @@ export interface Workbench {
   setDiagnostics(diagnostics: readonly Diagnostic[]): void;
   /** Fits all nodes, or only selected nodes, without changing authored positions/history. */
   fitGraph(selectionOnly?: boolean): void;
+  /** Adds a declared node, or opens the creation menu when no type is given. */
+  addNode(type?: string): void;
+  /** Copies selected authored elements into this instance's clipboard. */
+  copySelection(): void;
+  /** Pastes a copy of this instance's clipboard as one edit. */
+  pasteSelection(): void;
+  /** Toggles navigation marks for selected nodes. */
+  toggleMark(): void;
+  /** Clears all navigation marks without changing authored data. */
+  clearMarks(): void;
+  /** Arranges nodes on a grid as one undoable edit. */
+  layoutGraph(): void;
+  /** Clears this instance's recent-definition list. */
+  clearRecentAdditions(): void;
+  /** Restores a validated canvas transform without changing authored positions. */
+  setGraphViewport(viewport: GraphViewport): void;
   /** Releases listeners, observers, queued layout work and the owned root; safe to repeat. */
   dispose(): void;
 }

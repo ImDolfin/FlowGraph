@@ -264,7 +264,7 @@ export async function verifyGraphBrowser(parent, consumer) {
 
     await scenario("stable reconnection preserves authored values and connection-owned blocks", async page => {
       const initial = await page.evaluate(() => first.model.snapshot.document.connections.find(edge => edge.id === "edge-2"));
-      await edge(page, "edge-2").locator("[data-connection-caption]").click();
+      await edge(page, "edge-2").locator(".fg-connection-ring").click();
       await action(page, "reconnect").click();
       await drag(page, await center(port(page, "b", "retry")), await center(port(page, "a", "in")));
       const updated = await page.evaluate(() => first.model.snapshot.document.connections.find(edge => edge.id === "edge-2"));
@@ -278,7 +278,7 @@ export async function verifyGraphBrowser(parent, consumer) {
     for (const retirement of ["Escape", "selection", "refresh"]) {
       await scenario(`retiring reconnection through ${retirement} restores ordinary connection creation`, async page => {
         const initial = await page.evaluate(() => first.model.snapshot.document.connections);
-        await edge(page, "edge-1").locator("[data-connection-caption]").click();
+        await edge(page, "edge-1").locator(".fg-connection-ring").click();
         await action(page, "reconnect").click();
         if (retirement === "Escape") await page.keyboard.press("Escape");
         else if (retirement === "selection") await node(page, "b").locator("[data-node-title]").click();
@@ -294,8 +294,11 @@ export async function verifyGraphBrowser(parent, consumer) {
       });
     }
 
-    await scenario("initial connection captions remain visible between endpoint cards", async page => {
+    await scenario("connection captions appear on selection between endpoint cards", async page => {
       for (const id of ["edge-1", "edge-2"]) {
+        await expect(edge(page, id).locator("[data-connection-caption]")).toBeHidden();
+        await edge(page, id).locator(".fg-connection-ring").click();
+        await expect(edge(page, id).locator("[data-connection-caption]")).toBeVisible();
         const caption = await edge(page, id).locator("[data-connection-caption]").boundingBox();
         assert.ok(caption && caption.width > 0 && caption.height > 0);
         for (const nodeId of ["a", "b", "c"]) {
@@ -306,20 +309,25 @@ export async function verifyGraphBrowser(parent, consumer) {
     });
 
     await scenario("node and connection block controls obey slots, preserve authored order and share undo", async page => {
-      await node(page, "a").locator('[data-graph-action="add-block"]').click();
-      await expect(menu(page).locator('[data-definition-type="audit"]')).toHaveCount(0);
-      await chooseDefinition(page, "check", "block");
+      await page.evaluate(() => first.setPanelVisible("properties", true));
+      await node(page, "a").locator("[data-node-title]").click();
+      const nodeSlot = page.locator('#one [data-inspector-target="node:a"] [data-inspector-slot="notes"]');
+      await nodeSlot.locator('[data-inspector-add-block="notes"]').click();
+      await expect(nodeSlot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Audit", exact: true })).toHaveCount(0);
+      await nodeSlot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Check", exact: true }).click();
       const created = await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes.at(-1).id);
-      const row = page.locator('#one [data-graph-block]').filter({ has: page.locator(`[data-block-id="${created}"]`) });
-      await row.getByRole("button", { name: "Move block up", exact: true }).click();
+      const row = page.locator(`#one [data-inspector-block="${created}"]`);
+      await row.getByRole("button", { name: "Move up Check", exact: true }).click();
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes[0].id), created);
-      await row.getByRole("button", { name: "Delete block", exact: true }).click();
+      await row.getByRole("button", { name: "Remove Check", exact: true }).click();
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes.length), 1);
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes[0].id), created);
-      await edge(page, "edge-2").locator('[data-graph-action="add-block"]').click();
-      await expect(menu(page).locator('[data-definition-type="note"]')).toHaveCount(0);
-      await chooseDefinition(page, "audit", "block");
+      await edge(page, "edge-2").locator('.fg-connection-ring').click();
+      const edgeSlot = page.locator('#one [data-inspector-target="connection:edge-2"] [data-inspector-slot="effects"]');
+      await edgeSlot.locator('[data-inspector-add-block="effects"]').click();
+      await expect(edgeSlot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Note", exact: true })).toHaveCount(0);
+      await edgeSlot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Audit", exact: true }).click();
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections.find(edge => edge.id === "edge-2").blocks.effects.length), 2);
     });
 
@@ -333,8 +341,15 @@ export async function verifyGraphBrowser(parent, consumer) {
       await page.mouse.click(fresh.x, fresh.y, { button: "right" });
       assert.deepEqual(await menu(page).locator("[data-definition-type]").evaluateAll(buttons => buttons.map(button => button.dataset.definitionType)), ["isolated"]);
       await page.keyboard.press("Escape");
-      await node(page, "a").locator('[data-graph-action="add-block"]').click(); await chooseDefinition(page, "note", "block");
-      await edge(page, "edge-2").locator("[data-connection-caption]").click({ button: "right" });
+      await page.evaluate(() => first.setPanelVisible("properties", true));
+      await node(page, "a").locator("[data-node-title]").click();
+      const slot = page.locator('#one [data-inspector-target="node:a"] [data-inspector-slot="notes"]');
+      await slot.locator('[data-inspector-add-block="notes"]').click();
+      await slot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Note", exact: true }).click();
+      await node(page, "a").locator("[data-node-title]").click({ button: "right" });
+      await expect(menu(page).locator('[data-definition-type="note"]')).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await edge(page, "edge-2").locator(".fg-connection-ring").click({ button: "right" });
       await expect(menu(page).locator('[data-definition-type="note"]')).toHaveCount(0);
       await page.keyboard.press("Escape");
       await page.reload(); await page.waitForFunction(() => graphReady);
@@ -429,7 +444,7 @@ export async function verifyGraphBrowser(parent, consumer) {
 
     await scenario("selected connections do not cause arrow keys to author endpoint-node positions", async page => {
       const before = await page.evaluate(() => first.model.snapshot.document);
-      await edge(page, "edge-1").locator("[data-connection-caption]").click();
+      await edge(page, "edge-1").locator(".fg-connection-ring").click();
       await page.keyboard.press("ArrowRight");
       assert.deepEqual(await page.evaluate(() => first.model.snapshot.document), before);
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
@@ -441,8 +456,9 @@ export async function verifyGraphBrowser(parent, consumer) {
         documentValue.nodes[0].blocks.notes = Array.from({ length: 5 }, (_, index) => ({ id: `many-${index}`, type: "note", values: { applicationPhase: 10 - index } }));
         remountFirst({ documentValue });
       });
-      const list = node(page, "a").locator("[data-graph-block-list]");
-      await expect(node(page, "a").getByText("+3 more", { exact: true })).toBeVisible();
+      const list = node(page, "a").locator(".fg-block-slots");
+      await expect(node(page, "a").locator(".fg-node-block-overflow")).toHaveText("+3 more");
+      await expect(node(page, "a").locator(".fg-node-block-overflow")).toBeVisible();
       assert.equal(await node(page, "a").locator("[data-graph-block]").count(), 5);
       assert.equal(await list.evaluate(element => element.scrollHeight > element.clientHeight), true);
       const before = await camera(page);
@@ -526,6 +542,7 @@ export async function verifyGraphBrowser(parent, consumer) {
         documentValue.nodes = [documentValue.nodes[0]];
         documentValue.connections = [{ id: "self", type: "link", source: { nodeId: "a", portId: "alternate" }, target: { nodeId: "a", portId: "in" }, values: {}, blocks: { effects: [{ id: "loop-block", type: "audit", values: {} }] } }];
         remountFirst({ schemaValue, documentValue });
+        first.model.select({ targets: [{ kind: "connection", id: "self" }], primary: { kind: "connection", id: "self" } }); first.refresh();
         first.fitGraph();
       });
       assert.equal(await alignedEdges(page), true);

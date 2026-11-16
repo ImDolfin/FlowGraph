@@ -6,15 +6,17 @@ import { createKeyboardShortcutHandler, isTextEditingTarget } from "../dist/work
 test("preference defaults are detached and restoration retains only supported own values", () => {
   const first = createWorkbenchPreferences();
   first.reduceMotion = true;
-  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, reduceMotion: false });
+  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, reduceMotion: false, executionTimelineRows: 5 });
   assert.deepEqual(restoreWorkbenchPreferences({ snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true }), {
-    snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true
+    snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true, executionTimelineRows: 5
   });
   for (const input of [null, [], "invalid", { graphGridSize: 17, snapNodesToGrid: "true", reduceMotion: 1 }, Object.create({ reduceMotion: true })]) {
     assert.deepEqual(restoreWorkbenchPreferences(input), createWorkbenchPreferences());
   }
-  const fallback = { snapNodesToGrid: true, graphGridSize: 32, reduceMotion: true };
+  const fallback = { snapNodesToGrid: true, graphGridSize: 32, reduceMotion: true, executionTimelineRows: 8 };
   assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize: NaN }, fallback), fallback);
+  for (const rows of [3, 5, 8, 12]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }).executionTimelineRows, rows);
+  for (const rows of [4, 0, "8", NaN]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }, fallback).executionTimelineRows, 8);
 });
 
 test("text editing detection works across realms and recognizes contenteditable descendants", () => {

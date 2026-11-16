@@ -110,6 +110,28 @@ export function createFieldControl(document: Document, options: FieldControlOpti
     if (field.value.type === "array" && field.value.maxItems !== undefined && values.length >= field.value.maxItems) { add.disabled = true; add.dataset.inspectorIntrinsicDisabled = "true"; }
     wrapper.append(add); return wrapper;
   }
+  if (field.control === "string-map") {
+    const wrapper = element("div", "fg-inspector-string-map");
+    const values = value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const entries = Object.entries(values);
+    const copy = () => Object.fromEntries(entries);
+    for (const [key, item] of entries) {
+      const row = element("div", "fg-inspector-map-row"); row.dataset.mapKey = key;
+      const name = element("input"); name.type = "text"; name.value = key; name.setAttribute("aria-label", `${field.label} key ${key}`);
+      const text = element("input"); text.type = "text"; text.value = displayValue(item); text.setAttribute("aria-label", `${field.label} value ${key}`);
+      name.addEventListener("change", () => {
+        if (!name.value) { options.error("Enter a metadata key."); return; }
+        if (name.value !== key && Object.hasOwn(values, name.value)) { options.error("That key already exists."); return; }
+        const next = copy(); delete next[key]; Object.defineProperty(next, name.value, { value: item, enumerable: true, configurable: true, writable: true }); commit(next);
+      });
+      bindCommit(text, field, () => { const next = copy(); Object.defineProperty(next, key, { value: text.value, enumerable: true, configurable: true, writable: true }); commit(next); });
+      const remove = button("×", () => { const next = copy(); delete next[key]; commit(next); }); remove.setAttribute("aria-label", `Remove ${field.label} key ${key}`);
+      row.append(name, text, remove); wrapper.append(row);
+    }
+    if (value !== undefined && (value === null || typeof value !== "object" || Array.isArray(value))) { const current = element("small"); current.textContent = `Current value: ${displayValue(value)}. Preserved until an explicit edit.`; wrapper.append(current); }
+    wrapper.append(button(`Add ${field.label}`, () => { const next = copy(); let key = "key", index = 2; while (Object.hasOwn(next, key)) key = `key${index++}`; Object.defineProperty(next, key, { value: "", enumerable: true, configurable: true, writable: true }); commit(next); }));
+    return wrapper;
+  }
   const multiline = multilineOptions(field), json = field.control === "json";
   const input = json || multiline ? element("textarea") : element("input");
   labelControl(input); if (input.tagName === "INPUT") (input as HTMLInputElement).type = "text";

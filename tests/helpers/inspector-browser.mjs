@@ -314,7 +314,8 @@ export async function verifyInspectorBrowser(parent, consumer) {
         ]; fixture.document.nodes[0].values = { decorated: "Value", read: { raw: [1, true] } }; remountInspector(fixture);
       });
       const properties = page.locator('#one [data-panel-id="properties"]');
-      for (const text of ["Type guidance", "Field heading", "Field subheading", "Field warning", "More help", "units", "Supply this value"]) await expect(properties).toContainText(text);
+      for (const text of ["Type guidance", "Field heading", "Field subheading", "Field warning", "More help", "units"]) await expect(properties).toContainText(text);
+      await expect(field(page, "decorated").getByLabel("Supply this value", { exact: true })).toHaveAttribute("title", "Supply this value");
       await field(page, "decorated").locator("summary").click();
       await expect(field(page, "decorated")).toContainText("Expanded explanation");
       await expect(field(page, "decorated")).toHaveAttribute("title", "Hover guidance");
@@ -627,7 +628,7 @@ export async function verifyInspectorBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => operationCalls.length), 0);
       await input(page, "enabled").check();
       await page.locator('#one [data-inspector-action="apply"]').click();
-      await expect(page.locator('#one [data-panel-id="properties"] [role="status"]')).toContainText("Inspected");
+      await expect(page.locator('#one [data-panel-id="properties"] [role="status"]:visible')).toContainText("Inspected");
       assert.equal(await page.evaluate(() => operationCalls.length), 1);
       assert.equal(await page.evaluate(() => operationCalls[0].request), "Initial");
       assert.equal((await values(page)).Title, "Initial");

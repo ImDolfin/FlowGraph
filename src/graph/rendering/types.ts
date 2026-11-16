@@ -13,6 +13,7 @@ export interface GraphPendingConnection {
 /** Detached render inputs; the renderer never invokes edit or provider policy. */
 export interface GraphRenderView {
   readonly viewport: GraphViewport;
+  readonly markedNodeIds?: readonly string[];
   readonly positions?: ReadonlyMap<string, Point>;
   readonly annotations?: readonly Annotation[];
   readonly diagnostics?: readonly Diagnostic[];

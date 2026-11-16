@@ -4,9 +4,9 @@ A built-in `graph` panel mounts the graph view inside the [workbench](workbench.
 
 ## Presentation and identity
 
-- Explicit node labels take precedence over `NodeSchema.appearance.title`; empty or nontext titles fall back to the definition label and type key. Subtitle and badge bindings are exact entity-relative own-property paths. Static badge options compare raw JSON values without coercion.
+- Explicit node labels take precedence over `NodeSchema.appearance.title`; empty or nontext titles fall back to the definition label and type key. Optional `appearance.identity` supplies the displayed identifier, falling back to the exact document node ID. Presentation bindings use exact entity-relative own-property paths. Static badge options compare raw JSON values without coercion.
 - Connection captions combine the source-port label and connection definition label. Captions fit the available space between cards; shortened labels retain their full accessible text and tooltip. Blocks use their definition labels, falling back to unavailable type keys. Slots retain authored array order; phase or traversal values never change that order.
-- Named slots show compact block rows, an overflow count and native scrolling to every row. Add, reorder, select and remove controls work for node-owned and connection-owned blocks.
+- Cards use compact headers, small input/output anchors and a two-row block summary with overflow and native scrolling. Empty slots add no card chrome. Selecting a summary follows its block; catalog and inspector controls add, reorder and remove blocks. Selected connections can expose their owned block controls.
 - Unknown definitions and slot content remain visible. A referenced missing port is a disabled display anchor. Missing definitions never authorize deleting or normalizing authored content.
 - Null node positions use deterministic display-only placement. Rendering does not apply defaults, author coordinates or create history entries.
 
@@ -14,7 +14,7 @@ Cards, ports, block rows and connection groups reconcile by stable identity. Unc
 
 ## Gestures and commands
 
-Select a card, block or connection directly. Ctrl/Meta-click adds or removes a node from the selection; dragging a selected node moves the explicitly selected nodes. Background left drag selects intersecting cards, with Ctrl/Meta adding to the existing selection. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the pointer; scrolling a block list retains native scrolling. Zoom is bounded between 0.45 and 1.8.
+Select a card, block or connection directly. Primary selection controls the inspector; node marks form an independent group for movement, copying, deletion and fitting. A normal node click selects and marks that node. Ctrl/Meta-click toggles its mark, while dragging a marked node retains its group. Background left drag marks intersecting cards, with Ctrl/Meta adding to the group. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the pointer; scrolling a block list retains native scrolling. Zoom is bounded between 0.45 and 1.8.
 
 Node movement previews stay outside the authored document until pointer release. A completed group move, its snapped anchor delta and all adapter effects form one transaction. Escape, pointer cancellation, refresh or disposal retires the preview. Pan, zoom, fitting and navigation remain instance UI state outside authored history.
 
@@ -22,13 +22,17 @@ Drag a named output to a compatible input to create a connection. The selected c
 
 **Add node** and slot add controls open the full schema catalog. Right-clicking the background, a node or a connection opens only recently used compatible definitions; an empty recent list stays empty. Recent node/block keys are exact and case-sensitive, bounded to eight, and persist only through the workbench's explicit storage scope, under `flowgraph.graph.v1:<storageKey>`.
 
+**Grid** arranges nodes in stable route layers as one undoable transaction. Disconnected nodes retain declared order in the first column. Mounting or resizing does not fit the graph automatically: the initial viewport is `{ x: 0, y: 0, scale: 1 }`, or the supplied viewport. Explicit fitting and navigation change only view state. **Clear recent additions** clears the instance's stored creation choices.
+
+`parseGraphViewport(value)` returns a detached supported transform or `null`, so consumers can validate stored view state with the same bounds as interactive zoom. Workbench UI storage retains pan and zoom independently of authored graph data. Catalog panels may declare exact node/block type lists for separate definition views; these lists filter display only, leaving the complete schema available for attachment permissions.
+
 | Key | Behavior |
 | --- | --- |
 | Ctrl/Meta+A | Select all nodes |
 | Ctrl/Meta+C / V | Copy / paste nodes or selected blocks |
 | Delete | Remove selected authored elements and incident connections |
 | Arrow keys / Shift+arrow | Nudge explicitly selected nodes by 8 / 32 canvas pixels |
-| M / Shift+M | Remove the primary target / clear selection |
+| M / Shift+M | Toggle the primary node's mark / clear marks while retaining primary selection |
 | Escape | Cancel an active gesture/menu, otherwise clear selection |
 | Ctrl/Meta+Z / Shift+Z / Y | Workbench undo / redo |
 
@@ -56,4 +60,4 @@ const navigation = workbench.graphSnapshot;
 
 Each setter replaces its detached snapshot; empty arrays clear the corresponding feedback. Untargeted diagnostics apply to the document. Feedback targets stable document identities and never enters authored values or history. The graph interprets generic labels/tones/severity, without inspecting execution sessions or lifecycle enums. Callers supply current snapshots; an optional `observations` provider supplies full annotation/panel snapshots through the workbench. Subscription and frame retirement follow the [provider contract](providers.md#observations-and-disposal).
 
-`graphSnapshot` is detached viewport/navigation state, or null when no graph panel is declared. External model changes still require `workbench.refresh()`. [Inspectors](inspectors.md) render selection-bound fields in built-in panels. [Generated panels](panels.md) share the same workbench selection and lifecycle.
+`graphSnapshot` is detached viewport/navigation/marked-node state, or null when no graph panel is declared. External model changes still require `workbench.refresh()`. [Inspectors](inspectors.md) render selection-bound fields in built-in panels. [Generated panels](panels.md) share the same workbench selection and lifecycle.

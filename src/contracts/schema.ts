@@ -35,6 +35,8 @@ export interface NodeRules {
 
 /** Exact entity-relative data paths used for schema-driven graph cards. */
 export interface GraphPresentation {
+  /** Optional displayed identity; editing and routing still use the stable element ID. */
+  readonly identity?: JsonPath;
   readonly title?: JsonPath;
   readonly subtitle?: JsonPath;
   readonly badges?: readonly JsonPath[];

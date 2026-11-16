@@ -86,7 +86,10 @@ export class DocumentModel {
         };
       }
       checkState(after.schema, after.document);
-      if (after.document.id !== before.document.id) throw new TypeError("An edit cannot change document identity.");
+      if (after.document.id !== before.document.id && after.document.id !== candidate.requestedIdentity) throw new TypeError("Document identity changes require an explicit rename edit.");
+      if (after.document.id !== before.document.id && after.schema.instanceRules?.documentId === before.document.id) {
+        after = { ...after, schema: { ...after.schema, instanceRules: { ...after.schema.instanceRules, documentId: after.document.id } } };
+      }
       checkEdits(before.document, after.document, after.schema, candidate.preserved);
       after = { ...after, selection: selectionFor(after.document, after.selection) };
       if (equal(before.document, after.document) && equal(before.schema, after.schema)) {

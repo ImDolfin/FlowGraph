@@ -41,6 +41,7 @@ export class BlockSlots {
         slot = { element, title, add, list, overflow, blocks: new Map() }; this.slots.set(id, slot); this.element.append(element);
       }
       setText(slot.title, definition?.label || id);
+      slot.element.dataset.empty = String(authored.length === 0);
       slot.element.dataset.unsupported = String(!definition);
       slot.add.title = `Add block to ${definition?.label || id}`; slot.add.setAttribute("aria-label", slot.add.title);
       slot.add.disabled = !definition || !definition.allowedTypes.some(type => schema.blocks.some(block => block.type === type)) || definition.maxItems !== undefined && authored.length >= definition.maxItems;

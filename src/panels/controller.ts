@@ -231,6 +231,8 @@ export class CustomPanelController {
       for (const item of items) {
         if (item.kind === "group") {
           const group = this.element("section", "fg-panel-layout-group");
+          group.classList.toggle("fg-panel-layout-row", item.orientation === "horizontal");
+          group.classList.toggle("fg-panel-layout-unboxed", !item.title);
           if (item.title) { const heading = this.element("h3"); heading.textContent = item.title; group.append(heading); }
           append(group, item.items); parent.append(group); continue;
         }

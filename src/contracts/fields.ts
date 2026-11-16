@@ -2,7 +2,7 @@ import type { Condition, OperationBinding } from "./bindings.js";
 import type { JsonPath, JsonValue, MetadataEntry, ValueShape } from "./json.js";
 
 /** Controls implemented by the schema-driven inspector; metadata supplies presentation hints. */
-export type FieldControl = "text" | "number" | "boolean" | "select" | "multiselect" | "string-list" | "range" | "json";
+export type FieldControl = "text" | "number" | "boolean" | "select" | "multiselect" | "string-list" | "string-map" | "range" | "json";
 
 /** A selectable value; selection stores value rather than label. */
 export interface OptionItem {

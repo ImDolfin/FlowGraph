@@ -10,18 +10,19 @@ export interface MutableUiState {
   preferences: WorkbenchPreferences;
   compact: boolean;
   toolbarCollapsed: boolean;
+  activeTabs: Record<string, string>;
 }
 
 export function initialPanel(definition: PanelSchema): MutablePanelState {
   const dockTo = isDockSide(definition.dock) ? definition.dock : null;
   return {
     visible: definition.visible !== false,
-    layout: { left: 24, top: 80, width: 280, height: 240, dockSpan: null, autoPosition: true, dockTo, preferredDockTo: dockTo }
+    layout: { left: 16, top: 38, width: definition.kind === "builtin" && definition.role === "inspector" ? 302 : 256, height: 250, dockSpan: null, autoPosition: true, dockTo, preferredDockTo: dockTo }
   };
 }
 
 export function initialUi(panels: readonly PanelSchema[], preferences: unknown): MutableUiState {
-  return { panels: new Map(panels.map(panel => [panel.id, initialPanel(panel)])), panelOrder: panels.map(panel => panel.id), preferences: restoreWorkbenchPreferences(preferences), compact: false, toolbarCollapsed: false };
+  return { panels: new Map(panels.map(panel => [panel.id, initialPanel(panel)])), panelOrder: panels.map(panel => panel.id), preferences: restoreWorkbenchPreferences(preferences), compact: false, toolbarCollapsed: false, activeTabs: {} };
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -29,13 +30,11 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 export function restoreUi(state: MutableUiState, options: WorkbenchOptions): void {
-  if (!options.storage || !options.storageKey) return;
-  try {
-    const raw = options.storage.getItem(`flowgraph.workbench.v1:${options.storageKey}`);
-    const saved: unknown = raw === null ? null : JSON.parse(raw);
+  const restore = (saved: unknown): void => {
     if (!object(saved)) return;
     state.preferences = restoreWorkbenchPreferences(saved.preferences, state.preferences);
     if (typeof saved.toolbarCollapsed === "boolean") state.toolbarCollapsed = saved.toolbarCollapsed;
+    if (object(saved.activeTabs)) for (const [group, id] of Object.entries(saved.activeTabs)) if (typeof id === "string" && state.panels.has(id)) Object.defineProperty(state.activeTabs, group, { value: id, writable: true, configurable: true, enumerable: true });
     if (Array.isArray(saved.panelOrder)) {
       state.panelOrder = [...new Set(saved.panelOrder.filter((id): id is string => typeof id === "string" && state.panels.has(id)))];
       state.panelOrder.push(...[...state.panels.keys()].filter(id => !state.panelOrder.includes(id)));
@@ -54,6 +53,13 @@ export function restoreUi(state: MutableUiState, options: WorkbenchOptions): voi
       if (layout.dockTo === null || isDockSide(layout.dockTo)) panel.layout.dockTo = layout.dockTo;
       if (layout.preferredDockTo === null || isDockSide(layout.preferredDockTo)) panel.layout.preferredDockTo = layout.preferredDockTo;
     }
+  };
+  restore(options.initialUi);
+  if (!options.storage || !options.storageKey) return;
+  try {
+    const raw = options.storage.getItem(`flowgraph.workbench.v1:${options.storageKey}`);
+    const saved: unknown = raw === null ? null : JSON.parse(raw);
+    restore(saved);
   } catch {
     // UI preferences are optional; unavailable or malformed storage leaves usable defaults.
   }
@@ -64,7 +70,7 @@ export function saveUi(state: MutableUiState, options: WorkbenchOptions): void {
   try {
     options.storage.setItem(`flowgraph.workbench.v1:${options.storageKey}`, JSON.stringify({
       panels: Object.fromEntries(state.panels), panelOrder: state.panelOrder,
-      preferences: state.preferences, toolbarCollapsed: state.toolbarCollapsed
+      preferences: state.preferences, toolbarCollapsed: state.toolbarCollapsed, activeTabs: state.activeTabs
     }));
   } catch {
     // Storage failure cannot prevent editing or layout interaction.

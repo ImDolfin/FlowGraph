@@ -239,7 +239,7 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
     await scenario("toolbar menus, preferences, collapse and normal Tab navigation remain scoped and in bounds", async page => {
       await page.evaluate(() => { document.getElementById("one").style.width = "320px"; });
       await page.waitForFunction(() => first.uiSnapshot.compact);
-      const options = page.locator("#one details").filter({ hasText: "Options" });
+      const options = page.locator("#one details").filter({ has: page.locator('summary[aria-label="Workbench options"]') });
       await options.locator("summary").click();
       await options.getByLabel("Snap nodes to grid", { exact: true }).check();
       await options.getByLabel("Grid size", { exact: true }).selectOption("40");
