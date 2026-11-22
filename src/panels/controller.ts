@@ -226,7 +226,7 @@ export class CustomPanelController {
     frame.append(button);
     if (status.status !== "idle") {
       const feedback = this.element("small", status.status === "error" || status.status === "unavailable" ? "fg-inspector-error" : "");
-      feedback.dataset.panelActionStatus = action.id; feedback.setAttribute("role", status.status === "error" ? "alert" : "status");
+      feedback.dataset.panelActionStatus = action.id; feedback.dataset.status = status.status; feedback.setAttribute("role", status.status === "error" ? "alert" : "status");
       feedback.textContent = status.message || ({ idle: "", waiting: "Waiting for required values.", loading: "Running...", empty: "No result.", success: "Completed.", error: "Action failed.", unavailable: "Action unavailable." } as const)[status.status];
       frame.append(feedback);
     }

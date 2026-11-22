@@ -45,6 +45,69 @@ export async function verifyCustomPanelBrowser(parent, consumer) {
       assert.ok(rect && rect.width > 100 && rect.x >= 0 && rect.x + rect.width <= width);
     }, width);
 
+    for (const width of [600, 1440]) await scenario(`dense horizontal controls keep spacing and events visible at ${width}px`, async page => {
+      await page.evaluate(() => {
+        const fixture = customPanelFixture(), lookup = fixture.schema.panels.find(panel => panel.id === "lookup");
+        lookup.dock = "bottom";
+        lookup.initialValues = { query: "preview", cadence: 50, context: {} };
+        lookup.fields = [
+          fixture.field("query", ["values", "query"], { label: "Run in", control: "select", showReset: false, options: { kind: "static", items: [{ value: "preview", label: "Service preview" }, { value: "host", label: "Connected application" }] } }),
+          fixture.field("cadence", ["values", "cadence"], { label: "Tick interval (ms)", control: "number", value: { type: "number" }, showReset: false }),
+          fixture.field("context", ["values", "context"], { label: "Runtime context", control: "json", value: { type: "object" }, showReset: false, metadata: [{ name: "MultiLineProperty", values: { lines: 1 } }] }),
+          fixture.field("observed", ["observation", "status"], { label: "Status", metadata: [{ name: "DisplayAsString", values: {} }] }),
+          fixture.field("warning", ["observation", "warning"], { label: "Warning", metadata: [{ name: "DisplayAsString", values: {} }], visibleWhen: { kind: "compare", input: { source: "panel", path: ["observation", "warning"] }, operator: "truthy" } })
+        ];
+        lookup.reads = [];
+        lookup.lists = [{ id: "events", label: "Events", selectable: false, rowKey: ["id"], items: { source: "panel", path: ["observation", "events"] }, columns: [{ id: "message", label: "Message", value: ["message"] }] }];
+        lookup.actions = ["Run", "Pause", "Resume", "Terminate"].map(label => ({ id: label.toLowerCase(), label, operation: { operationId: "assets.inspect", request: { source: "literal", value: {} } } }));
+        lookup.layout = [{ kind: "group", orientation: "horizontal", items: [
+          { kind: "field", id: "query" }, { kind: "field", id: "cadence" }, { kind: "field", id: "context" }, ...lookup.actions.map(action => ({ kind: "action", id: action.id })), { kind: "field", id: "observed" }, { kind: "field", id: "warning" }
+        ] }, { kind: "list", id: "events" }];
+        fixture.schema.panels = fixture.schema.panels.filter(panel => panel.id !== "form");
+        fixture.schema.panels.find(panel => panel.id === "canvas").visible = true;
+        remountCustom({ ...fixture, providers: { ...firstProviders, actions: undefined } });
+        publishFirst({ sequence: 2, panels: { lookup: { status: "Idle", events: [{ id: "event-1", message: "Execution started" }] } } });
+      });
+      const controls = panel(page).locator(":scope > .fg-panel-layout-row");
+      const assertLayout = async () => {
+        const geometry = await controls.evaluate(element => {
+          const rect = value => { const box = value.getBoundingClientRect(); return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height }; };
+          return { bounds: rect(element), boxes: [...element.querySelectorAll("input,textarea,select,.fg-panel-action>button,.fg-inspector-display,.fg-inspector-label")].filter(value => value.checkVisibility()).map(value => ({ text: value.textContent, ...rect(value) })) };
+        });
+        for (const box of geometry.boxes) {
+          assert.ok(box.x >= geometry.bounds.x - 1 && box.right <= geometry.bounds.right + 1, `control stays inside row: ${box.text}`);
+          for (const other of geometry.boxes) if (other !== box) assert.ok(Math.min(box.right, other.right) - Math.max(box.x, other.x) <= .5 || Math.min(box.bottom, other.bottom) - Math.max(box.y, other.y) <= .5, `controls do not overlap: ${box.text}/${other.text}`);
+        }
+        const events = await panel(page).locator('[data-panel-list="events"]').boundingBox();
+        assert.ok(events.y >= geometry.bounds.bottom + 8, "wrapped controls retain clear separation before events");
+        const buttons = await controls.locator(".fg-panel-action>button").all();
+        for (const button of buttons) assert.ok((await button.boundingBox()).height >= 32, "action height remains usable");
+      };
+      await expect(panel(page).getByText("Execution started", { exact: true })).toBeVisible();
+      await assertLayout();
+      await expect(input(page, "cadence")).toHaveValue("50");
+      await expect(input(page, "context")).toHaveAttribute("rows", "1");
+      assert.notEqual(await input(page, "context").evaluate(control => getComputedStyle(control).resize), "none", "context remains manually resizable");
+      if (width === 1440) {
+        const content = await panel(page).boundingBox(), event = await panel(page).getByText("Execution started", { exact: true }).boundingBox();
+        assert.ok(event.y >= content.y && event.y + event.height <= content.y + content.height, "first event row fits the default dock");
+        const boxes = await controls.locator("input,textarea,select,.fg-panel-action>button,.fg-inspector-display:visible").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().bottom));
+        assert.ok(Math.max(...boxes) - Math.min(...boxes) <= 1, "desktop controls share the same bottom edge");
+      }
+      await action(page, "run", "lookup").click();
+      await expect(panel(page).locator('[data-panel-action-status="run"]')).toHaveAttribute("data-status", "success");
+      const success = await panel(page).locator('[data-panel-action-status="run"]').boundingBox();
+      assert.ok(success.width <= 1 && success.height <= 1, "success feedback stays accessible without changing row geometry");
+      await assertLayout();
+      await page.screenshot({ path: `artifacts/output-fix/dense-controls-${width}.png` });
+      await page.evaluate(() => { readMode = "error"; });
+      await action(page, "pause", "lookup").click();
+      await expect(panel(page).locator('[data-panel-action-status="pause"]')).toHaveText("Lookup unavailable");
+      await expect(panel(page).locator('[data-panel-action-status="pause"]')).toBeVisible();
+      await assertLayout();
+      assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    }, width);
+
     await scenario("panel disclosures retain open state and keyboard focus across observations", async page => {
       await page.evaluate(() => {
         const fixture = customPanelFixture(), lookup = fixture.schema.panels.find(panel => panel.id === "lookup");
