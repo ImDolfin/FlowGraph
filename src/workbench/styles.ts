@@ -320,6 +320,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .panel-header>[data-action=hide-panel] { display:none; }
 .panel-body { position:relative; flex:1; min-height:0; min-width:0; overflow:auto; padding:0; scrollbar-width:none; }
 .panel-body::-webkit-scrollbar { display:none; }
+.panel[data-panel-role=navigation] .fg-graph-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:.5rem; padding:0; }
+.panel[data-panel-role=navigation] .fg-graph-controls>button,.panel[data-panel-role=navigation] .fg-graph-controls>input,.panel[data-panel-role=navigation] .fg-graph-controls>select { width:100%; min-width:0; max-width:none; min-height:2rem; margin:0; padding:.35rem .5rem; font:inherit; line-height:1.25; }
+.panel[data-panel-role=navigation] .fg-graph-controls>input { background:var(--field-bg); border:1px solid var(--field-border); }
+.panel[data-panel-role=navigation] .fg-graph-controls>button { white-space:normal; overflow-wrap:anywhere; }
+.panel[data-panel-role=navigation] .fg-graph-controls>select { text-overflow:ellipsis; }
+.panel[data-panel-role=navigation] .fg-graph-controls>[data-graph-action=add-node],.panel[data-panel-role=navigation] .fg-graph-controls>input[type=search],.panel[data-panel-role=navigation] .fg-graph-controls>[data-graph-action=delete-selection] { grid-column:1/-1; }
 .panel[data-panel-role=console] [data-console-line] { display:flex; gap:.5rem; padding:.3rem .4rem; margin-bottom:.2rem; border-radius:var(--radius-sm); background:var(--soft-surface-bg); font:12px/1.4 Consolas,SFMono-Regular,monospace; }
 .panel[data-panel-role=console] [data-console-line][data-tone=error] { background:var(--console-error-bg); color:var(--console-error-text); }
 .panel[data-panel-role=json] pre { margin:0; padding:.75rem; overflow:auto; white-space:pre-wrap; background:var(--code-bg); border:1px solid var(--code-border); border-radius:var(--radius-md); color:var(--code-text); font:12px/1.4 Consolas,SFMono-Regular,monospace; }
