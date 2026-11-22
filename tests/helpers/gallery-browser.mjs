@@ -23,6 +23,40 @@ export async function verifyGalleryBrowser(parent, consumer) {
       });
     }
     const field = (page, id) => page.locator("[data-inspector-field=" + JSON.stringify(id) + "]");
+    await scenario("gallery presentation keeps preset fields compact without changing ordinary inspectors", async page => {
+      const preview = page.locator('[data-gallery-preview]');
+      await expect(preview.locator('.fg-inspector-identity')).toBeHidden();
+      const initialScale = await preview.locator('[data-graph-viewport]').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a);
+      assert.ok(initialScale <= 1, "Initial gallery fitting must not enlarge the graph beyond natural size.");
+      const textarea = field(page, "LongText").locator("textarea");
+      const metrics = await textarea.evaluate(element => {
+        const style = getComputedStyle(element);
+        return { font: parseFloat(style.fontSize), line: parseFloat(style.lineHeight), rows: element.rows, height: element.getBoundingClientRect().height };
+      });
+      assert.equal(metrics.font, 10.88);
+      assert.ok(Number.isFinite(metrics.line) && metrics.line > metrics.font);
+      assert.equal(await field(page, "LongText").locator('.fg-inspector-label').evaluate(element => getComputedStyle(element).fontSize), "10.88px");
+      await textarea.fill(Array.from({ length: 12 }, (_, index) => `Long line ${index}`).join("\n"));
+      await textarea.blur();
+      const expanded = await textarea.evaluate(element => ({ rows: element.rows, height: element.getBoundingClientRect().height, scroll: element.scrollHeight, client: element.clientHeight }));
+      assert.ok(expanded.height > metrics.height);
+      assert.ok(expanded.scroll > expanded.client, "Text beyond the maximum rows must remain scrollable.");
+      await page.evaluate(async () => {
+        const { mountWorkbench } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        const context = galleryCatalog.presets.find(preset => preset.id === "text-area").contexts.find(context => context.id === "node");
+        const container = document.createElement("div"); container.id = "ordinary-inspector"; container.style.height = "500px"; document.body.append(container);
+        window.ordinaryWorkbench = mountWorkbench(container, { schema: context.schema, document: context.document });
+        ordinaryWorkbench.model.select({ targets: [context.target], primary: context.target }); ordinaryWorkbench.refresh();
+      });
+      const ordinary = page.locator('#ordinary-inspector');
+      await expect(ordinary.locator('.fg-inspector-identity')).toBeVisible();
+      assert.equal(await ordinary.locator('[data-inspector-field="LongText"] textarea').evaluate(element => getComputedStyle(element).fontSize), "12.8px");
+      assert.equal(await ordinary.locator('[data-inspector-field="LongText"] .fg-inspector-label').evaluate(element => getComputedStyle(element).fontSize), "11.52px");
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(preview.locator('.fg-inspector-identity')).toBeHidden();
+      await expect(preview.locator('[data-inspector-field="LongText"] textarea')).toHaveValue(/Line 1/);
+      await page.evaluate(() => ordinaryWorkbench.dispose());
+    }, "?case=text-area&context=node");
     await scenario("application toolbar styling and listeners survive gallery preview remounts and disposal", async page => {
       await page.addStyleTag({ content: ".application-brand{color:rgb(12,34,56)}.application-brand img{width:24px;height:24px}" });
       await page.evaluate(async () => {

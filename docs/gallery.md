@@ -9,6 +9,7 @@ Open `/examples/gallery/index.html` with the repository preview server to explor
 - Add or remove metadata, combine another preset, and add, duplicate or remove fields. Combining remaps colliding identities, dependency references, group paths and option request bindings; its operation declarations are merged.
 - Reset Case restores the selected example. Switching examples or contexts starts a new experiment. Details/Metadata and example-list collapse controls preserve the current selection; scrolling is retained across case changes.
 - Experiments do not save to an application or share an ordinary authored draft. The gallery owns only its nested workbench and DOM.
+- The preview omits the inspector's identity summary and uses compact field labels and multiline text. Its initial graph fit never enlarges nodes beyond natural size. Declared fields and metadata retain their ordinary editing behavior.
 
 ## Mount
 

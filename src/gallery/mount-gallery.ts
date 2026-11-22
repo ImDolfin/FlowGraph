@@ -58,6 +58,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
     observer?.disconnect(); workbench?.dispose();
     if (options.projectSchema) Reflect.set(context, "schema", options.projectSchema(structuredClone(context.schema), context.target, structuredClone(context.document)));
     workbench = mountWorkbench(preview, { schema: context.schema, document: context.document, dataOptions: options.dataOptions, actions: options.actions, toolbarStart: toolbarSlot });
+    workbench.root.dataset.galleryPreview = "";
     for (const panel of context.schema.panels) if (panel.kind === "builtin" && ["console", "validation", "json"].includes(panel.role)) {
       const body = workbench.panelBody(panel.id), content = document.createElement(panel.role === "json" ? "pre" : "p");
       content.textContent = panel.role === "json" ? JSON.stringify(context.document, null, 2) : panel.role === "console" ? "No actions logged yet." : "No validation issues displayed.";
@@ -65,7 +66,15 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
     }
     workbench.model.select({ targets: [context.target], primary: context.target }); workbench.refresh();
     observer = new MutationObserver(synchronize); observer.observe(workbench.root.shadowRoot!, { childList: true, subtree: true, attributes: true, characterData: true });
-    workbench.fitGraph(); synchronize();
+    workbench.fitGraph();
+    const viewport = workbench.graphSnapshot?.viewport;
+    const graph = context.schema.panels.find(panel => panel.kind === "builtin" && panel.role === "graph");
+    if (viewport && viewport.scale > 1 && graph) {
+      const { width, height } = workbench.panelBody(graph.id).getBoundingClientRect();
+      workbench.setGraphViewport({ x: width / 2 + (viewport.x - width / 2) / viewport.scale,
+        y: height / 2 + (viewport.y - height / 2) / viewport.scale, scale: 1 });
+    }
+    synchronize();
   };
   const updateFields = (fields: readonly FieldSchema[], metadata: readonly MetadataEntry[]): void => {
     synchronize(); const target = targetSchema(); if (!target || !context) return;

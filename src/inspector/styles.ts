@@ -88,4 +88,6 @@ export const INSPECTOR_CSS = `
 .fg-inspector-block { min-width:0; border:1px solid var(--panel-card-border); border-radius:var(--radius-sm); padding:.35rem; }
 .fg-inspector-block>summary>span { margin-right:auto; }
 .fg-inspector-block-content>.fg-inspector-card { padding:.35rem 0 0; border:0; background:transparent; box-shadow:none; }
+:host([data-gallery-preview]) .fg-inspector-identity { display:none; }
+:host([data-gallery-preview]) .fg-inspector-label,:host([data-gallery-preview]) .fg-inspector-control textarea { font-size:.68rem; }
 `;
