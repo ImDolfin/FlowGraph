@@ -124,9 +124,13 @@ class MountedWorkbench implements Workbench {
     this.toggles = this.element("div", "toolbar-group");
     this.toggles.setAttribute("aria-label", "Panels");
     const optionsMenu = this.menu("⚙");
-    optionsMenu.details.querySelector("summary")!.setAttribute("aria-label", "Workbench options");
-    optionsMenu.details.querySelector("summary")!.title = "Workbench options";
-    this.snap = this.checkbox("Snap nodes to grid", optionsMenu.body, "snap-grid");
+    optionsMenu.details.querySelector("summary")!.setAttribute("aria-label", "Workspace Options");
+    optionsMenu.details.querySelector("summary")!.title = "Workspace Options";
+    const optionsTitle = this.element("strong"); optionsTitle.textContent = "Workspace Options";
+    const graphOptions = this.element("fieldset"), graphLegend = this.element("legend"); graphLegend.textContent = "Graph"; graphOptions.append(graphLegend);
+    const interfaceOptions = this.element("fieldset"), interfaceLegend = this.element("legend"); interfaceLegend.textContent = "Interface"; interfaceOptions.append(interfaceLegend);
+    optionsMenu.body.append(optionsTitle, graphOptions, interfaceOptions);
+    this.snap = this.checkbox("Snap dragged nodes", graphOptions, "snap-grid");
     const gridLabel = this.element("label");
     gridLabel.textContent = "Grid size";
     this.grid = this.element("select");
@@ -136,14 +140,14 @@ class MountedWorkbench implements Workbench {
       const option = this.element("option");
       option.value = String(size); option.textContent = String(size); this.grid.append(option);
     }
-    gridLabel.append(this.grid); optionsMenu.body.append(gridLabel);
-    this.motion = this.checkbox("Reduce motion", optionsMenu.body, "reduce-motion");
-    const timelineLabel = this.element("label"); timelineLabel.textContent = "Execution timeline rows";
+    gridLabel.append(this.grid); graphOptions.append(gridLabel);
+    const timelineLabel = this.element("label"); timelineLabel.textContent = "Timeline rows visible";
     this.timelineRows = this.element("select");
     for (const size of EXECUTION_TIMELINE_ROW_OPTIONS) { const option = this.element("option"); option.value = String(size); option.textContent = `${size} rows`; this.timelineRows.append(option); }
-    this.timelineRows.setAttribute("aria-label", "Execution timeline rows"); this.timelineRows.dataset.preference = "timeline-rows";
-    timelineLabel.append(this.timelineRows); optionsMenu.body.append(timelineLabel);
-    optionsMenu.body.append(this.button("Clear recent additions", "clear-recent"), this.button("Reset panel layout", "reset-layout"), this.button("Restore panel visibility", "restore-visibility"));
+    this.timelineRows.setAttribute("aria-label", "Timeline rows visible"); this.timelineRows.dataset.preference = "timeline-rows";
+    timelineLabel.append(this.timelineRows); interfaceOptions.append(timelineLabel);
+    this.motion = this.checkbox("Reduce motion", interfaceOptions, "reduce-motion");
+    optionsMenu.body.append(this.button("Reset panel layout", "reset-layout"), this.button("Restore default panels", "restore-visibility"), this.button("Clear recent additions", "clear-recent"));
     this.toolbarControls.append(optionsMenu.details, this.iconButton("⊕", "Add node", "add-node"), this.undoButton, this.redoButton,
       this.iconButton("▣", "Copy selection", "copy"), this.iconButton("▧", "Paste selection", "paste"), this.iconButton("◆", "Mark selection", "mark"), this.toggles);
     this.observationStatus = this.element("span"); this.observationStatus.hidden = true;

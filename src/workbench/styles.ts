@@ -305,6 +305,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .toolbar details { position:relative; } summary { cursor:pointer; list-style:none; border-radius:var(--radius-sm); display:flex; align-items:center; } summary::-webkit-details-marker { display:none; }
 .menu { position:absolute; top:calc(100% + 5px); right:0; z-index:25; width:256px; max-width:calc(var(--workbench-width,100vw) - 16px); display:grid; gap:.45rem; padding:.45rem; border:1px solid var(--panel-shell-border-strong); border-radius:var(--radius-md); background:var(--surface-strong); box-shadow:var(--shadow-md); }
 .menu label { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.72rem; } .menu select { margin-left:auto; max-width:100px; }
+.menu fieldset { display:grid; gap:.45rem; margin:0; padding:.4rem; min-width:0; border:1px solid var(--panel-card-border); border-radius:var(--radius-sm); }
+.menu legend { padding:0 .2rem; font-size:.72rem; color:var(--muted); }
 .menu button { width:100%; text-align:left; height:auto; padding:.35rem .5rem; } .menu input[type=number] { width:65px; min-width:0; background:var(--field-bg); border:1px solid var(--field-border); padding:4px; }
 .workspace { position:absolute; inset:0; }
 .panel,.graph { position:absolute; min-width:0; min-height:0; overflow:hidden; }

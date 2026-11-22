@@ -27,6 +27,8 @@ export interface FieldSchema {
   readonly required?: boolean;
   readonly requiredMessage?: string;
   readonly readOnly?: boolean;
+  /** Custom panels show an input reset control unless explicitly false. */
+  readonly showReset?: boolean;
   readonly multiline?: boolean;
   readonly allowCustomValue?: boolean;
   readonly group?: string;

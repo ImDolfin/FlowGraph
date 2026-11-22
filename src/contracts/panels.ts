@@ -56,6 +56,8 @@ export interface PanelList {
   readonly label: string;
   readonly items: ValueBinding;
   readonly rowKey: JsonPath;
+  /** Shows row-selection checkboxes unless explicitly false. */
+  readonly selectable?: boolean;
   readonly columns: readonly { readonly id: string; readonly label: string; readonly value: JsonPath }[];
 }
 
@@ -68,10 +70,15 @@ export interface PanelAction {
   readonly enabledWhen?: Condition;
 }
 
-/** Ordered layout references; definitions remain in the panel's fields/lists/actions catalogs. */
+/** Ordered layout references; definitions remain in their panel catalogs. */
 export type PanelLayoutItem =
-  | { readonly kind: "field" | "list" | "action"; readonly id: string }
-  | { readonly kind: "group"; readonly title?: string; readonly orientation?: "horizontal" | "vertical"; readonly items: readonly PanelLayoutItem[] };
+  | { readonly kind: "field" | "list" | "action" | "read"; readonly id: string }
+  | { readonly kind: "group"; readonly title?: string; readonly orientation?: "horizontal" | "vertical";
+      /** Renders a disclosure whose open state survives panel observation updates. */
+      readonly collapsible?: boolean;
+      /** Initial disclosure state; defaults to true. */
+      readonly expanded?: boolean;
+      readonly items: readonly PanelLayoutItem[] };
 
 /** A generated application panel, with no browser component or callback in its wire schema. */
 export interface CustomPanelSchema extends PanelPresentation {

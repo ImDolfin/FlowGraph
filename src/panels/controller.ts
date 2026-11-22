@@ -23,6 +23,7 @@ export interface CustomPanelControllerOptions {
 }
 
 interface FocusSnapshot {
+  readonly layoutGroup?: string;
   readonly field?: string;
   readonly action?: string;
   readonly list?: string;
@@ -39,6 +40,7 @@ export class CustomPanelController {
   private readonly loader: InspectorOptions;
   private readonly tabs = new Map<string, string>();
   private readonly foldouts = new Map<string, boolean>();
+  private readonly layoutGroups = new Map<string, boolean>();
   private definition: CustomPanelSchema;
   private visible = false;
   private disposed = false;
@@ -85,7 +87,7 @@ export class CustomPanelController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true; ++this.generation;
-    this.runtime.dispose(); this.loader.dispose(); this.tabs.clear(); this.foldouts.clear();
+    this.runtime.dispose(); this.loader.dispose(); this.tabs.clear(); this.foldouts.clear(); this.layoutGroups.clear();
     this.body.replaceChildren(); this.body.classList.remove("fg-inspector", "fg-custom-panel"); delete this.body.dataset.customPanel;
   }
 
@@ -98,15 +100,18 @@ export class CustomPanelController {
     if (optionsKey !== this.optionsKey) { this.loader.retire(); this.optionsKey = optionsKey; }
     const focus = this.captureFocus(), scroll = this.body.scrollTop;
     for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details.fg-inspector-foldout")) this.foldouts.set(details.dataset.inspectorGroup!, details.open);
+    for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details[data-panel-layout-group]")) this.layoutGroups.set(details.dataset.panelLayoutGroup!, details.open);
     this.body.replaceChildren();
     appendFieldMessages(this.body, this.definition.metadata, "TypeInfoBox");
     if (snapshot.error) this.appendError(this.body, snapshot.error);
-    for (const read of this.definition.reads) this.appendRead(read.id, read.refresh.includes("manual"), this.status(snapshot.reads, read.id));
+    const reads = new Map(this.definition.reads.map(read => [read.id, this.read(read.id, read.refresh.includes("manual"), this.status(snapshot.reads, read.id))]));
     const fields = new Map<string, HTMLElement>();
     const actions = new Map<string, HTMLElement>();
     const explicitActions = new Set<string>();
-    const collectActions = (items: readonly PanelLayoutItem[]): void => { for (const item of items) if (item.kind === "action") explicitActions.add(item.id); else if (item.kind === "group") collectActions(item.items); };
+    const explicitReads = new Set<string>();
+    const collectActions = (items: readonly PanelLayoutItem[]): void => { for (const item of items) if (item.kind === "action") explicitActions.add(item.id); else if (item.kind === "read") explicitReads.add(item.id); else if (item.kind === "group") collectActions(item.items); };
     if (this.definition.layout) collectActions(this.definition.layout);
+    for (const [id, read] of reads) if (!explicitReads.has(id)) this.body.append(read);
     for (const action of this.definition.actions) actions.set(action.id, this.actionButton(action, this.status(snapshot.actions, action.id), generation));
     for (const field of this.definition.fields) {
       if (hasMetadata(field, "HideInInspector")) continue;
@@ -115,7 +120,7 @@ export class CustomPanelController {
       fields.set(field.id, frame);
     }
     const lists = new Map(this.definition.lists.map(list => [list.id, this.list(list, snapshot, generation)]));
-    if (this.definition.layout) this.appendLayout(this.body, this.definition.layout, fields, lists, actions);
+    if (this.definition.layout) this.appendLayout(this.body, this.definition.layout, fields, lists, actions, reads);
     else {
       const fieldContainer = this.element("div", "fg-inspector-fields");
       appendInspectorLayout(fieldContainer, { fields: this.definition.fields, context, fieldTarget: snapshot.state, elements: fields, tabs: this.tabs, foldouts: this.foldouts, commit: (field, value) => this.edit(field.id, value, generation, true) });
@@ -147,7 +152,7 @@ export class CustomPanelController {
     };
     renderControl(undefined, field.options?.kind === "operation"); appendFieldHelp(frame, field);
     const fieldActions = this.element("div", "fg-inspector-field-actions");
-    if (field.binding[0] === "values" && (Object.hasOwn(field, "defaultValue") || value !== undefined)) {
+    if (field.showReset !== false && field.binding[0] === "values" && (Object.hasOwn(field, "defaultValue") || value !== undefined)) {
       const reset = this.button(`Reset ${field.label}`, () => {
         if (!this.current(generation) || reset.disabled || frame.dataset.inspectorGroupDisabled === "true") return;
         this.runtime.resetField(field.id);
@@ -180,12 +185,14 @@ export class CustomPanelController {
     const heading = this.element("h3"); heading.textContent = list.label; section.append(heading);
     const rows = this.runtime.listRows(list.id), selected = Object.hasOwn(snapshot.state.selection, list.id) ? snapshot.state.selection[list.id]! : [];
     if (!rows.length) { const empty = this.element("p", "fg-panel-empty"); empty.textContent = "No items."; section.append(empty); return section; }
-    const table = this.element("table"), head = this.element("thead"), headings = this.element("tr"), selectHeading = this.element("th"); selectHeading.scope = "col"; selectHeading.textContent = "Select"; headings.append(selectHeading);
+    const table = this.element("table"), head = this.element("thead"), headings = this.element("tr");
+    if (list.selectable !== false) { const selectHeading = this.element("th"); selectHeading.scope = "col"; selectHeading.textContent = "Select"; headings.append(selectHeading); }
     for (const column of list.columns) { const cell = this.element("th"); cell.scope = "col"; cell.textContent = column.label; headings.append(cell); }
     head.append(headings); table.append(head);
     const body = this.element("tbody");
     for (const row of rows) {
       const tr = this.element("tr"); tr.dataset.panelRowKey = JSON.stringify(row.key);
+      if (list.selectable !== false) {
       const choice = this.element("input"); choice.type = "checkbox"; choice.checked = selected.some(key => key === row.key); choice.disabled = !this.visible;
       choice.setAttribute("aria-label", `Select ${typeof row.key}: ${String(row.key)}`);
       choice.addEventListener("change", () => {
@@ -194,20 +201,21 @@ export class CustomPanelController {
         this.runtime.selectRows(list.id, choice.checked ? [...keys, row.key] : keys.filter(key => key !== row.key));
       });
       const select = this.element("td"); select.append(choice); tr.append(select);
+      }
       for (const value of row.values) { const cell = this.element("td"); cell.textContent = displayValue(value); tr.append(cell); }
       body.append(tr);
     }
     table.append(body); const scroller = this.element("div", "fg-panel-table"); scroller.append(table); section.append(scroller); return section;
   }
 
-  private appendRead(id: string, manual: boolean, status: PanelOperationStatus): void {
+  private read(id: string, manual: boolean, status: PanelOperationStatus): HTMLElement {
     const section = this.element("div", "fg-panel-read"); section.dataset.panelRead = id; section.dataset.status = status.status;
     const message = this.element("div"); message.setAttribute("role", status.status === "error" ? "alert" : "status");
     message.textContent = status.message || ({ idle: "Not loaded.", waiting: "Waiting for required values.", loading: "Loading...", empty: "No results.", success: "Loaded.", error: "Read failed.", unavailable: "Read unavailable." } as const)[status.status];
     section.append(message);
     if (status.status === "error") { const retry = this.button(`Retry ${id}`, () => this.runtime.refreshRead(id)); retry.textContent = "Retry"; retry.dataset.panelRetry = id; retry.disabled = !this.visible; section.append(retry); }
     else if (manual) { const refresh = this.button(`Refresh ${id}`, () => this.runtime.refreshRead(id)); refresh.textContent = "Refresh"; refresh.dataset.panelRefresh = id; refresh.disabled = !this.visible || status.status === "unavailable"; section.append(refresh); }
-    this.body.append(section);
+    return section;
   }
 
   private actionButton(action: PanelAction, status: PanelOperationStatus, generation: number): HTMLElement {
@@ -225,24 +233,29 @@ export class CustomPanelController {
     return frame;
   }
 
-  private appendLayout(parent: HTMLElement, layout: readonly PanelLayoutItem[], fields: ReadonlyMap<string, HTMLElement>, lists: ReadonlyMap<string, HTMLElement>, actions: ReadonlyMap<string, HTMLElement>): void {
+  private appendLayout(parent: HTMLElement, layout: readonly PanelLayoutItem[], fields: ReadonlyMap<string, HTMLElement>, lists: ReadonlyMap<string, HTMLElement>, actions: ReadonlyMap<string, HTMLElement>, reads: ReadonlyMap<string, HTMLElement>): void {
     const seen = new Set<HTMLElement>();
-    const append = (parent: HTMLElement, items: readonly PanelLayoutItem[]): void => {
-      for (const item of items) {
+    const append = (parent: HTMLElement, items: readonly PanelLayoutItem[], path: string): void => {
+      for (const [index, item] of items.entries()) {
         if (item.kind === "group") {
-          const group = this.element("section", "fg-panel-layout-group");
-          group.classList.toggle("fg-panel-layout-row", item.orientation === "horizontal");
+          const key = `${path}/${index}`, group = this.element(item.collapsible ? "details" : "section", "fg-panel-layout-group");
           group.classList.toggle("fg-panel-layout-unboxed", !item.title);
-          if (item.title) { const heading = this.element("h3"); heading.textContent = item.title; group.append(heading); }
-          append(group, item.items); parent.append(group); continue;
+          let content: HTMLElement = group;
+          if (item.collapsible) {
+            const details = group as HTMLDetailsElement; details.dataset.panelLayoutGroup = key; details.open = this.layoutGroups.get(key) ?? item.expanded !== false;
+            const heading = this.element("summary"); heading.textContent = item.title || "Details"; group.append(heading);
+            content = this.element("div", "fg-panel-layout-content"); group.append(content);
+          } else if (item.title) { const heading = this.element("h3"); heading.textContent = item.title; group.append(heading); }
+          content.classList.toggle("fg-panel-layout-row", item.orientation === "horizontal");
+          append(content, item.items, key); parent.append(group); continue;
         }
-        const element = (item.kind === "field" ? fields : item.kind === "list" ? lists : actions).get(item.id);
+        const element = (item.kind === "field" ? fields : item.kind === "list" ? lists : item.kind === "read" ? reads : actions).get(item.id);
         if (!element) { if (item.kind === "field" && this.definition.fields.some(field => field.id === item.id && hasMetadata(field, "HideInInspector"))) continue; this.appendError(parent, `Unknown ${item.kind} layout reference: ${item.id}`); continue; }
         if (seen.has(element)) { this.appendError(parent, `Repeated ${item.kind} layout reference: ${item.id}`); continue; }
         seen.add(element); parent.append(element);
       }
     };
-    append(parent, layout);
+    append(parent, layout, "layout");
   }
 
   private edit(id: string, value: JsonValue, generation: number, groupHeader = false): void {
@@ -268,14 +281,16 @@ export class CustomPanelController {
     const root = this.body.getRootNode(), active = root instanceof this.document.defaultView!.ShadowRoot ? root.activeElement : this.document.activeElement;
     if (!active || !this.body.contains(active)) return null;
     const field = active.closest<HTMLElement>("[data-panel-field]"), action = active.closest<HTMLElement>("[data-panel-action]"), list = active.closest<HTMLElement>("[data-panel-list]"), row = active.closest<HTMLElement>("[data-panel-row-key]");
+    const layoutGroup = active.tagName === "SUMMARY" ? active.parentElement?.dataset.panelLayoutGroup : undefined;
     const input = active as HTMLInputElement;
-    return { field: field?.dataset.panelField, action: action?.dataset.panelAction, list: list?.dataset.panelList, row: row?.dataset.panelRowKey, index: field ? [...field.querySelectorAll("input,textarea,select,button")].indexOf(active) : 0, start: input.selectionStart ?? null, end: input.selectionEnd ?? null };
+    return { layoutGroup, field: field?.dataset.panelField, action: action?.dataset.panelAction, list: list?.dataset.panelList, row: row?.dataset.panelRowKey, index: field ? [...field.querySelectorAll("input,textarea,select,button")].indexOf(active) : 0, start: input.selectionStart ?? null, end: input.selectionEnd ?? null };
   }
 
   private restoreFocus(focus: FocusSnapshot | null): void {
     if (!focus) return;
     let target: HTMLElement | undefined;
-    if (focus.field) target = [...this.body.querySelectorAll<HTMLElement>("[data-panel-field]")].find(field => field.dataset.panelField === focus.field)?.querySelectorAll<HTMLElement>("input,textarea,select,button")[focus.index];
+    if (focus.layoutGroup) target = [...this.body.querySelectorAll<HTMLElement>("[data-panel-layout-group]")].find(group => group.dataset.panelLayoutGroup === focus.layoutGroup)?.querySelector<HTMLElement>("summary") ?? undefined;
+    else if (focus.field) target = [...this.body.querySelectorAll<HTMLElement>("[data-panel-field]")].find(field => field.dataset.panelField === focus.field)?.querySelectorAll<HTMLElement>("input,textarea,select,button")[focus.index];
     else if (focus.action) target = [...this.body.querySelectorAll<HTMLElement>("[data-panel-action]")].find(action => action.dataset.panelAction === focus.action);
     else if (focus.list && focus.row) {
       const list = [...this.body.querySelectorAll<HTMLElement>("[data-panel-list]")].find(list => list.dataset.panelList === focus.list);

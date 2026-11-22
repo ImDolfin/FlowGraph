@@ -239,12 +239,16 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
     await scenario("toolbar menus, preferences, collapse and normal Tab navigation remain scoped and in bounds", async page => {
       await page.evaluate(() => { document.getElementById("one").style.width = "320px"; });
       await page.waitForFunction(() => first.uiSnapshot.compact);
-      const options = page.locator("#one details").filter({ has: page.locator('summary[aria-label="Workbench options"]') });
+      const options = page.locator("#one details").filter({ has: page.locator('summary[aria-label="Workspace Options"]') });
       await options.locator("summary").click();
-      await options.getByLabel("Snap nodes to grid", { exact: true }).check();
+      await expect(options.getByRole("group", { name: "Graph", exact: true })).toBeVisible();
+      await expect(options.getByRole("group", { name: "Interface", exact: true })).toBeVisible();
+      await expect(options.getByRole("button", { name: "Restore default panels", exact: true })).toBeVisible();
+      await options.getByLabel("Timeline rows visible", { exact: true }).selectOption("8");
+      await options.getByLabel("Snap dragged nodes", { exact: true }).check();
       await options.getByLabel("Grid size", { exact: true }).selectOption("40");
       await options.getByLabel("Reduce motion", { exact: true }).check();
-      await options.getByLabel("Snap nodes to grid", { exact: true }).focus();
+      await options.getByLabel("Snap dragged nodes", { exact: true }).focus();
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => first.root.shadowRoot.activeElement.tagName), "SELECT");
       const root = await page.locator("#one [data-flowgraph-workbench]").boundingBox();

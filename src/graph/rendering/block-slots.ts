@@ -72,6 +72,7 @@ export class BlockSlots {
         row.element.classList.toggle("is-selected", selected(selection, { kind: "block", id: block.id }));
         row.up.disabled = index === 0; row.down.disabled = index === authored.length - 1;
         const feedback = feedbackFor({ kind: "block", id: block.id }, view.annotations, view.diagnostics);
+        row.label.setAttribute("aria-description", feedback.labels.join(" · "));
         row.element.dataset.tone = feedback.tone; row.element.title = feedback.labels.join(" · ");
         setText(row.feedback, feedback.labels.join(" · ")); row.feedback.hidden = feedback.labels.length === 0;
       });

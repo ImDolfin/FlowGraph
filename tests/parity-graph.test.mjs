@@ -17,6 +17,33 @@ test("layered Grid placement is stable for routes, isolated nodes and cycles",()
  assert.deepEqual([...graphLayout({nodes:[{id:'a'},{id:'b'}],connections:[{source:{nodeId:'a'},target:{nodeId:'b'}},{source:{nodeId:'b'},target:{nodeId:'a'}}]})],[['a',{x:120,y:140}],['b',{x:440,y:140}]]);
 });
 
+test("execution feedback keeps compact block rows inline without introducing scroll controls",async()=>withParityGraph(async(page,errors)=>{
+ await page.evaluate(()=>{
+  graph.createBlock({kind:'node',id:'a'},'notes','note');graph.createBlock({kind:'node',id:'a'},'notes','note');
+  window.beforeFeedback=JSON.stringify(model.snapshot.document);
+ });
+ const slots=page.locator('[data-graph-node][data-node-id="a"] .fg-block-slots');
+ const measure=()=>slots.evaluate(element=>({height:element.clientHeight,scrollHeight:element.scrollHeight}));
+ const before=await measure();
+ await page.evaluate(()=>graph.setAnnotations([
+  {target:{kind:'node',id:'a'},tone:'info',label:'Running'},
+  ...model.snapshot.document.nodes[0].blocks.notes.map((block,index)=>({target:{kind:'block',id:block.id},tone:index?'success':'info',label:index?'Completed #2':'Running #3'}))
+ ]));
+ assert.deepEqual(await measure(),before);
+ assert.ok(before.scrollHeight<=before.height,'two summary rows fit without a scrollbar');
+ const rows=slots.locator('.fg-block-row');
+ await expect(rows.first()).toHaveAttribute('title','Running #3');
+ await expect(rows.first().locator('.fg-block-label')).toHaveAttribute('aria-description','Running #3');
+ await expect(rows.last()).toHaveAttribute('title','Completed #2');
+ await expect(page.locator('[data-node-id="a"] .fg-node-feedback-dot')).toBeVisible();
+ await rows.first().hover();await rows.first().locator('.fg-block-label').focus();
+ for(const arrow of await slots.locator('.fg-block-action').all())await expect(arrow).toBeHidden();
+ const dots=await rows.evaluateAll(rows=>rows.map(row=>getComputedStyle(row,'::before').backgroundColor));
+ assert.notEqual(dots[0],dots[1],'running and completed dots retain their state colors');
+ assert.equal(await page.evaluate(()=>JSON.stringify(model.snapshot.document)===beforeFeedback),true);
+ assert.deepEqual(errors,[]);
+}));
+
 test("compact graph preserves initial coordinates and restores a declared viewport without authoring edits",async()=>withParityGraph(async(page,errors)=>{
  const initial=await page.evaluate(()=>({snapshot:graph.snapshot,document:model.snapshot.document,history:model.canUndo}));
  assert.deepEqual(initial.snapshot.viewport,{x:0,y:0,scale:1});assert.deepEqual(initial.document,await page.evaluate(()=>source));assert.equal(initial.history,false);

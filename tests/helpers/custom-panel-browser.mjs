@@ -45,6 +45,52 @@ export async function verifyCustomPanelBrowser(parent, consumer) {
       assert.ok(rect && rect.width > 100 && rect.x >= 0 && rect.x + rect.width <= width);
     }, width);
 
+    await scenario("panel disclosures retain open state and keyboard focus across observations", async page => {
+      await page.evaluate(() => {
+        const fixture = customPanelFixture(), lookup = fixture.schema.panels.find(panel => panel.id === "lookup");
+        lookup.layout = [
+          { kind: "field", id: "query" },
+          { kind: "list", id: "assets" },
+          { kind: "group", title: "Advanced", collapsible: true, expanded: false, items: [
+            { kind: "read", id: "search" }, { kind: "field", id: "observed" }
+          ] },
+          { kind: "group", title: "Initially open", collapsible: true, items: [] }
+        ];
+        lookup.fields.find(field => field.id === "query").showReset = false;
+        lookup.lists.find(list => list.id === "assets").selectable = false;
+        remountCustom(fixture);
+      });
+      const advanced = panel(page).locator("details").filter({ has: page.getByText("Advanced", { exact: true }) });
+      const summary = advanced.locator(":scope > summary");
+      await expect(summary).toBeVisible();
+      await expect(advanced).not.toHaveAttribute("open");
+      await expect(panel(page).locator('[data-panel-read="search"]')).toBeHidden();
+      await expect(panel(page).locator("details").filter({ has: page.getByText("Initially open", { exact: true }) })).toHaveAttribute("open", "");
+      await expect(panel(page).locator('[data-panel-reset]')).toHaveCount(0);
+      await expect(panel(page).locator('[data-panel-list="assets"]').getByRole("checkbox")).toHaveCount(0);
+      await expect(row(page, "Numeric asset")).toBeVisible();
+      await summary.click();
+      await expect(panel(page).locator('[data-panel-refresh="search"]')).toBeVisible();
+      await page.evaluate(() => publishFirst({ sequence: 4, panels: { lookup: { status: "Running" } } }));
+      await expect(advanced).toHaveAttribute("open", "");
+      await expect(summary).toBeFocused();
+      await expect(input(page, "observed")).toHaveValue("Running");
+      await summary.press("Enter");
+      await expect(advanced).not.toHaveAttribute("open");
+      await page.evaluate(() => publishFirst({ sequence: 5, panels: { lookup: { status: "Completed" } } }));
+      await expect(advanced).not.toHaveAttribute("open");
+      await expect(summary).toBeFocused();
+      assert.equal(await page.evaluate(() => first.model.canUndo), false);
+      assert.deepEqual(await page.evaluate(() => snapshot().state.selection.assets), []);
+    });
+
+    await scenario("unreferenced reads retain their top-level feedback with an explicit layout", async page => {
+      await expect(panel(page).locator(':scope > [data-panel-read="search"]')).toBeVisible();
+      await expect(panel(page).locator('[data-panel-refresh="search"]')).toBeVisible();
+      await expect(panel(page).locator('[data-panel-reset="query"]')).toBeVisible();
+      await expect(row(page, "Numeric asset").getByRole("checkbox")).toBeVisible();
+    });
+
     await scenario("local panel input and returned read data stay outside authored history", async page => {
       await input(page, "query").fill("Updated query");
       await expect.poll(() => page.evaluate(() => snapshot().state.values.query)).toBe("Updated query");
