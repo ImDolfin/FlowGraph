@@ -2,6 +2,7 @@
 
 | Document | Owns |
 | --- | --- |
+| [Playground and embedding](playground.md) | Running samples, browser drafts, JSON import/export, static hosting and a minimal integration |
 | [Contracts](contracts.md) | Schema/document identity, bindings, fields, panels, operations, compatibility and JSON envelope helpers |
 | [Providers](providers.md) | Optional runtime seams, request context, panel state, edit policy and detached observations |
 | [Editing](editing.md) | Local document mutations, transactions, history, defaults, identities and clipboard |

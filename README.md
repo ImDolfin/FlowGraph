@@ -23,6 +23,19 @@ const json = serializeContract(document);
 
 See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
+## Try the playground
+
+Use Node.js 24+ and npm 11+:
+
+```powershell
+npm.cmd ci
+npm.cmd start
+```
+
+Open http://127.0.0.1:5173 to edit three sample workflows, explore the control gallery, save drafts in your browser, and import/export document JSON. No backend is required. `npm.cmd run build:playground` builds a static site in `artifacts/playground/` for hosting. See [playground and embedding](docs/playground.md) for the walkthrough and a minimal library integration.
+
+The included **Deploy playground** workflow publishes verified static output to GitHub Pages. Follow the [Pages setup and security guide](docs/playground.md#deploy-to-github-pages) to enable Actions publishing, restrict the deployment environment, and enforce HTTPS.
+
 ## Development
 
 Use Node.js 24+ and npm 11+ from this repository root:

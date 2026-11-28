@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "build": "tsc --project tsconfig.json",
+    "build:playground": "npm run build && node scripts/build-playground.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
     "verify": "npm test",
     "prepack": "npm run build",

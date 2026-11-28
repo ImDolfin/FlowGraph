@@ -1,0 +1,50 @@
+/* Host-owned colors keep the example's embedded workbench in the same palette. */
+#workspace [data-flowgraph-workbench] {
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --fg-font:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --text:#30374d; --muted:#717b94; --accent:#7961d7; --accent-strong:#7961d7;
+  --accent-soft:#eee9fc; --focus-ring:#a693eb; --focus:#a693eb;
+  --bg:#f5f7fb; --bg-soft:#eef1f7; --surface:#fff; --surface-strong:#fff; --surface-alt:#f4f5fa;
+  --surface-border:#d8ddeb; --surface-border-strong:#c9cde0;
+  --graph-stage-bg-start:#f6f8fc; --graph-stage-bg-end:#f1f4fa;
+  --graph-stage-grid:#dfe4ef; --graph-stage-glow:transparent;
+  --graph-node-bg:#fff; --graph-node-border:#bac2d6; --graph-node-text-shadow:transparent;
+  --graph-node-shadow:0 5px 13px #38416312;
+  --graph-node-selected-ring:#cbbcf0; --graph-node-selected-shadow:0 5px 17px #7961d728;
+  --graph-port-border:#b4a5e3; --graph-port-bg:#f3effc;
+  --graph-edge-stroke:#9b8bc5; --graph-edge-selected-glow:#ad98e74d;
+  --graph-edge-marker-fill:#fff; --graph-edge-marker-active-fill:#f4f0ff;
+  --graph-edge-marker-command-fill:#f4f0ff; --graph-edge-marker-icon-fill:#7961d7;
+  --panel-shell-bg:#ffffffed; --panel-shell-bg-dense:#f8f9fd;
+  --panel-shell-bg-light:#ffffffed; --panel-shell-border:#e4e7f0;
+  --panel-shell-border-strong:#dce1ed; --panel-header-border:#e2e5ef;
+  --panel-card-bg:#fff; --panel-card-bg-dense:#f6f7fb; --panel-card-bg-light:#fff;
+  --panel-card-border:#dfe3ef; --panel-secondary-button-bg:#fff;
+  --panel-secondary-button-hover-bg:#eee9fc; --panel-active-bg:#eee9fc; --panel-active-border:#d1c4f1;
+  --control-secondary-bg:#fff; --control-secondary-border:#dfe3ef;
+  --control-secondary-hover-bg:#f0ebfc; --field-bg:#fff; --field-border:#d9dfec;
+  --field-inset-ring:transparent; --soft-surface-bg:#f7f8fc; --soft-surface-border:#e1e6f0;
+  --shadow-md:0 9px 25px #27345618; --shadow-lg:0 15px 35px #27345620;
+}
+@media(prefers-color-scheme:dark) {
+  #workspace [data-flowgraph-workbench] {
+    --text:#e2e7f5; --muted:#a2adc5; --accent:#b09bf6; --accent-strong:#b09bf6;
+    --accent-soft:#39334e; --focus-ring:#b09bf6; --focus:#b09bf6;
+    --bg:#1b2130; --bg-soft:#242b3c; --surface:#252c3d; --surface-strong:#252c3d; --surface-alt:#2a3245;
+    --surface-border:#414b64; --surface-border-strong:#596079;
+    --graph-stage-bg-start:#1b2231; --graph-stage-bg-end:#1b2231; --graph-stage-grid:#2b3549;
+    --graph-node-bg:#293346; --graph-node-border:#596681; --graph-node-shadow:0 5px 13px #0002;
+    --graph-node-selected-ring:#736298; --graph-node-selected-shadow:0 5px 17px #0003;
+    --graph-port-border:#9a85ce; --graph-port-bg:#363349; --graph-edge-stroke:#aa97d6;
+    --graph-edge-marker-fill:#252c3d; --graph-edge-marker-active-fill:#39334e;
+    --graph-edge-marker-command-fill:#39334e; --graph-edge-marker-icon-fill:#b09bf6;
+    --panel-shell-bg:#232b3bee; --panel-shell-bg-dense:#242c3c; --panel-shell-bg-light:#232b3bee;
+    --panel-shell-border:#364258; --panel-shell-border-strong:#3d4860; --panel-header-border:#3d4860;
+    --panel-card-bg:#283244; --panel-card-bg-dense:#242c3c; --panel-card-bg-light:#283244;
+    --panel-card-border:#3d4860; --panel-secondary-button-bg:#293346;
+    --panel-secondary-button-hover-bg:#3d3557; --panel-active-bg:#403652; --panel-active-border:#7e69ac;
+    --control-secondary-bg:#293346; --control-secondary-border:#3d4860; --control-secondary-hover-bg:#3d3557;
+    --field-bg:#1d2636; --field-border:#434e68; --soft-surface-bg:#293346; --soft-surface-border:#3d4860;
+    --shadow-md:0 9px 25px #0003; --shadow-lg:0 15px 35px #0004;
+  }
+}

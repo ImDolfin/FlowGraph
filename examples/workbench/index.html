@@ -11,16 +11,16 @@
     .workbench { height: 640px; width: 100%; min-width: 0; border-radius: 6px; overflow: hidden; }
     .secondary { max-width: 960px; height: 500px; }
   </style>
-  <script type="importmap">{"imports":{"@flowgraph/editor":"/dist/index.js"}}</script>
+  <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js"}}</script>
 </head>
 <body>
   <h1>Asset review</h1>
-  <p><a href="/examples/panels/index.html">Try application panels and endpoint operations</a></p>
+  <p><a href="../playground/index.html">Playground</a> · <a href="../panels/index.html">Try application panels and endpoint operations</a></p>
   <p>Select cards to edit their properties, choose reference assets, or record a review. Move cards, connect named ports, and use Undo to restore authored changes.</p>
   <div id="review" class="workbench" aria-label="Review workbench"></div>
   <h2>Comparison workspace</h2>
   <p>This workspace keeps its own panels and preferences.</p>
   <div id="comparison" class="workbench secondary" aria-label="Comparison workbench"></div>
-  <script type="module" src="/examples/workbench/main.mjs"></script>
+  <script type="module" src="./main.mjs"></script>
 </body>
 </html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A hands-on FlowGraph playground. Build and edit schema-driven graphs, explore controls, and save your work in your browser.">
+  <meta name="color-scheme" content="light dark">
+  <title>FlowGraph · Playground</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./workbench-theme.css">
+  <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js"}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to editor</a>
+  <aside class="sidebar" aria-label="Playground navigation">
+    <a class="brand" href="./index.html"><img src="./mark.svg" width="34" height="34" alt=""><span>FlowGraph<span class="brand-tag">THE PLAYGROUND</span></span></a>
+    <p class="nav-label">EXPLORE</p>
+    <nav>
+      <a class="nav-item active" href="./index.html" aria-current="page"><span aria-hidden="true">◈</span> Graph playground <span class="nav-badge">3</span></a>
+      <a class="nav-item" href="../gallery/index.html"><span aria-hidden="true">▦</span> Control gallery</a>
+      <a class="nav-item" href="../panels/index.html"><span aria-hidden="true">⊞</span> Panels &amp; callbacks</a>
+      <a class="nav-item" href="../workbench/index.html"><span aria-hidden="true">▣</span> Multiple workspaces</a>
+    </nav>
+    <div class="sidebar-note"><span class="note-icon" aria-hidden="true">✳</span><h2>Your ideas. Your canvas.</h2><p>Pick a starting point, move things around, and make it yours.</p><button class="text-button" data-action="guide">Get to know the editor</button></div>
+    <div class="sidebar-bottom"><div class="local-label"><span aria-hidden="true">◉</span> Entirely in your browser</div><p>Saved drafts stay on this device.<br>No account or backend needed.</p><button class="text-button" data-action="embed">Embed FlowGraph</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="breadcrumb">Workspace <span aria-hidden="true">/</span> <strong>Playground</strong></div><button class="button quiet" data-action="guide"><span aria-hidden="true">?</span> Quick guide</button></header>
+    <section class="intro" aria-labelledby="page-title"><div><p class="eyebrow">A CANVAS FOR YOUR NEXT IDEA</p><h1 id="page-title">Ideas, connected<span>.</span></h1><p class="subtitle">An interactive home for schema-driven graphs. Start with an example and follow your curiosity.</p></div><span class="library-badge">TypeScript library <span aria-hidden="true">/</span> Browser demo</span></section>
+    <section class="examples" aria-label="Choose a sample graph" id="samples"></section>
+    <section class="editor-section" aria-labelledby="sample-title">
+      <div class="editor-heading"><div class="document-heading"><span class="document-icon" aria-hidden="true">◈</span><div><h2 id="sample-title">Loading playground…</h2><p id="sample-description">Preparing your canvas.</p></div></div><div class="file-actions"><button class="button" data-action="import">Import JSON</button><button class="button" data-action="export">Export JSON</button><button class="button primary" data-action="save">Save draft</button></div></div>
+      <div class="workspace" id="workspace" tabindex="-1" aria-label="Interactive graph editor"><p class="loading">Loading the FlowGraph editor…</p></div>
+      <div class="editor-status"><span id="graph-count">Preparing graph</span><span class="save-state" id="save-state">Sample document</span></div>
+      <div class="editor-tools"><p><span class="tip-label">TRY THIS</span> <span id="sample-tip">Select a node to explore its properties.</span></p><div><button class="text-button" data-action="json">View JSON</button><button class="text-button" data-action="restore" disabled>Restore draft</button><button class="text-button" data-action="reset">Reset sample</button></div></div>
+    </section>
+    <footer class="page-footer"><span>Built with the same FlowGraph library you can embed.</span><button class="text-button" data-action="embed">See the integration</button></footer>
+  </main>
+  <input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Import document JSON">
+  <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="dialog-heading"><div><p class="eyebrow">MAKE YOURSELF AT HOME</p><h2 id="guide-title">A few ways to find your flow.</h2></div><button class="icon-button" data-close aria-label="Close guide">×</button></div><div class="guide-grid"><article><span aria-hidden="true">◈</span><h3>Shape your graph</h3><p>Drag nodes to move them. Drag an output port onto an input to connect them. Use the editor’s add menu to try another node.</p></article><article><span aria-hidden="true">☷</span><h3>Explore the details</h3><p>Select a node, block, or connection to edit its schema-defined properties. The Workflow tab edits settings for the whole graph.</p></article><article><span aria-hidden="true">⌘</span><h3>Keep experimenting</h3><p>Focus the editor and use Ctrl/⌘ Z to undo, or Ctrl/⌘ Shift Z to redo. Pan on the canvas, zoom, and use Fit to see everything.</p></article><article><span aria-hidden="true">▣</span><h3>Take your work with you</h3><p>Save draft stores this sample locally. Export JSON downloads the document; import it with its matching sample selected. Reset starts fresh.</p></article></div><p class="dialog-note">Switching samples keeps your unsaved graphs in this tab. Save each draft before closing or reloading. Saved drafts restore automatically on your next visit.</p><button class="button primary" data-close>Start exploring</button></dialog>
+  <dialog id="embed-dialog" aria-labelledby="embed-title"><div class="dialog-heading"><div><p class="eyebrow">SMALL INTEGRATION. OPEN POSSIBILITIES.</p><h2 id="embed-title">Bring the canvas to your app.</h2></div><button class="icon-button" data-close aria-label="Close integration">×</button></div><p>FlowGraph is a TypeScript library. Your application supplies a schema, an authored document, and any optional providers.</p><pre><code>import { mountWorkbench } from "@flowgraph/editor";
+
+// Give the container an explicit height.
+const editor = mountWorkbench(container, {
+  schema,
+  document
+});
+
+// Read authored data for your own persistence.
+const draft = editor.model.snapshot.document;
+
+// Release the editor when your view closes.
+editor.dispose();</code></pre><p class="dialog-note">Use View JSON to inspect the current schema and document separately. The repository README covers installing the local package; registry publication is not configured.</p><a class="button" href="../panels/index.html">Explore provider integration</a></dialog>
+  <dialog id="json-dialog" aria-labelledby="json-title"><div class="dialog-heading"><div><p class="eyebrow">UNDER THE CANVAS</p><h2 id="json-title">Plain data. Clear contracts.</h2></div><button class="icon-button" data-close aria-label="Close JSON">×</button></div><div class="json-controls"><div role="group" aria-label="JSON contract"><button class="button selected" id="show-document" data-action="document" aria-pressed="true">Document</button><button class="button" id="show-schema" data-action="schema" aria-pressed="false">Schema</button></div><button class="button" data-action="copy">Copy JSON</button></div><p id="json-feedback" role="status" aria-live="polite"></p><pre class="json-content" tabindex="0" aria-label="JSON source"><code id="json-content"></code></pre><p class="dialog-note">The schema defines the editor. The document stores your authored graph. Saving, transport, and execution belong to your application.</p></dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-heading"><h2 id="confirm-title">Replace this graph?</h2><button class="icon-button" data-close aria-label="Cancel replacement">×</button></div><p id="confirm-message"></p><div class="confirm-actions"><button class="button" data-close>Cancel</button><button class="button primary" id="confirm-apply">Replace graph</button></div></dialog>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
