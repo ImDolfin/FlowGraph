@@ -44,3 +44,16 @@ assert.equal(model.transact("Defaults", draft => {
   draft.select({ targets: [{ kind: "node", id }], primary: { kind: "node", id } });
 }).kind, "accepted");
 assert.equal(model.snapshot.document.nodes.at(-1).values["Asset.Name"], "");
+
+// Dedicated server entry points share contracts/model identity with the aggregate.
+const serverModel = await import("@flowgraph/editor/model");
+const contracts = await import("@flowgraph/editor/contracts");
+const browserWorkbench = await import("@flowgraph/editor/workbench");
+const gallery = await import("@flowgraph/editor/gallery");
+assert.equal(serverModel.DocumentModel, DocumentModel);
+assert.equal(contracts.serializeContract, serializeContract);
+assert.equal(browserWorkbench.mountWorkbench, mountWorkbench);
+assert.equal(typeof gallery.mountInspectorGallery, "function");
+assert.equal("DocumentDraft" in serverModel, false);
+assert.equal(Object.isFrozen(model.snapshot), true);
+assert.equal(model.snapshot, model.snapshot);

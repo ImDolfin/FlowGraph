@@ -20,7 +20,6 @@ workbench.dockPanel("properties", "right");
 workbench.model.transact("Rename", draft => {
   draft.set({ kind: "document" }, ["values", "name"], "Review");
 });
-workbench.refresh();
 // Remove only this workbench when the integrating view closes.
 workbench.dispose();
 ```
@@ -29,11 +28,17 @@ The workbench supplies docking, preferences, model history shortcuts, [graph edi
 
 The compact toolbar and translucent overlay panels use a scoped light/dark theme following the browser preference. Optional `toolbarStart` supplies an application-owned branding/menu element through a named light-DOM slot, preserving its host stylesheet and listeners. The package owns its options, graph actions and inline panel toggles. `addNode`, `copySelection`, `pasteSelection`, `toggleMark`, `clearMarks`, `layoutGraph`, `clearRecentAdditions` and `setGraphViewport` let application menus invoke those same focused capabilities.
 
+Model changes update views automatically. Shell reconciliation is grouped in a microtask and geometry in an animation frame; `refresh()` remains an explicit synchronous schema re-read and retires graph gestures/menus. Use `workbench.on("change", listener, signal?)` for model publications, `"ui"` for panel/preference changes and `"viewport"` for navigation. Each call returns an unsubscribe function; disposal retires every registration.
+
+`workbench.graph` exposes the mounted graph's `fit`, `addNode`, `copy`, `paste`, `toggleMark`, `clearMarks`, `layout`, `clearRecentAdditions`, `setViewport`, `execute` and `canExecute` capabilities, or null when no graph is mounted. Existing graph facade methods remain available. `workbench.commands.execute("graph.paste")` returns false for missing or disabled commands. Built-ins include `model.undo`, `model.redo`, `graph.add`, `graph.copy`, `graph.paste`, `graph.mark`, `graph.clear-marks`, `graph.layout`, `graph.fit`, `graph.fit-selection`, `graph.delete`, `graph.clear-recent` and `workbench.reset-layout`.
+
+Register host commands with `commands.register({ id: "app.export", label: "Export", shortcut: ["Mod+E"], enabled: ctx => Boolean(ctx.model.document), run: ctx => exportDocument(ctx.model.document) })`. The returned function removes the registration. Shortcuts use exact keys with optional Mod, Ctrl, Meta, Shift and Alt modifiers and preserve native text editing. `commands.list()` supplies definitions for host menus; `enabled(id)` uses the same predicate as execution. Subscribe to invalidation when a host menu needs to refresh enabled state, and call `invalidate()` after changing host-owned context.
+
 ## Panels and layout
 
 `schema.panels` registers panel identities, titles, initial visibility and initial docking. IDs are arbitrary exact strings; no application panel catalog is built in. Built-in roles and custom panels share the same visibility and layout system.
 
-A single built-in `graph` declaration without `dock` fills the available canvas between docked panels, over the full-stage background. Explicit graph docking is respected. Other declarations without a dock initially float. `visible` defaults to true. Changes to the model's accepted schema are reconciled by `refresh()`; surviving panel IDs retain their UI state. A `navigation` panel hosts graph navigation controls; without one they stay with the canvas. A document panel's optional `fields` array selects ordered field IDs from the document schema.
+A single built-in `graph` declaration without `dock` fills the available canvas between docked panels, over the full-stage background. Explicit graph docking is respected. Other declarations without a dock initially float. `visible` defaults to true. Changes to the model's accepted schema are reconciled automatically; surviving panel IDs retain their UI state. A `navigation` panel hosts graph navigation controls; without one they stay with the canvas. A document panel's optional `fields` array selects ordered field IDs from the document schema.
 
 - Above 860 CSS pixels of container width, left/right strips span the available height below the toolbar; top/bottom strips span the remaining center width. The graph's origin and clipping rectangle follow the space left between these panels.
 - At or below 860 pixels, the toolbar, central graph and other visible panels stack in one column. Toolbar controls wrap inside the container.
@@ -46,11 +51,13 @@ A single built-in `graph` declaration without `dock` fills the available canvas 
 
 Panels declaring the same `tabGroup: { id, title }` share a shell, geometry, visibility and inline toggle. Each member retains its public body and region identity; only the active member is displayed. `setPanelVisible(memberId, true)` reveals the group and activates that member. Tab changes use mouse or arrow/Home/End keys and do not alter authored data or history.
 
+Optional `panelRenderers` supplies ordered runtime factories `{ key, matches(definition), create(body, definition, context) }`. The first match takes precedence over built-ins. A view implements `update(context)`, `setVisible(visible)`, `layout()` and `dispose()`; it owns children of its supplied body. Context contains the model, schema panel definition, preferences and detached annotations/diagnostics. Surviving identities retain their views until role, factory or document-panel field configuration changes. Cleanup failures are isolated so other views and shell listeners can still retire. Schemas remain JSON-only; application renderers stay outside authored data.
+
 ## State and preferences
 
 `uiSnapshot` is detached UI state: panel order, visibility/geometry, active group tabs, preferences, compact mode and toolbar collapse. Mutating a snapshot cannot change the workbench. The authored graph and editing history remain in `model`; see [local editing](editing.md). Optional `initialUi` accepts a detached initial state for application preference migration; valid persisted instance settings take precedence. Optional `viewport` restores canvas navigation separately from authored positions.
 
-The **Workspace Options** menu controls snapping, grid size, execution timeline rows and reduced motion, and can clear recent additions or restore panel layout/visibility. Defaults are snapping off, grid size 28, five timeline rows and reduced motion off; supported grid sizes are 16, 24, 28, 32 and 40, and timeline row counts are 3, 5, 8 and 12. `setPreferences` retains previous values for invalid inputs. Preferences are instance-local and do not change host document styles.
+The **Workspace Options** menu controls snapping, grid size, panel list rows and reduced motion, and can clear recent additions or restore panel layout/visibility. Defaults are snapping off, grid size 28, five list rows and reduced motion off; supported grid sizes are 16, 24, 28, 32 and 40, and list row counts are 3, 5, 8 and 12. `setPreferences` retains previous values for invalid inputs. Preferences are instance-local and do not change host document styles. `listVisibleRows` and `--fg-list-rows` control generic lists. The earlier `executionTimelineRows` key and `--execution-timeline-rows` variable remain migration aliases; a supplied new preference key takes precedence.
 
 Persistence is opt-in: supply both a storage object implementing `getItem`/`setItem` and a nonempty `storageKey`. Panel preferences use `flowgraph.workbench.v1:<storageKey>`. Navigation stores one last-document identity and transform under `flowgraph.viewport.v1:<storageKey>`; a valid matching transform takes precedence over the supplied `viewport`. Explicit document renames retain that transform under the new identity, including through undo/redo. Opening another document never applies the previous document's transform. Use different keys for independently persisted views. Omitting persistence keeps UI state in memory. Storage contains only UI state; authored documents and transient provider data are integration-owned. Malformed viewport entries remain intact until an explicit navigation or document rename replaces them. Unavailable storage and write failures fall back to usable in-memory state.
 

@@ -4,10 +4,13 @@ import { feedbackFor, nodePresentation, presentationValue, selected } from "../p
 import { BlockSlots } from "./block-slots.js";
 import { orderChildren, setText } from "./dom.js";
 import type { GraphRenderView, RenderPort } from "./types.js";
+import { getSchemaIndex } from "../../core/indexes.js";
 
 /** One keyed card; content updates retain its element and unchanged port controls. */
 export class NodeCard {
   readonly element: HTMLElement;
+  /** Content signature used to retire cached measurements when card geometry can change. */
+  measureKey = "";
   private readonly title: HTMLElement;
   private readonly identity: HTMLElement;
   private readonly subtitle: HTMLElement;
@@ -16,6 +19,7 @@ export class NodeCard {
   private readonly feedback: HTMLElement;
   private readonly feedbackDot: HTMLElement;
   private readonly body: HTMLElement;
+  private readonly main: HTMLElement;
   private readonly inputs: HTMLElement;
   private readonly outputs: HTMLElement;
   private readonly slots: BlockSlots;
@@ -34,19 +38,19 @@ export class NodeCard {
     this.badges = document.createElement("div"); this.badges.className = "fg-node-badges";
     this.blockOverflow = document.createElement("small"); this.blockOverflow.className = "fg-node-block-overflow"; this.blockOverflow.dataset.blockOverflow = "";
     this.feedback = document.createElement("div"); this.feedback.className = "fg-node-feedback";
-    titleLine.append(this.feedbackDot, this.title); titleStack.append(titleLine, this.identity); header.append(titleStack);
-    this.body = document.createElement("div"); this.body.className = "fg-node-body";
     this.inputs = document.createElement("div"); this.inputs.className = "fg-inputs";
     this.outputs = document.createElement("div"); this.outputs.className = "fg-outputs";
+    titleLine.append(this.inputs, this.feedbackDot, this.title); titleStack.append(titleLine, this.identity); header.append(titleStack);
+    this.body = document.createElement("div"); this.body.className = "fg-node-body";
     this.slots = new BlockSlots(document, { kind: "node", id });
-    const center = document.createElement("div"); center.className = "fg-node-main";
-    center.append(this.badges, this.slots.element, this.blockOverflow, this.subtitle);
-    this.body.append(this.inputs, center, this.outputs);
+    this.main = document.createElement("div"); this.main.className = "fg-node-main";
+    this.main.append(this.badges, this.slots.element, this.blockOverflow, this.subtitle);
+    this.body.append(this.main, this.outputs);
     this.element.append(header, this.body, this.feedback);
   }
 
   update(node: NodeDocument, schema: EditorSchema, selection: EditorSelection, position: Point, ports: readonly RenderPort[], slots: readonly BlockSlotSchema[], view: GraphRenderView): void {
-    const definition = schema.nodes.find(candidate => candidate.type === node.type);
+    const definition = getSchemaIndex(schema).node(node.type);
     const display = nodePresentation(node, definition);
     const transform = `translate(${position.x}px, ${position.y}px)`;
     if (this.element.style.transform !== transform) this.element.style.transform = transform;
@@ -54,11 +58,13 @@ export class NodeCard {
     setText(this.title, display.title); setText(this.identity, typeof displayedId === "string" && displayedId ? displayedId : node.id); setText(this.subtitle, display.subtitle);
     this.subtitle.hidden = !display.subtitle;
     const hasContent = Boolean(display.subtitle) || Object.values(node.blocks).some(blocks => blocks.length > 0);
+    this.main.hidden = !hasContent && display.badges.length === 0;
     const outputCount = ports.filter(port => port.direction === "output").length;
     this.element.classList.toggle("fg-node--compact", !hasContent);
     this.element.classList.toggle("fg-node--terminal", !hasContent && outputCount === 0);
     this.body.classList.toggle("fg-node-body--no-outputs", outputCount === 0);
     this.outputs.hidden = outputCount === 0;
+    this.inputs.hidden = !ports.some(port => port.direction === "input");
     this.element.setAttribute("aria-label", `Node ${display.title}`);
     this.element.dataset.unsupported = String(!definition);
     const primary = selection.primary;
@@ -81,7 +87,9 @@ export class NodeCard {
       overflow.removeAttribute("data-node-badge"); setText(overflow, `+${display.badges.length - 2} more`); overflow.title = display.badges.map(badge => badge.description).join(", ");
     }
     this.badges.hidden = display.badges.length === 0;
-    const feedback = feedbackFor({ kind: "node", id: node.id }, view.annotations, view.diagnostics);
+    const feedback = feedbackFor({ kind: "node", id: node.id }, view.annotations, view.diagnostics, view.feedback);
+    const { position: _position, ...content } = node;
+    this.measureKey = JSON.stringify([content, definition, ports, slots, feedback]);
     this.element.dataset.tone = feedback.tone; this.feedback.hidden = feedback.labels.length === 0;
     setText(this.feedback, feedback.labels.join(" · ")); this.feedback.title = feedback.labels.join(" · ");
     this.feedbackDot.hidden = feedback.labels.length === 0; this.feedbackDot.dataset.tone = feedback.tone;
@@ -107,6 +115,6 @@ export class NodeCard {
     const blocks = Object.values(node.blocks).flat();
     this.blockOverflow.hidden = blocks.length <= 2;
     setText(this.blockOverflow, `+${Math.max(0, blocks.length - 2)} more`);
-    this.blockOverflow.title = blocks.map(block => schema.blocks.find(definition => definition.type === block.type)?.label ?? block.type).join(", ");
+    this.blockOverflow.title = blocks.map(block => getSchemaIndex(schema).block(block.type)?.label ?? block.type).join(", ");
   }
 }

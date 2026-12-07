@@ -15,11 +15,11 @@ const assetNames = { valve: "Valve assembly", pump: "Pump housing", record: "Mai
 const callbackLabels = { "assets.search": "Matching assets loaded", "assets.assign": "Assignment callback completed", "notes.submit": "Review note received" };
 let workbench;
 let lifetime = 0;
+let stopStatus = () => {};
 
 function selectStation(id) {
   const target = { kind: "node", id };
   workbench.model.select({ targets: [target], primary: target });
-  workbench.refresh();
   updateSelection();
 }
 
@@ -41,6 +41,7 @@ function updateSelection() {
 }
 
 function mount() {
+  stopStatus();
   workbench?.dispose();
   const generation = ++lifetime;
   const transport = createTransport(registerEndpoints());
@@ -64,6 +65,7 @@ function mount() {
       return () => {};
     } }
   });
+  stopStatus = workbench.on("change", updateSelection);
   selectStation("review");
   const instance = workbench;
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -94,10 +96,9 @@ document.getElementById("reset-demo").addEventListener("click", () => {
   mount();
 });
 mount();
-const statusTimer = setInterval(updateSelection, 400);
 window.addEventListener("pagehide", event => {
   if (event.persisted) return;
-  clearInterval(statusTimer);
+  stopStatus();
   lifetime++;
   workbench.dispose();
 });

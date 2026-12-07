@@ -26,6 +26,27 @@ export interface GraphFeedback {
   readonly labels: readonly string[];
 }
 
+/** Collision-free feedback key for a stable authored target. */
+export function feedbackKey(target: ElementTarget): string { return JSON.stringify(target.kind === "document" ? ["document"] : [target.kind, target.id]); }
+
+const neutralFeedback: GraphFeedback = Object.freeze({ tone: "neutral", labels: Object.freeze([]) });
+const feedbackRanks = { neutral: 0, info: 1, success: 2, warning: 3, error: 4 } as const;
+
+/** Indexes a full detached feedback frame once, retaining annotation-before-diagnostic label order. */
+export function indexFeedback(annotations: readonly Annotation[] = [], diagnostics: readonly Diagnostic[] = []): ReadonlyMap<string, GraphFeedback> {
+  const index = new Map<string, { tone: GraphFeedback["tone"]; labels: string[] }>();
+  const append = (target: ElementTarget, tone: GraphFeedback["tone"], label?: string, includeEmpty = false) => {
+    const key = feedbackKey(target);
+    let value = index.get(key);
+    if (!value) index.set(key, value = { tone: "neutral", labels: [] });
+    if (feedbackRanks[tone] > feedbackRanks[value.tone]) value.tone = tone;
+    if (label !== undefined && (includeEmpty || label)) value.labels.push(label);
+  };
+  for (const annotation of annotations) append(annotation.target, annotation.tone ?? "neutral", annotation.label);
+  for (const diagnostic of diagnostics) append(diagnostic.target ?? { kind: "document" }, diagnostic.severity, diagnostic.message, true);
+  return index;
+}
+
 /** Reads exact authored paths; incompatible loaded structures remain missing display values. */
 export function presentationValue(entity: unknown, path: JsonPath): JsonValue | undefined {
   try { return readPath(entity, path).value; } catch { return undefined; }
@@ -96,7 +117,8 @@ export function selected(selection: EditorSelection, target: ElementTarget): boo
 }
 
 /** Resolves detached feedback; diagnostics contribute severity without runtime lifecycle names. */
-export function feedbackFor(target: ElementTarget, annotations: readonly Annotation[] = [], diagnostics: readonly Diagnostic[] = []): GraphFeedback {
+export function feedbackFor(target: ElementTarget, annotations: readonly Annotation[] = [], diagnostics: readonly Diagnostic[] = [], index?: ReadonlyMap<string, GraphFeedback>): GraphFeedback {
+  if (index) return index.get(feedbackKey(target)) ?? neutralFeedback;
   const same = (candidate: ElementTarget | undefined) => candidate?.kind === target.kind && (target.kind === "document" || "id" in candidate && candidate.id === target.id);
   const matches = annotations.filter(annotation => same(annotation.target));
   const issues = diagnostics.filter(diagnostic => same(diagnostic.target) || target.kind === "document" && diagnostic.target === undefined);

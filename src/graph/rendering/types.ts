@@ -1,6 +1,7 @@
 import type { Point, PortReference } from "../../contracts/document.js";
 import type { Annotation, Diagnostic } from "../../contracts/providers.js";
 import type { GraphViewport } from "../types.js";
+import type { GraphFeedback } from "../presentation.js";
 
 /** Transient connection preview in canvas coordinates, separate from authored history. */
 export interface GraphPendingConnection {
@@ -17,6 +18,8 @@ export interface GraphRenderView {
   readonly positions?: ReadonlyMap<string, Point>;
   readonly annotations?: readonly Annotation[];
   readonly diagnostics?: readonly Diagnostic[];
+  /** Prepared once per feedback frame by the renderer. */
+  readonly feedback?: ReadonlyMap<string, GraphFeedback>;
   readonly pendingConnection?: GraphPendingConnection;
 }
 

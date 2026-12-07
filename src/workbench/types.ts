@@ -1,5 +1,5 @@
 import type { EditorDocument } from "../contracts/document.js";
-import type { DockSide } from "../contracts/panels.js";
+import type { DockSide, PanelSchema } from "../contracts/panels.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import type { DocumentModelOptions } from "../editing/types.js";
@@ -7,21 +7,24 @@ import type { PanelLayoutState } from "./layout/types.js";
 import type { ActionProvider, Annotation, DataOptionsProvider, Diagnostic, ObservationProvider, OperationProvider } from "../contracts/providers.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
 import type { GraphViewSnapshot, GraphViewport } from "../graph/types.js";
+import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
+import type { KeyValueStorage } from "../ui/dom.js";
+import type { CommandRegistry } from "../ui/commands.js";
+import type { ModelChange } from "../editing/types.js";
 
 /** Editor preferences kept outside authored graph data. */
 export interface WorkbenchPreferences {
   readonly snapNodesToGrid: boolean;
   readonly graphGridSize: number;
   readonly reduceMotion: boolean;
-  /** Maximum visible rows in a detached execution timeline. */
+  /** Maximum visible rows in generated panel lists. */
+  readonly listVisibleRows: number;
+  /** @deprecated Use listVisibleRows. Accepted when restoring earlier preferences. */
   readonly executionTimelineRows: number;
 }
 
 /** Minimal optional storage for scoped workbench preferences and geometry. */
-export interface WorkbenchStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export interface WorkbenchStorage extends KeyValueStorage {}
 
 /** Inputs to one independently owned editor shell. */
 export interface WorkbenchOptions {
@@ -36,6 +39,10 @@ export interface WorkbenchOptions {
   readonly operations?: OperationProvider;
   /** Subscribes to detached full feedback snapshots for this workbench's document. */
   readonly observations?: ObservationProvider;
+  /** Application renderers take precedence over the built-in panel factories. */
+  readonly panelRenderers?: readonly PanelContentFactory[];
+  /** Optional per-mount metadata presentation vocabulary. */
+  readonly metadataHints?: MetadataHintRegistry;
   readonly preferences?: Partial<WorkbenchPreferences>;
   /** Persistence is enabled only with an explicit storage object and storage key. */
   readonly storage?: WorkbenchStorage;
@@ -46,6 +53,53 @@ export interface WorkbenchOptions {
   readonly viewport?: GraphViewport;
   /** Initial detached UI state; persisted instance state takes precedence. */
   readonly initialUi?: Partial<WorkbenchUiSnapshot>;
+}
+
+/** Context supplied whenever a schema panel or its model/UI state changes. */
+export interface PanelContext {
+  readonly model: DocumentModel;
+  readonly definition: PanelSchema;
+  readonly preferences: WorkbenchPreferences;
+  readonly annotations: readonly Annotation[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+/** A panel's owned content lifetime, separate from its shell and geometry. */
+export interface PanelView {
+  update(context: PanelContext): void;
+  setVisible(visible: boolean): void;
+  layout(): void;
+  dispose(): void;
+}
+
+/** Runtime extension for JSON schema panels; schema data never contains callbacks. */
+export interface PanelContentFactory {
+  readonly key: string;
+  matches(definition: PanelSchema): boolean;
+  create(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView;
+}
+
+/** Graph capabilities are available only while a graph view is mounted. */
+export interface WorkbenchGraph {
+  readonly snapshot: GraphViewSnapshot;
+  fit(selectionOnly?: boolean): void;
+  addNode(type?: string): void;
+  copy(): void;
+  paste(): void;
+  toggleMark(): void;
+  clearMarks(): void;
+  layout(): void;
+  clearRecentAdditions(): void;
+  setViewport(viewport: GraphViewport): void;
+  execute(action: string): boolean;
+  canExecute(action: string): boolean;
+}
+
+/** Workbench events keep authored changes, UI preferences and navigation separate. */
+export interface WorkbenchEventMap {
+  readonly change: ModelChange;
+  readonly ui: WorkbenchUiSnapshot;
+  readonly viewport: GraphViewport;
 }
 
 /** Detached panel visibility and geometry; IDs come directly from schema. */
@@ -70,10 +124,14 @@ export interface Workbench {
   /** Owned host element with an open shadow root; disposal removes only this element. */
   readonly root: HTMLElement;
   readonly model: DocumentModel;
+  readonly commands: CommandRegistry<Workbench>;
+  readonly graph: WorkbenchGraph | null;
   readonly uiSnapshot: WorkbenchUiSnapshot;
   /** Detached graph viewport/navigation state, or null when no graph panel is declared. */
   readonly graphSnapshot: GraphViewSnapshot | null;
-  /** Reconciles schema panels and schedules their current layout after external model changes. */
+  /** Observes this mount. Abort or call the returned function to unsubscribe. */
+  on<K extends keyof WorkbenchEventMap>(event: K, listener: (value: WorkbenchEventMap[K]) => void, signal?: AbortSignal): () => void;
+  /** Explicitly re-reads schema panels; model edits update mounted views automatically. */
   refresh(): void;
   /** Changes visibility without discarding floating geometry. */
   setPanelVisible(id: string, visible: boolean): void;

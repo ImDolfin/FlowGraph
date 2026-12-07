@@ -14,7 +14,21 @@ const result = model.transact("Add station", draft => {
 if (result.kind === "accepted") model.undo();
 ```
 
-Use `snapshot` for detached document/schema/selection state and the current local `changeId`. Mutating inputs, snapshots, clipboard payloads or previously returned policy objects cannot mutate committed history. Observations, validation results and panel request state remain outside the model.
+Use `snapshot` for deeply frozen document/schema/selection state and the current local `changeId`. The same snapshot object is returned until a publication; unchanged branches retain their object identity across edits. `document`, `schema`, `selection` and `changeId` provide direct read access without cloning. Clone a snapshot before editing it outside a draft. Mutating inputs, clipboard payloads or previously returned policy objects cannot mutate committed history. Observations, validation results and panel request state remain outside the model.
+
+`model.subscribe(listener, signal?)` receives synchronous notifications after accepted edits, external `propose` replacements, selection changes and undo/redo. Each frozen `ModelChange` includes `reason`, `changeId`, optional transaction `label` and `schemaChanged`. Selection-only publications retain the current authored change ID and do not create history entries. Rejected edits and unchanged state do not notify. Subscribing does not emit an initial event. The returned unsubscribe function and optional abort signal retire the registration independently and idempotently. Listener failures cannot roll back an accepted edit or prevent other listeners from receiving it; reentrant publications queue behind the current notification.
+
+```ts
+const stop = model.subscribe(change => {
+  console.log(change.reason, model.document);
+});
+// When the consumer closes:
+stop();
+```
+
+`getSchemaIndex(schema)` and `getDocumentIndex(schema, document)` provide definition, entity, field, effective-rule, block-location and incident-connection lookups. Indexes are memoized for immutable model state. Mutable integration inputs receive a fresh index; do not shallow-freeze inputs that will later be mutated. `canConnect(index, type, source, target, connectionId?)` provides a cheap generic connection preview. `getCreateConnectionPermission` and `getCreateBlockPermission` check the draft boundary and return `{ ok: false, code, message }` when disabled; existing `canCreate*` helpers keep their boolean results. Application edit policy remains authoritative at commit time. Editing failures use `FlowGraphError` with a stable `code` and remain instances of `TypeError`.
+
+The `@flowgraph/editor/model` and `@flowgraph/editor/contracts` subpaths support editing and contracts without importing DOM views. `DocumentDraft` is exported as a type; obtain draft capabilities from `model.transact`.
 
 ## Transactions and policy
 

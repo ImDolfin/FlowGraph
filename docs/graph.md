@@ -6,11 +6,11 @@ A built-in `graph` panel mounts the graph view inside the [workbench](workbench.
 
 - Explicit node labels take precedence over `NodeSchema.appearance.title`; empty or nontext titles fall back to the definition label and type key. Optional `appearance.identity` supplies the displayed identifier, falling back to the exact document node ID. Presentation bindings use exact entity-relative own-property paths. Static badge options compare raw JSON values without coercion.
 - Connection captions combine the source-port label and connection definition label. Captions fit the available space between cards; shortened labels retain their full accessible text and tooltip. Blocks use their definition labels, falling back to unavailable type keys. Slots retain authored array order; phase or traversal values never change that order.
-- Cards use compact headers, small input/output anchors and a two-row block summary with overflow and native scrolling. Node block feedback uses its inline state dot and row tooltip without adding a feedback line. Empty slots add no card chrome. Selecting a summary follows its block; catalog and inspector controls add, reorder and remove blocks. Selected connections can expose their owned block controls.
+- Cards use compact headers with input circles aligned to the title, a two-row block summary with overflow and native scrolling, and spaced output chips beneath the content. Output labels wrap to retain their complete text. Node block feedback uses its inline state dot and row tooltip without adding a feedback line. Empty slots add no card chrome. Selecting a summary follows its block; catalog and inspector controls add, reorder and remove blocks. Selected connections can expose their owned block controls.
 - Unknown definitions and slot content remain visible. A referenced missing port is a disabled display anchor. Missing definitions never authorize deleting or normalizing authored content.
 - Null node positions use deterministic display-only placement. Rendering does not apply defaults, author coordinates or create history entries.
 
-Cards, ports, block rows and connection groups reconcile by stable identity. Unchanged elements remain attached so refreshing selection or feedback preserves focused controls. Port centers are measured after cards enter the DOM; initial connections and later schema/position updates use those measured anchors.
+Cards, ports, block rows and connection groups reconcile by stable identity. Unchanged elements remain attached so refreshing selection or feedback preserves focused controls. Port edges are measured after cards enter the DOM; initial connections and later schema/position updates meet the right edge of each output and the left edge of each input at its vertical center. Visible routes render above the cards while node and port controls retain their pointer interactions.
 
 ## Gestures and commands
 
@@ -42,7 +42,7 @@ Text controls keep native editing shortcuts. Clipboard duplication remaps declar
 
 ## Policy and feedback
 
-UI preflight and final edits share the [local editing](editing.md) constraint implementation. Exported `getNodeRules`, `canCreateBlock`, `canCreateConnection`, `canPasteBlocks`, `getCompatibleNodeInputs` and `hasElementTarget` provide focused read-only queries. Probes do not invoke adapter policy, consume application IDs or change history. Final mutations always pass through `DocumentModel.transact` and `EditPolicy`; rejection remains visible without publishing partial changes or recording recent usage.
+Drag-time compatibility uses indexed effective rules and incident routes; final edits use the authoritative [local editing](editing.md) transaction constraints. Exported `getNodeRules`, `canCreateBlock`, `canCreateConnection`, `canPasteBlocks`, `getCompatibleNodeInputs` and `hasElementTarget` provide focused read-only queries. Probes do not invoke adapter policy, consume application IDs or change history. Final mutations always pass through `DocumentModel.transact` and `EditPolicy`; rejection remains visible without publishing partial changes or recording recent usage.
 
 Provide execution or validation display data through detached contracts:
 
@@ -60,4 +60,4 @@ const navigation = workbench.graphSnapshot;
 
 Each setter replaces its detached snapshot; empty arrays clear the corresponding feedback. Untargeted diagnostics apply to the document. Feedback targets stable document identities and never enters authored values or history. The graph interprets generic labels/tones/severity, without inspecting execution sessions or lifecycle enums. Callers supply current snapshots; an optional `observations` provider supplies full annotation/panel snapshots through the workbench. Subscription and frame retirement follow the [provider contract](providers.md#observations-and-disposal).
 
-`graphSnapshot` is detached viewport/navigation/marked-node state, or null when no graph panel is declared. External model changes still require `workbench.refresh()`. [Inspectors](inspectors.md) render selection-bound fields in built-in panels. [Generated panels](panels.md) share the same workbench selection and lifecycle.
+`graphSnapshot` is detached viewport/navigation/marked-node state, or null when no graph panel is declared. Graph views subscribe to accepted document, selection and history changes automatically. `workbench.refresh()` explicitly retires transient gestures and reconciles schema panels. [Inspectors](inspectors.md) render selection-bound fields in built-in panels. [Generated panels](panels.md) share the same workbench selection and lifecycle.

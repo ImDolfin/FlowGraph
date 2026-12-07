@@ -28,6 +28,74 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
       });
     }
 
+    await scenario("external edits and selection update views without refresh and events retire independently", async page => {
+      await page.evaluate(() => {
+        window.changeEvents = [];
+        const callback = change => changeEvents.push(change.reason);
+        const firstAbort = new AbortController();
+        first.on("change", callback, firstAbort.signal);
+        first.on("change", callback);
+        firstAbort.abort();
+        first.model.select({ targets: [{ kind: "node", id: "a" }], primary: { kind: "node", id: "a" } });
+        first.model.transact("External label", draft => draft.set({ kind: "node", id: "a" }, ["label"], "External update"));
+      });
+      await expect(page.locator('#one [data-node-id="a"] [data-node-title]')).toHaveText("External update");
+      await expect(page.locator('#one [data-panel-id="properties"] [data-inspector-field="label"] input')).toHaveValue("External update");
+      assert.deepEqual(await page.evaluate(() => changeEvents), ["selection", "transaction"]);
+      await page.evaluate(() => first.model.undo());
+      await expect(page.locator('#one [data-node-id="a"] [data-node-title]')).not.toHaveText("External update");
+      assert.deepEqual(await page.evaluate(() => {
+        const delivered = [];
+        first.on("ui", () => first.dispose());
+        first.on("ui", () => delivered.push("retired"));
+        first.setPreferences({ reduceMotion: true });
+        return { delivered, connected: first.root.isConnected };
+      }), { delivered: [], connected: false });
+    });
+
+    await scenario("registered host commands dispatch declared shortcuts and preserve native text editing", async page => {
+      await page.evaluate(() => {
+        window.exportCalls = 0;
+        first.commands.register({ id: "app.export", label: "Export", shortcut: ["Mod+E"], run: () => exportCalls++ });
+        first.root.focus();
+      });
+      await page.keyboard.press("Control+e");
+      assert.equal(await page.evaluate(() => exportCalls), 1);
+      await page.locator('#one [data-panel-id="outline"] input').first().focus();
+      await page.keyboard.press("Control+e");
+      assert.equal(await page.evaluate(() => exportCalls), 1);
+      assert.equal(await page.evaluate(() => first.commands.execute("missing")), false);
+    });
+
+    await scenario("host panel renderers receive model, visibility, preferences and feedback with owned disposal", async page => {
+      const result = await page.evaluate(async () => {
+        const host = document.createElement("div"); host.style.height = "400px"; document.body.append(host);
+        let created = 0, disposed = 0, visible = true, state, nextSchema;
+        const instance = mountWorkbench(host, {
+          schema: { ...shellSchema, panels: [{ id: "host", title: "Host", kind: "builtin", role: "console" }] }, document: shellDocument,
+          documentOptions: { policy: { evaluate: proposal => ({ kind: "accept", document: proposal.proposed, schema: nextSchema ?? proposal.schema }) } },
+          panelRenderers: [{ key: "app:host", matches: def => def.id === "host", create(body) {
+            created++;
+            return { update(ctx) { state = { name: ctx.model.document.values.name, rows: ctx.preferences.listVisibleRows, annotations: ctx.annotations.length, diagnostics: ctx.diagnostics.length }; body.textContent = JSON.stringify(state); }, setVisible(value) { visible = value; }, layout() {}, dispose() { disposed++; } };
+          } }]
+        });
+        const noGraph = instance.graph === null && !instance.commands.execute("graph.fit");
+        instance.model.transact("External", draft => draft.set({ kind: "document" }, ["values", "name"], "Changed"));
+        await Promise.resolve();
+        instance.setPreferences({ listVisibleRows: 8 }); instance.setPanelVisible("host", false);
+        instance.setAnnotations([{ target: { kind: "document" }, label: "Seen" }]);
+        instance.setDiagnostics([{ code: "sample", message: "Check", severity: "warning" }]);
+        const feedback = { ...state };
+        nextSchema = { ...instance.model.schema, panels: [] };
+        instance.model.transact("Remove host panel", draft => draft.set({ kind: "document" }, ["values", "removed"], true));
+        await Promise.resolve();
+        const removedAutomatically = disposed === 1 && Object.keys(instance.uiSnapshot.panels).length === 0;
+        instance.dispose(); instance.dispose(); host.remove();
+        return { created, disposed, visible, feedback, noGraph, removedAutomatically };
+      });
+      assert.deepEqual(result, { created: 1, disposed: 1, visible: false, feedback: { name: "Changed", rows: 8, annotations: 1, diagnostics: 1 }, noGraph: true, removedAutomatically: true });
+    });
+
     await scenario("mounts schema-defined panels with isolated DOM, styles, models and arbitrary identities", async page => {
       const before = await page.locator("#host-control").evaluate(element => getComputedStyle(element).backgroundColor);
       const result = await page.evaluate(() => {
@@ -244,7 +312,7 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
       await expect(options.getByRole("group", { name: "Graph", exact: true })).toBeVisible();
       await expect(options.getByRole("group", { name: "Interface", exact: true })).toBeVisible();
       await expect(options.getByRole("button", { name: "Restore default panels", exact: true })).toBeVisible();
-      await options.getByLabel("Timeline rows visible", { exact: true }).selectOption("8");
+      await options.getByLabel("List rows visible", { exact: true }).selectOption("8");
       await options.getByLabel("Snap dragged nodes", { exact: true }).check();
       await options.getByLabel("Grid size", { exact: true }).selectOption("40");
       await options.getByLabel("Reduce motion", { exact: true }).check();

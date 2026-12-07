@@ -77,3 +77,15 @@ void [
   validation, actions, observations, panelState, policy, selectionBinding,
   invalidJson, invalidTarget, invalidOperation, currentDocument, changed, createShell
 ];
+
+import { DocumentModel as ServerDocumentModel, type DocumentDraft } from "@flowgraph/editor/model";
+import type { EditorSchema as ServerSchema } from "@flowgraph/editor/contracts";
+import type { PanelContentFactory } from "@flowgraph/editor/workbench";
+import type { InspectorGalleryOptions } from "@flowgraph/editor/gallery";
+const serverSchema: ServerSchema = schemaContract;
+const serverModel = new ServerDocumentModel(serverSchema, documentContract);
+serverModel.subscribe(change => { const reason: string = change.reason; void reason; });
+const snapshotIdentity: boolean = serverModel.snapshot === serverModel.snapshot;
+void snapshotIdentity;
+// @ts-expect-error Draft constructors are internal; callbacks expose the draft type.
+new DocumentDraft();

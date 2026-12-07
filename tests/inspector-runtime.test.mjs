@@ -16,6 +16,29 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+test("cached option projections are synchronous, detached and distinguish empty success from pending", async () => {
+  const pending = deferred(), options = new InspectorOptions({ load: () => pending.promise });
+  assert.equal(options.peek(source(), schema, {}, context), undefined);
+  const request = options.load(source(), schema, {}, context);
+  assert.equal(options.peek(source(), schema, {}, context), undefined);
+  pending.resolve({ rows: [] }); await request;
+  assert.deepEqual(options.peek(source(), schema, {}, context), []);
+  options.peek(source(), schema, {}, context).push({ value: 1, label: "local" });
+  assert.deepEqual(options.peek(source(), schema, {}, context), []);
+  options.retire(); assert.equal(options.peek(source(), schema, {}, context), undefined);
+  options.dispose();
+});
+
+test("cached option lookup suspends malformed authored and response paths without throwing during render", async () => {
+  const options = new InspectorOptions({ async load() { return { rows: [] }; } });
+  const malformedRequest = source({ operation: { operationId: "assets", request: path("details", "name") } });
+  assert.equal(options.peek(malformedRequest, schema, { target: { details: [] } }, context), undefined);
+  await options.load(source(), schema, {}, context);
+  assert.equal(options.peek(source({ items: ["rows", "name"] }), schema, {}, context), undefined);
+  await assert.rejects(options.load(source({ items: ["rows", "name"] }), schema, {}, context), /numeric indices/);
+  options.dispose();
+});
+
 test("bindings retain exact paths, missing/null distinction and literal prototype keys", () => {
   const target = JSON.parse('{"Asset.Name":"first","asset.name":"second","values":[null,{"__proto__":{"retained":true}}]}');
   const roots = { target };

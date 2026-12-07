@@ -3,13 +3,14 @@ import type { EditorDocument } from "../../contracts/document.js";
 import type { DocumentSnapshot } from "../../editing/types.js";
 import { getNodeRules } from "../../editing/permissions.js";
 import { connectionCaptionPlacement, connectionCurve, connectionMidpoint, connectionPreviewEnd, nodePosition, worldPoint, type GraphRect } from "../geometry.js";
-import { connectionCaption, feedbackFor, fitGraphText, selected } from "../presentation.js";
+import { connectionCaption, feedbackFor, fitGraphText, selected, indexFeedback } from "../presentation.js";
 import type { GraphViewport } from "../types.js";
 import { BlockSlots } from "./block-slots.js";
 import { orderChildren, setText } from "./dom.js";
 import { NodeCard } from "./node-card.js";
 import { GRAPH_CSS } from "./styles.js";
 import type { GraphRenderView, RenderPort } from "./types.js";
+import { getDocumentIndex, getSchemaIndex } from "../../core/indexes.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -20,6 +21,7 @@ interface TextLayout {
 
 interface ConnectionElements {
   readonly element: SVGGElement;
+  readonly hitGroup: SVGGElement;
   readonly hit: SVGPathElement;
   readonly path: SVGPathElement;
   readonly ring: SVGCircleElement;
@@ -41,6 +43,7 @@ export class GraphRenderer {
   private readonly viewportElement: HTMLElement;
   private readonly nodesElement: HTMLElement;
   private readonly svgElement: SVGSVGElement;
+  private readonly hitSvgElement: SVGSVGElement;
   private readonly empty: HTMLElement;
   private readonly documentFeedback: HTMLElement;
   private readonly pending: SVGGElement;
@@ -53,6 +56,18 @@ export class GraphRenderer {
   private readonly anchors = new Map<string, Map<string, Point>>();
   private viewport: GraphViewport = { x: 0, y: 0, scale: 1 };
   private disposed = false;
+  private lastSnapshot: DocumentSnapshot | null = null;
+  private lastView: GraphRenderView | null = null;
+  private marksKey = "";
+  private readonly basePositions = new Map<string, Point>();
+  private readonly currentPositions = new Map<string, Point>();
+  private previewIds = new Set<string>();
+  private readonly measureKeys = new Map<string, string>();
+  private readonly dirtyMeasurements = new Set<string>();
+  private observer: ResizeObserver | null = null;
+  private feedbackAnnotations: GraphRenderView["annotations"];
+  private feedbackDiagnostics: GraphRenderView["diagnostics"];
+  private feedback = indexFeedback();
 
   constructor(private readonly container: HTMLElement) {
     this.document = container.ownerDocument;
@@ -63,15 +78,28 @@ export class GraphRenderer {
     this.viewportElement = this.document.createElement("div"); this.viewportElement.className = "fg-viewport"; this.viewportElement.dataset.graphViewport = "";
     this.nodesElement = this.document.createElement("div"); this.nodesElement.className = "fg-nodes";
     this.svgElement = this.svg("svg"); this.svgElement.classList.add("fg-connections"); this.svgElement.dataset.graphConnections = "";
+    this.hitSvgElement = this.svg("svg"); this.hitSvgElement.classList.add("fg-connections", "fg-connection-hits"); this.hitSvgElement.setAttribute("aria-hidden", "true");
     this.empty = this.document.createElement("div"); this.empty.className = "fg-graph-empty"; this.empty.textContent = "No nodes. Add a node to begin.";
     this.documentFeedback = this.document.createElement("div"); this.documentFeedback.className = "fg-document-feedback";
     this.pending = this.svg("g"); this.pending.classList.add("fg-pending-connection"); this.pending.dataset.graphPending = "";
     this.pendingPath = this.svg("path"); this.pendingPath.dataset.pendingConnection = ""; this.pendingRing = this.svg("circle"); this.pendingRing.setAttribute("r", "5"); this.pendingLabel = this.svg("text");
     this.pending.append(this.pendingPath, this.pendingRing, this.pendingLabel); this.pending.style.display = "none";
     this.svgElement.append(this.pending);
-    this.viewportElement.append(this.svgElement, this.nodesElement);
+    // Wide route hit areas stay behind cards; visible routes reach the exposed port edges above them.
+    this.viewportElement.append(this.hitSvgElement, this.nodesElement, this.svgElement);
     this.surface.append(this.viewportElement, this.empty, this.documentFeedback);
     this.container.append(this.style, this.surface);
+    const window = this.document.defaultView;
+    if (window?.ResizeObserver) {
+      this.observer = new window.ResizeObserver(entries => {
+        if (this.disposed) return;
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.nodeId;
+          if (id !== undefined) this.dirtyMeasurements.add(id);
+        }
+        if (this.lastSnapshot && this.lastView && this.dirtyMeasurements.size) this.render(this.lastSnapshot, this.lastView);
+      });
+    }
   }
 
   /** Reconciles nodes before measuring ports so loaded routes are correct without further interaction. */
@@ -80,25 +108,47 @@ export class GraphRenderer {
     if (![view.viewport.x, view.viewport.y, view.viewport.scale].every(Number.isFinite) || view.viewport.scale <= 0) throw new TypeError("Graph viewport must contain finite coordinates and a positive scale.");
     this.viewport = { ...view.viewport };
     this.viewportElement.style.transform = `translate(${this.viewport.x}px, ${this.viewport.y}px) scale(${this.viewport.scale})`;
+    if (view.annotations !== this.feedbackAnnotations || view.diagnostics !== this.feedbackDiagnostics) {
+      this.feedbackAnnotations = view.annotations; this.feedbackDiagnostics = view.diagnostics;
+      this.feedback = indexFeedback(view.annotations, view.diagnostics);
+    }
+    view = { ...view, feedback: this.feedback };
     const document = snapshot.document, schema = snapshot.schema;
+    const marksKey = JSON.stringify(view.markedNodeIds ?? []);
+    const previous = this.lastSnapshot, previousView = this.lastView;
+    this.lastSnapshot = snapshot; this.lastView = view;
+    if (previous?.document === document && previous.schema === schema && previous.selection === snapshot.selection
+      && previousView !== null && previousView.annotations === view.annotations && previousView.diagnostics === view.diagnostics && this.marksKey === marksKey) {
+      this.renderPreview(snapshot, view);
+      return;
+    }
+    this.marksKey = marksKey;
     const nodeIds = new Set(document.nodes.map(node => node.id));
-    for (const [id, card] of this.nodes) if (!nodeIds.has(id)) { card.element.remove(); this.nodes.delete(id); }
+    for (const [id, card] of this.nodes) if (!nodeIds.has(id)) { this.observer?.unobserve(card.element); card.element.remove(); this.nodes.delete(id); this.bounds.delete(id); this.anchors.delete(id); this.basePositions.delete(id); this.currentPositions.delete(id); this.measureKeys.delete(id); this.dirtyMeasurements.delete(id); }
     document.nodes.forEach((node, index) => {
       let card = this.nodes.get(node.id);
-      if (!card) { card = new NodeCard(this.document, node.id); this.nodes.set(node.id, card); this.nodesElement.append(card.element); }
+      if (!card) { card = new NodeCard(this.document, node.id); this.nodes.set(node.id, card); this.nodesElement.append(card.element); this.observer?.observe(card.element); }
       const rules = getNodeRules(schema, document, node.id);
       const ports = this.renderPorts(document, node.id, rules?.ports ?? []);
-      card.update(node, schema, snapshot.selection, view.positions?.get(node.id) ?? nodePosition(document, index), ports, rules?.blockSlots ?? [], view);
+      const base = nodePosition(document, index), position = view.positions?.get(node.id) ?? base;
+      this.basePositions.set(node.id, base);
+      this.moveNode(node.id, position);
+      card.update(node, schema, snapshot.selection, position, ports, rules?.blockSlots ?? [], view);
+      if (this.measureKeys.get(node.id) !== card.measureKey) this.dirtyMeasurements.add(node.id);
+      this.measureKeys.set(node.id, card.measureKey);
     });
     orderChildren(this.nodesElement, document.nodes.map(node => this.nodes.get(node.id)!.element));
-    this.measureNodes(document);
+    this.measureNodes(document, this.dirtyMeasurements);
+    this.dirtyMeasurements.clear();
+    this.previewIds = new Set(view.positions?.keys());
     const connectionIds = new Set(document.connections.map(connection => connection.id));
-    for (const [id, element] of this.connections) if (!connectionIds.has(id)) { element.element.remove(); this.connections.delete(id); }
+    for (const [id, element] of this.connections) if (!connectionIds.has(id)) { element.element.remove(); element.hitGroup.remove(); this.connections.delete(id); }
     for (const connection of document.connections) this.updateConnection(connection, snapshot, view);
     orderChildren(this.svgElement, [...document.connections.map(connection => this.connections.get(connection.id)!.element), this.pending]);
+    orderChildren(this.hitSvgElement, document.connections.map(connection => this.connections.get(connection.id)!.hitGroup));
     this.renderPending(view);
     this.empty.hidden = document.nodes.length > 0;
-    const feedback = feedbackFor({ kind: "document" }, view.annotations, view.diagnostics);
+    const feedback = feedbackFor({ kind: "document" }, view.annotations, view.diagnostics, view.feedback);
     this.documentFeedback.dataset.tone = feedback.tone; this.documentFeedback.hidden = feedback.labels.length === 0;
     setText(this.documentFeedback, feedback.labels.join(" · "));
   }
@@ -132,13 +182,52 @@ export class GraphRenderer {
   /** Releases only this renderer's owned nodes. */
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.surface.remove(); this.style.remove(); this.container.classList.remove("fg-graph-host");
+    this.disposed = true; this.observer?.disconnect(); this.observer = null; this.surface.remove(); this.style.remove(); this.container.classList.remove("fg-graph-host");
     this.nodes.clear(); this.connections.clear(); this.bounds.clear(); this.anchors.clear();
+  }
+
+  /** Invalidates card geometry after an explicit container resize. */
+  invalidateMeasurements(): void { for (const id of this.nodes.keys()) this.dirtyMeasurements.add(id); }
+
+  private moveNode(id: string, position: Point): boolean {
+    const previous = this.currentPositions.get(id);
+    if (previous?.x === position.x && previous.y === position.y) return false;
+    this.currentPositions.set(id, { ...position });
+    const card = this.nodes.get(id);
+    if (card) card.element.style.transform = `translate(${position.x}px, ${position.y}px)`;
+    if (previous) {
+      const dx = position.x - previous.x, dy = position.y - previous.y;
+      const bounds = this.bounds.get(id);
+      if (bounds) this.bounds.set(id, { ...bounds, left: bounds.left + dx, top: bounds.top + dy });
+      const anchors = this.anchors.get(id);
+      if (anchors) for (const [key, anchor] of anchors) anchors.set(key, { x: anchor.x + dx, y: anchor.y + dy });
+    }
+    return true;
+  }
+
+  private renderPreview(snapshot: DocumentSnapshot, view: GraphRenderView): void {
+    const changed = new Set<string>();
+    for (const id of new Set([...this.previewIds, ...(view.positions?.keys() ?? [])])) {
+      const position = view.positions?.get(id) ?? this.basePositions.get(id);
+      if (position && this.moveNode(id, position)) changed.add(id);
+    }
+    this.previewIds = new Set(view.positions?.keys());
+    for (const id of this.dirtyMeasurements) changed.add(id);
+    this.measureNodes(snapshot.document, this.dirtyMeasurements); this.dirtyMeasurements.clear();
+    const index = getDocumentIndex(snapshot.schema, snapshot.document);
+    const routes = new Set([...changed].flatMap(id => [...index.incident(id)]));
+    for (const route of routes) this.updateConnection(route, snapshot, view);
+    const source = view.pendingConnection?.source;
+    const priorSource = this.pending.dataset.sourceNode;
+    if (priorSource) for (const port of this.nodes.get(priorSource)?.element.querySelectorAll<HTMLElement>(".is-pending-source") ?? []) port.classList.remove("is-pending-source");
+    this.pending.dataset.sourceNode = source?.nodeId ?? "";
+    if (source) for (const port of this.nodes.get(source.nodeId)?.element.querySelectorAll<HTMLElement>("[data-port-id]") ?? []) port.classList.toggle("is-pending-source", port.dataset.portId === source.portId);
+    this.renderPending(view);
   }
 
   private renderPorts(document: EditorDocument, nodeId: string, declared: readonly RenderPort[]): RenderPort[] {
     const ports = new Map(declared.map(port => [port.id, port]));
-    for (const connection of document.connections) {
+    for (const connection of getDocumentIndex(this.lastSnapshot!.schema, document).incident(nodeId)) {
       for (const [endpoint, direction] of [[connection.source, "output"], [connection.target, "input"]] as const) {
         if (endpoint.nodeId === nodeId && !ports.has(endpoint.portId)) ports.set(endpoint.portId, { id: endpoint.portId, label: endpoint.portId, direction, unsupported: true });
       }
@@ -146,10 +235,11 @@ export class GraphRenderer {
     return [...ports.values()];
   }
 
-  private measureNodes(document: EditorDocument): void {
-    this.bounds.clear(); this.anchors.clear();
+  private measureNodes(document: EditorDocument, dirty: ReadonlySet<string>): void {
+    if (!dirty.size) return;
     const surface = this.surface.getBoundingClientRect();
     for (const node of document.nodes) {
+      if (!dirty.has(node.id)) continue;
       const card = this.nodes.get(node.id)!;
       const rect = card.element.getBoundingClientRect();
       const point = worldPoint({ x: rect.left - surface.left, y: rect.top - surface.top }, this.viewport);
@@ -158,7 +248,8 @@ export class GraphRenderer {
       const rules = cardPorts(card);
       for (const port of rules) {
         const portRect = port.getBoundingClientRect();
-        anchors.set(port.dataset.portId!, worldPoint({ x: portRect.left + portRect.width / 2 - surface.left, y: portRect.top + portRect.height / 2 - surface.top }, this.viewport));
+        const x = port.dataset.portDirection === "output" ? portRect.right : portRect.left;
+        anchors.set(port.dataset.portId!, worldPoint({ x: x - surface.left, y: portRect.top + portRect.height / 2 - surface.top }, this.viewport));
       }
       this.anchors.set(node.id, anchors);
     }
@@ -170,6 +261,9 @@ export class GraphRenderer {
       const element = this.svg("g"); element.classList.add("fg-connection"); element.dataset.connectionId = connection.id; element.dataset.graphConnection = "";
       element.setAttribute("role", "group"); element.setAttribute("tabindex", "0");
       const hit = this.svg("path"); hit.classList.add("fg-connection-hit");
+      const hitGroup = this.svg("g"); hitGroup.dataset.connectionId = connection.id; hitGroup.append(hit);
+      hit.addEventListener("pointerenter", () => element.classList.add("is-hovered"));
+      hit.addEventListener("pointerleave", () => element.classList.remove("is-hovered"));
       const path = this.svg("path"); path.classList.add("fg-connection-path"); path.dataset.connectionPath = ""; path.dataset.edgePath = "";
       const ring = this.svg("circle"); ring.classList.add("fg-connection-ring");
       const markerIcon = this.svg("path"); markerIcon.classList.add("fg-connection-marker-icon");
@@ -180,11 +274,13 @@ export class GraphRenderer {
       const blockObject = this.svg("foreignObject"); blockObject.classList.add("fg-edge-blocks"); blockObject.setAttribute("width", "220"); blockObject.setAttribute("height", "195");
       const body = this.document.createElement("div"); body.className = "fg-edge-block-body";
       const slots = new BlockSlots(this.document, { kind: "connection", id: connection.id }); body.append(slots.element); blockObject.append(body);
-      element.append(hit, path, ring, markerIcon, title, caption, feedback, blockObject);
-      elements = { element, hit, path, ring, markerIcon, title, caption, feedback, blockObject, slots }; this.connections.set(connection.id, elements); this.svgElement.insertBefore(element, this.pending);
+      element.append(path, ring, markerIcon, title, caption, feedback, blockObject);
+      elements = { element, hitGroup, hit, path, ring, markerIcon, title, caption, feedback, blockObject, slots };
+      this.connections.set(connection.id, elements); this.hitSvgElement.append(hitGroup); this.svgElement.insertBefore(element, this.pending);
     }
     const start = this.portAnchor(connection.source.nodeId, connection.source.portId), end = this.portAnchor(connection.target.nodeId, connection.target.portId);
     elements.element.style.display = start && end ? "" : "none";
+    elements.hitGroup.style.display = elements.element.style.display;
     if (!start || !end) return;
     const sourceBounds = this.nodeBounds(connection.source.nodeId), targetBounds = this.nodeBounds(connection.target.nodeId);
     const loopTop = connection.source.nodeId === connection.target.nodeId && sourceBounds ? sourceBounds.top - 60 : undefined;
@@ -200,7 +296,7 @@ export class GraphRenderer {
     const placement = connectionCaptionPlacement(midpoint, sourceBounds, targetBounds);
     elements.captionLayout = this.fitText(elements.caption, caption, placement.maxWidth, elements.captionLayout);
     elements.caption.setAttribute("text-anchor", "middle"); elements.caption.setAttribute("x", String(placement.x)); elements.caption.setAttribute("y", String(midpoint.y - 10));
-    const feedback = feedbackFor({ kind: "connection", id: connection.id }, view.annotations, view.diagnostics);
+    const feedback = feedbackFor({ kind: "connection", id: connection.id }, view.annotations, view.diagnostics, view.feedback);
     elements.element.dataset.tone = feedback.tone;
     elements.element.setAttribute("aria-label", `Connection ${caption}${feedback.labels.length ? ": " + feedback.labels.join(" · ") : ""}`);
     setText(elements.title, [caption, ...feedback.labels].join(" · "));
@@ -209,7 +305,7 @@ export class GraphRenderer {
     elements.feedback.setAttribute("text-anchor", "middle"); elements.feedback.setAttribute("x", String(placement.x)); elements.feedback.setAttribute("y", String(midpoint.y + 10));
     const isSelected = selected(snapshot.selection, { kind: "connection", id: connection.id });
     elements.element.classList.toggle("is-selected", isSelected);
-    elements.slots.update(connection.blocks, snapshot.schema.connections.find(definition => definition.type === connection.type)?.blockSlots ?? [], snapshot.schema, snapshot.selection, view);
+    elements.slots.update(connection.blocks, getSchemaIndex(snapshot.schema).connection(connection.type)?.blockSlots ?? [], snapshot.schema, snapshot.selection, view);
     const containsSelectedBlock = Object.values(connection.blocks).flat().some(block => selected(snapshot.selection, { kind: "block", id: block.id }));
     elements.blockObject.style.display = !elements.slots.element.hidden && (isSelected || containsSelectedBlock) ? "" : "none";
     const bodyTop = Math.max(midpoint.y + 20, sourceBounds ? sourceBounds.top + sourceBounds.height + 12 : 0, targetBounds ? targetBounds.top + targetBounds.height + 12 : 0);
@@ -218,6 +314,7 @@ export class GraphRenderer {
 
   private renderPending(view: GraphRenderView): void {
     const pending = view.pendingConnection;
+    this.pending.dataset.sourceNode = pending?.source.nodeId ?? "";
     const start = pending ? this.portAnchor(pending.source.nodeId, pending.source.portId) : null;
     this.pending.style.display = pending && start ? "" : "none";
     if (!pending || !start) return;

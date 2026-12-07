@@ -65,7 +65,7 @@ test("root values and omitted position defaults apply on creation without replac
   assert.deepEqual(created.nodes[0].blocks.checks[0].values.settings, { items: [1, null] });
   assert.equal(created.nodes[0].blocks.checks[0].values.message, null);
   assert.deepEqual(created.connections[0].values.settings, { items: [1, null] });
-  created.nodes[0].values.settings.items.push("outside");
+  assert.throws(() => created.nodes[0].values.settings.items.push("outside"), TypeError);
   assert.deepEqual(model.snapshot.document.nodes[0].values.settings.items, [1, null]);
   const loaded = structuredClone(document);
   loaded.nodes[0].position = null;

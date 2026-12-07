@@ -1,6 +1,8 @@
 import type { JsonValue } from "../contracts/json.js";
 import type { PanelState } from "../contracts/panels.js";
 import type { ActionProvider, Diagnostic, OperationProvider } from "../contracts/providers.js";
+import type { EditorServices } from "../services/editor-services.js";
+import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
 
 /** State of one declared read or explicit action, separate from authored history. */
 export interface PanelOperationStatus {
@@ -19,6 +21,8 @@ export interface CustomPanelSnapshot {
 
 /** Focused operation capabilities; the integration owns handlers and transport. */
 export interface RuntimeProviders {
+  readonly metadataHints?: MetadataHintRegistry;
+  readonly services?: EditorServices;
   readonly operations?: OperationProvider;
   readonly actions?: ActionProvider;
 }

@@ -21,6 +21,8 @@ const document: EditorDocument = {
 const json = serializeContract(document);
 ```
 
+Use `@flowgraph/editor/contracts` for JSON contracts, `@flowgraph/editor/model` for DOM-free editing, `@flowgraph/editor/workbench` for browser composition, and `@flowgraph/editor/gallery` for optional gallery content. The root entry remains an aggregate. Model snapshots are deeply frozen and shared; use `structuredClone(model.document)` when preparing a mutable external candidate. `model.subscribe` and workbench events update hosts without polling.
+
 See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
 ## Try the playground

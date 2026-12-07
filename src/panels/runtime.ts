@@ -8,11 +8,14 @@ import type { CustomPanelSchema, PanelList, PanelRead, PanelState } from "../con
 import type { Diagnostic, OperationCall } from "../contracts/providers.js";
 import { cloneJson } from "../contracts/serialization.js";
 import type { DocumentModel } from "../editing/document-model.js";
-import { hasMetadata, isFieldEnabled, isFieldVisible, matchesInspectorCondition, readInspectorPath, resolveInspectorBinding } from "../inspector/metadata.js";
+import { getDocumentIndex } from "../core/indexes.js";
+import { EditorServices } from "../services/editor-services.js";
+import { RequestScope, type ScopedRequest } from "../services/request-scope.js";
+import { hasMetadata, isFieldEnabled, isFieldVisible, matchesInspectorCondition, readInspectorPath, resolveInspectorBinding } from "../fields/metadata.js";
 import type { CustomPanelSnapshot, PanelOperationStatus, PanelRow, RuntimeCallbacks, RuntimeProviders } from "./types.js";
 
 interface PendingCall {
-  readonly controller: AbortController;
+  readonly request: ScopedRequest<string>;
   readonly context: string;
   readonly operation: OperationBinding;
   readonly call: OperationCall;
@@ -41,10 +44,13 @@ export class CustomPanelRuntime {
   private contextKey: string;
   private lastSelection: unknown;
   private error: string | undefined;
+  private readonly services: EditorServices;
+  private readonly requests = new RequestScope<string>();
 
   /** Takes detached ownership of one declaration and its initial local values. */
   constructor(private readonly model: DocumentModel, definition: CustomPanelSchema, private readonly providers: RuntimeProviders, private readonly callbacks: RuntimeCallbacks) {
     this.definition = cloneJson(definition);
+    this.services = providers.services ?? new EditorServices(providers);
     this.values = cloneJson(definition.initialValues ?? {});
     this.contextKey = this.modelKey();
     this.lastSelection = this.model.snapshot.selection;
@@ -62,11 +68,7 @@ export class CustomPanelRuntime {
   get context(): BindingContext {
     const snapshot = this.model.snapshot;
     const primary = snapshot.selection.primary;
-    let target: unknown;
-    if (primary?.kind === "document") target = snapshot.document;
-    else if (primary?.kind === "node") target = snapshot.document.nodes.find(node => node.id === primary.id);
-    else if (primary?.kind === "connection") target = snapshot.document.connections.find(connection => connection.id === primary.id);
-    else if (primary?.kind === "block") target = [...snapshot.document.nodes, ...snapshot.document.connections].flatMap(owner => Object.values(owner.blocks).flat()).find(block => block.id === primary.id);
+    const target = primary ? getDocumentIndex(snapshot.schema, snapshot.document).entity(primary) : undefined;
     return { document: snapshot.document, selection: snapshot.selection, panel: cloneJson(this.state()), ...(target === undefined ? {} : { target }) };
   }
 
@@ -105,7 +107,7 @@ export class CustomPanelRuntime {
     const field = this.definition.fields.find(field => field.id === id);
     if (!field || this.disposed || field.binding[0] !== "values" || field.binding.length < 2) return false;
     const context = this.context;
-    return !readInspectorPath(this.state(), field.binding).error && isFieldVisible(field, this.definition.fields, context, this.state()) && isFieldEnabled(field, this.definition.fields, context, this.state()) && !hasMetadata(field, "DisplayAsString");
+    return !readInspectorPath(this.state(), field.binding).error && isFieldVisible(field, this.definition.fields, context, this.state(), this.providers.metadataHints) && isFieldEnabled(field, this.definition.fields, context, this.state(), this.providers.metadataHints) && !hasMetadata(field, "DisplayAsString");
   }
 
   /** Publishes an explicit panel input and its direct dependent resets outside authored history. */
@@ -149,7 +151,7 @@ export class CustomPanelRuntime {
   actionEnabled(id: string): boolean {
     const action = this.definition.actions.find(action => action.id === id);
     if (!action || this.disposed || !this.visible || this.pendingActions.has(id)) return false;
-    if (!this.model.snapshot.schema.operations.some(operation => operation.id === action.operation.operationId) || !this.providers.actions && !this.providers.operations) return false;
+    if (!this.model.snapshot.schema.operations.some(operation => operation.id === action.operation.operationId) || !this.services.canRunAction) return false;
     if (action.fieldId && !this.fieldEditable(action.fieldId)) return false;
     return resolveInspectorBinding(action.operation.request, this.context).found && matchesInspectorCondition(action.enabledWhen, this.context);
   }
@@ -162,13 +164,7 @@ export class CustomPanelRuntime {
     if (!pending) return;
     this.pendingActions.set(id, pending); put(this.actions, id, { status: "loading" }); this.notify();
     try {
-      let value: JsonValue;
-      let candidate: EditorDocument | undefined;
-      let diagnostics: readonly Diagnostic[] | undefined;
-      if (this.providers.actions) {
-        const result = cloneJson(await this.providers.actions.execute({ ...cloneJson(pending.call), document: cloneJson(pending.document) }, pending.controller.signal));
-        value = result.value; candidate = result.document; diagnostics = result.diagnostics;
-      } else value = cloneJson(await this.providers.operations!.invoke(cloneJson(pending.call), pending.controller.signal));
+      const { value, document: candidate, diagnostics } = await this.services.runAction(pending.call, pending.document, pending.request.signal);
       if (!this.accepts(pending) || this.pendingActions.get(id) !== pending) return;
       if (candidate) {
         const outcome = this.model.propose(action.label, candidate);
@@ -193,6 +189,7 @@ export class CustomPanelRuntime {
     } catch (failure) {
       if (this.accepts(pending) && this.pendingActions.get(id) === pending) put(this.actions, id, { status: "error", message: message(failure) });
     } finally {
+      pending.request.retire();
       if (this.pendingActions.get(id) === pending) this.pendingActions.delete(id);
       this.notify();
     }
@@ -205,7 +202,7 @@ export class CustomPanelRuntime {
   }
 
   /** Cancels pending work and prevents any later provider completion from publishing. */
-  dispose(): void { if (!this.disposed) { this.disposed = true; this.retire(); } }
+  dispose(): void { if (!this.disposed) { this.disposed = true; this.retire(); this.requests.dispose(); } }
 
   private state(): PanelState { return { values: this.values, results: this.results, selection: this.selection, observation: this.observation }; }
 
@@ -223,14 +220,14 @@ export class CustomPanelRuntime {
   }
 
   private changedInputs(): void {
-    for (const [id, pending] of this.pendingActions) { pending.controller.abort(); put(this.actions, id, { status: "idle" }); }
+    for (const [id, pending] of this.pendingActions) { pending.request.retire(); put(this.actions, id, { status: "idle" }); }
     this.pendingActions.clear();
     for (const action of this.definition.actions) delete this.results[action.id];
     for (const read of this.definition.reads) {
       const request = resolveInspectorBinding(read.operation.request, this.context);
       const previous = this.readRequests.get(read.id);
       if (previous && request.found && previous.context === this.modelKey() && equalJson(previous.call.request, request.value) && !this.suspendedReads.has(read.id)) continue;
-      this.pendingReads.get(read.id)?.controller.abort(); this.pendingReads.delete(read.id); delete this.results[read.id];
+      this.pendingReads.get(read.id)?.request.retire(); this.pendingReads.delete(read.id); delete this.results[read.id];
       put(this.reads, read.id, { status: request.found ? "idle" : "waiting", ...(!request.found ? { message: "Waiting for required values." } : {}) });
       if (!request.found && this.armedReads.has(read.id)) this.suspendedReads.add(read.id);
       if (this.visible && (read.refresh.includes("input") || this.armedReads.has(read.id) && this.suspendedReads.has(read.id))) void this.startRead(read);
@@ -242,24 +239,25 @@ export class CustomPanelRuntime {
   private async startRead(read: PanelRead): Promise<void> {
     this.armedReads.add(read.id);
     const operation = this.model.snapshot.schema.operations.find(operation => operation.id === read.operation.operationId);
-    const previous = this.pendingReads.get(read.id); previous?.controller.abort(); this.pendingReads.delete(read.id);
+    const previous = this.pendingReads.get(read.id); previous?.request.retire(); this.pendingReads.delete(read.id);
     delete this.results[read.id];
     this.pruneSelection(); this.retireChangedBindings();
     if (!operation || operation.effect !== "read") { put(this.reads, read.id, { status: "unavailable", message: "Automatic reads require a declared read operation." }); this.notify(); return; }
-    if (!this.providers.operations) { put(this.reads, read.id, { status: "unavailable", message: "No operation provider is available." }); this.notify(); return; }
+    if (!this.services.canRead) { put(this.reads, read.id, { status: "unavailable", message: "No operation provider is available." }); this.notify(); return; }
     const pending = this.capture(read.operation);
     if (!pending) { this.suspendedReads.add(read.id); put(this.reads, read.id, { status: "waiting", message: "Waiting for required values." }); this.notify(); return; }
     this.suspendedReads.delete(read.id);
     this.readRequests.set(read.id, pending);
     this.pendingReads.set(read.id, pending); put(this.reads, read.id, { status: "loading" }); this.notify();
     try {
-      const value = cloneJson(await this.providers.operations.invoke(cloneJson(pending.call), pending.controller.signal));
+      const value = await this.services.read(pending.call, pending.request.signal);
       if (!this.accepts(pending) || this.pendingReads.get(read.id) !== pending) return;
       put(this.results, read.id, value); put(this.reads, read.id, { status: empty(value) ? "empty" : "success" });
       this.pruneSelection(); this.retireChangedBindings(); this.resumeWaiting();
     } catch (failure) {
       if (this.accepts(pending) && this.pendingReads.get(read.id) === pending) put(this.reads, read.id, { status: "error", message: message(failure) });
     } finally {
+      pending.request.retire();
       if (this.pendingReads.get(read.id) === pending) this.pendingReads.delete(read.id);
       this.notify();
     }
@@ -269,11 +267,12 @@ export class CustomPanelRuntime {
     const request = resolveInspectorBinding(operation.request, this.context);
     if (!request.found) return undefined;
     const snapshot = this.model.snapshot;
-    return { controller: new AbortController(), context: this.modelKey(), operation: cloneJson(operation), document: snapshot.document, call: cloneJson({ operationId: operation.operationId, request: request.value!, context: { documentId: snapshot.document.id, changeId: snapshot.changeId, selection: snapshot.selection } }) };
+    const context = this.modelKey();
+    return { request: this.requests.capture(context, captured => captured === this.modelKey()), context, operation: cloneJson(operation), document: snapshot.document, call: cloneJson({ operationId: operation.operationId, request: request.value!, context: { documentId: snapshot.document.id, changeId: snapshot.changeId, selection: snapshot.selection } }) };
   }
 
   private accepts(pending: PendingCall): boolean {
-    if (this.disposed || !this.visible || pending.controller.signal.aborted || pending.context !== this.modelKey()) return false;
+    if (this.disposed || !this.visible || !pending.request.current()) return false;
     const current = resolveInspectorBinding(pending.operation.request, this.context);
     return current.found && equalJson(current.value, pending.call.request);
   }
@@ -292,21 +291,22 @@ export class CustomPanelRuntime {
       this.pruneSelection();
     } while (removed);
     for (const [id, pending] of this.pendingReads) if (!this.accepts(pending)) {
-      pending.controller.abort(); this.pendingReads.delete(id); put(this.reads, id, { status: "waiting", message: "Request inputs changed." });
+      pending.request.retire(); this.pendingReads.delete(id); put(this.reads, id, { status: "waiting", message: "Request inputs changed." });
       if (!resolveInspectorBinding(pending.operation.request, this.context).found && this.armedReads.has(id)) this.suspendedReads.add(id);
     }
-    for (const [id, pending] of this.pendingActions) if (!this.accepts(pending)) { pending.controller.abort(); this.pendingActions.delete(id); put(this.actions, id, { status: "idle" }); }
+    for (const [id, pending] of this.pendingActions) if (!this.accepts(pending)) { pending.request.retire(); this.pendingActions.delete(id); put(this.actions, id, { status: "idle" }); }
   }
 
   private retireReads(): void {
-    for (const [id, pending] of this.pendingReads) { pending.controller.abort(); put(this.reads, id, { status: "idle" }); }
+    for (const [id, pending] of this.pendingReads) { pending.request.retire(); put(this.reads, id, { status: "idle" }); }
     this.pendingReads.clear();
   }
 
   private retire(preserveAccepted = false): void {
     this.retireReads();
-    for (const [id, pending] of this.pendingActions) { pending.controller.abort(); put(this.actions, id, { status: "idle" }); }
+    for (const [id, pending] of this.pendingActions) { pending.request.retire(); put(this.actions, id, { status: "idle" }); }
     this.pendingActions.clear();
+    this.requests.retire();
     this.armedReads.clear();
     this.suspendedReads.clear();
     if (!preserveAccepted) {

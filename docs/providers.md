@@ -77,6 +77,10 @@ Generated panels expose loading, empty, success and error/retry states around th
 
 `ValidationProvider.validate` receives a detached document and schema and returns targeted diagnostics. Diagnostics carry severity, code, message and optional element target/exact field path. Validation does not transfer application execution policy or live runtime objects into the editor. Stale validation results need the same publication protection as other asynchronous reads.
 
+Persistence and validation are integration-only capabilities. Mounting a workbench does not invoke them or save authored documents. An application can subscribe to `DocumentModel` changes, debounce its validation requests, retire obsolete responses, and publish accepted diagnostics with `workbench.setDiagnostics`. Saving remains an explicit application action using the current immutable document (clone it when the provider needs mutable ownership).
+
+`EditorServices` resolves option/read/action provider selection once per mounted workbench and detaches provider inputs and results. `RequestScope` provides independent concurrent request lifetimes; `retire()` aborts and invalidates the current generation, while `dispose()` permanently prevents publication. A scope's `run` publishes only when its captured lifetime and optional context predicate remain current, including when a provider ignores its signal.
+
 ## Edit policy and history
 
 `EditPolicy.evaluate` synchronously receives an `EditProposal`: before/proposed documents, change ID, label, schema and selection. It accepts a document with optional schema/selection updates, or rejects with diagnostics.

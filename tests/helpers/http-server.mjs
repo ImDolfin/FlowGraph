@@ -16,7 +16,7 @@ export async function serveConsumer(directory) {
       const body = await readFile(file);
       const extension = path.extname(file);
       response.writeHead(200, {
-        "Content-Type": extension === ".html" ? "text/html" : extension === ".css" ? "text/css" : "text/javascript",
+        "Content-Type": extension === ".html" ? "text/html" : extension === ".css" ? "text/css" : extension === ".json" ? "application/json" : "text/javascript",
         "Cache-Control": "no-store"
       });
       response.end(body);

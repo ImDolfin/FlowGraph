@@ -12,6 +12,8 @@ Selected nodes and connections expose their schema-declared block slots below th
 
 Edits use `DocumentModel.transact`, so application policy can accept, reject or add effects. Reset restores a cloned explicit default; without a declared default it removes the bound value. A field's optional `dependsOn` lists exact source field IDs. Editing or resetting a source resets its directly dependent fields in the same transaction; resets do not recursively traverse dependency chains. Dependent paths must be writable; a failed reset rejects the whole edit. Undo restores the source and its dependent values together.
 
+Inspectors subscribe to model changes, including external transactions, selection and undo/redo; hosts do not need to call `refresh()` after an edit. Compatible scalar controls retain their DOM identity across commits. Collection and option structure changes reconcile their controls while preserving authored values.
+
 `visibleWhen` and `enabledWhen` use declarative [binding conditions](contracts.md#fields-metadata-and-exact-bindings). A hidden field keeps its authored value and remains available to conditions and requests. Read-only controls remain inspectable. Unknown definitions expose read-only JSON. Incompatible authored containers remain visible in raw data; unavailable nested bindings do not prevent inspecting other fields or rewrite their contents.
 
 ## Options and actions
@@ -55,5 +57,7 @@ Metadata entries use `{ name, values }`. Explicit normalized schema properties t
 | `TabGroup` | `groupId`, `tabName`, `order`, `useFixedHeight`, `hideTabGroupIfTabGroupOnlyHasOneTab`, `paddingless`, `textColor`. Fixed height uses the tallest visible page; inactive pages are inert. |
 
 Group paths use slash-separated `groupId` values; fields without explicit group metadata use their normalized `group`. Foldout and tab choices belong to each inspector instance. They are UI state outside authored history.
+
+`createMetadataHintRegistry()` creates an independent registry with the compatibility hints above. Pass it as `metadataHints` when mounting a workbench to add exact-name runtime `visible`, `enabled`, `decorate` or `layout` handlers. Layout handlers project a host entry into compatibility group hints for the view. Handlers remain outside serialized data; unknown metadata stays intact. Explicit schema conditions and `readOnly` retain precedence over conditional hints. Prefer first-class `visibleWhen`, `enabledWhen`, `multiline` and value bounds when translating new source formats.
 
 [Generated panels](panels.md) reuse these controls and metadata while keeping panel input/result state separate from authored entities.

@@ -60,8 +60,8 @@ async function alignedEdges(page) {
       const start = path.getPointAtLength(0).matrixTransform(matrix);
       const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
       const a = sourcePort.getBoundingClientRect(), b = targetPort.getBoundingClientRect();
-      return Math.hypot(start.x - a.x - a.width / 2, start.y - a.y - a.height / 2) < 2
-        && Math.hypot(end.x - b.x - b.width / 2, end.y - b.y - b.height / 2) < 2;
+      return Math.hypot(start.x - a.right, start.y - a.y - a.height / 2) < 2
+        && Math.hypot(end.x - b.left, end.y - b.y - b.height / 2) < 2;
     });
   });
 }
@@ -105,7 +105,7 @@ export async function verifyGraphBrowser(parent, consumer) {
 
     await scenario("retains 120 keyed cards and focused ports through twenty selection refreshes", async page => {
       const result = await page.evaluate(() => {
-        const candidate = first.model.snapshot.document;
+        const candidate = structuredClone(first.model.snapshot.document);
         for (let index = 0; index < 116; index++) candidate.nodes.push({ id: `large-${index}`, type: "isolated", position: { x: index % 10 * 260, y: 700 + Math.floor(index / 10) * 170 }, values: {}, blocks: {} });
         first.model.propose("Large graph", candidate); first.refresh();
         const shadow = first.root.shadowRoot;
@@ -134,7 +134,7 @@ export async function verifyGraphBrowser(parent, consumer) {
         nextSchema.instanceRules.nodes.a.ports = [
           { id: "in", label: "Input", direction: "input" }, { id: "fresh", label: "Fresh route", direction: "output" }
         ];
-        const candidate = first.model.snapshot.document;
+        const candidate = structuredClone(first.model.snapshot.document);
         candidate.nodes[0].label = ""; candidate.nodes[0].values["Asset.Name"] = "Changed title";
         candidate.nodes[0].position = { x: 100, y: 240 };
         candidate.nodes = [candidate.nodes[1], candidate.nodes[0], ...candidate.nodes.slice(2)];
@@ -240,7 +240,7 @@ export async function verifyGraphBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections[0].id), "edge-1");
       await drag(page, await center(port(page, "a", "ok")), await center(port(page, "c", "in")));
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections.length), before + 1, "saturated port cannot silently replace another route");
-      await expect(page.locator("#one .fg-graph-status")).not.toBeEmpty();
+      await expect(page.locator("#one .fg-graph-status")).toContainText("maximum");
       await expect(port(page, "external", "external-out")).toBeDisabled();
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.connections.length), before);
@@ -375,6 +375,16 @@ export async function verifyGraphBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes.length), 5);
       await page.keyboard.press("Delete");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes.length), 4);
+    });
+
+    await scenario("copy immediately enables the workbench paste command", async page => {
+      const paste = page.locator('#one [data-action="paste"]');
+      await expect(paste).toBeDisabled();
+      await node(page, "a").locator("[data-node-title]").click();
+      await page.locator('#one [data-action="copy"]').click();
+      await expect(paste).toBeEnabled();
+      await paste.click();
+      assert.equal(await page.evaluate(() => first.model.document.nodes.length), 5);
     });
 
     await scenario("clipboard clones a selected subgraph including opaque data and deletion restores atomically", async page => {

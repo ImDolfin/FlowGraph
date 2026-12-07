@@ -1,7 +1,10 @@
 import type { BlockDocument, ConnectionDocument, EditorDocument, EditorSelection, ElementTarget, NodeDocument, PortReference } from "../contracts/document.js";
 import type { FieldSchema } from "../contracts/fields.js";
 import type { JsonPath, JsonValue } from "../contracts/json.js";
-import type { EditorSchema, NodeRules } from "../contracts/schema.js";
+import type { EditorSchema } from "../contracts/schema.js";
+import { getDocumentIndex, getSchemaIndex, rulesFor, type DocumentIndex } from "../core/indexes.js";
+import { FlowGraphError } from "../contracts/error.js";
+import { copyOwned, isOwnedFrozen } from "../core/immutable.js";
 import { allElements, clone, equal, lookup, selectionFor, write, type Mutable } from "./data.js";
 import type { BlockCreationOptions, GraphClipboard, NodeCreationOptions, PasteOptions } from "./types.js";
 
@@ -17,10 +20,11 @@ export class DocumentDraft {
   private requestedIdentity: string | undefined;
   private readonly reserved = new Set<string>();
   private readonly preserved = new Map<string, NodeDocument | ConnectionDocument>();
+  private index: DocumentIndex | undefined;
 
   /** @internal Construct drafts through DocumentModel.transact. */
   constructor(private readonly schema: EditorSchema, document: EditorDocument, selection: EditorSelection, private readonly generate: (kind: "node" | "block" | "connection", occupied: ReadonlySet<string>) => string) {
-    this.document = clone(document);
+    this.document = isOwnedFrozen(document) ? copyOwned(document) as Mutable<EditorDocument> : clone(document);
     this.selection = clone(selection);
   }
 
@@ -33,8 +37,8 @@ export class DocumentDraft {
   /** Creates a schema-defined node and applies only its declared defaults. */
   createNode(type: string, options: NodeCreationOptions = {}): string {
     this.checkActive();
-    const definition = this.schema.nodes.find(item => item.type === type);
-    if (!definition) throw new TypeError("Unknown node definition.");
+    const definition = getSchemaIndex(this.schema).node(type);
+    if (!definition) throw new FlowGraphError("unknown-definition", "Unknown node definition.");
     const node: Mutable<Partial<NodeDocument>> = { id: this.id("node", options.id), type, blocks: {} };
     if (Object.hasOwn(options, "position")) node.position = clone(options.position!);
     if (Object.hasOwn(options, "label")) node.label = options.label;
@@ -42,29 +46,31 @@ export class DocumentDraft {
     if (!Object.hasOwn(node, "values")) node.values = {};
     if (!Object.hasOwn(node, "position")) node.position = null;
     this.document.nodes.push(node as Mutable<NodeDocument>);
+    this.index = undefined;
     return node.id!;
   }
 
   /** Creates a stable connection. Endpoint compatibility is checked on the accepted transaction. */
   createConnection(type: string, source: PortReference, target: PortReference, options: { readonly id?: string } = {}): string {
     this.checkActive();
-    const definition = this.schema.connections.find(item => item.type === type);
-    if (!definition) throw new TypeError("Unknown connection definition.");
+    const definition = getSchemaIndex(this.schema).connection(type);
+    if (!definition) throw new FlowGraphError("unknown-definition", "Unknown connection definition.");
     const connection: Mutable<Partial<ConnectionDocument>> = { id: this.id("connection", options.id), type, source: clone(source), target: clone(target), blocks: {} };
     this.defaults(connection, definition.fields);
     if (!Object.hasOwn(connection, "values")) connection.values = {};
     this.document.connections.push(connection as Mutable<ConnectionDocument>);
+    this.index = undefined;
     return connection.id!;
   }
 
   /** Adds a schema-defined block to an owner slot. Order is its position in that slot. */
   createBlock(owner: OwnerTarget, slot: string, type: string, options: BlockCreationOptions = {}): string {
     this.checkActive();
-    const definition = this.schema.blocks.find(item => item.type === type);
-    if (!definition) throw new TypeError("Unknown block definition.");
+    const definition = getSchemaIndex(this.schema).block(type);
+    if (!definition) throw new FlowGraphError("unknown-definition", "Unknown block definition.");
     const entity = this.owner(owner);
-    const rules = owner.kind === "node" ? rulesFor(this.schema, this.document, entity as NodeDocument)?.blockSlots : this.schema.connections.find(item => item.type === entity.type)?.blockSlots;
-    if (!rules?.some(item => item.id === slot)) throw new TypeError("Unknown block slot.");
+    const rules = owner.kind === "node" ? rulesFor(this.schema, this.document, entity as NodeDocument)?.blockSlots : getSchemaIndex(this.schema).connection(entity.type)?.blockSlots;
+    if (!rules?.some(item => item.id === slot)) throw new FlowGraphError("unknown-slot", "Unknown block slot.");
     const block: Mutable<Partial<BlockDocument>> = { id: this.id("block", options.id), type };
     this.defaults(block, definition.fields);
     if (!Object.hasOwn(block, "values")) block.values = {};
@@ -72,6 +78,7 @@ export class DocumentDraft {
     const index = options.index ?? blocks.length;
     checkIndex(index, blocks.length);
     blocks.splice(index, 0, block as Mutable<BlockDocument>);
+    this.index = undefined;
     return block.id!;
   }
 
@@ -79,7 +86,7 @@ export class DocumentDraft {
   set(target: ElementTarget, path: JsonPath, value: JsonValue): void {
     this.checkActive();
     if (target.kind === "document" && path.length === 1 && path[0] === "id") {
-      if (typeof value !== "string") throw new TypeError("Document identity must be a string.");
+      if (typeof value !== "string") throw new FlowGraphError("invalid-identity", "Document identity must be a string.");
       this.renameDocument(value);
       return;
     }
@@ -91,7 +98,7 @@ export class DocumentDraft {
   renameDocument(id: string): void {
     this.checkActive();
     this.checkEditable({ kind: "document" }, ["id"], true);
-    if (typeof id !== "string" || !id.trim()) throw new TypeError("Document identity must be nonempty.");
+    if (typeof id !== "string" || !id.trim()) throw new FlowGraphError("invalid-identity", "Document identity must be nonempty.");
     this.requestedIdentity = id.trim();
     this.document.id = this.requestedIdentity;
   }
@@ -107,7 +114,7 @@ export class DocumentDraft {
   resetField(target: ElementTarget, fieldId: string): void {
     this.checkActive();
     const field = this.fields(target).find(item => item.id === fieldId);
-    if (!field) throw new TypeError("Unknown field.");
+    if (!field) throw new FlowGraphError("unknown-field", "Unknown field.");
     if (Object.hasOwn(field, "defaultValue")) this.set(target, field.binding, field.defaultValue!);
     else this.unset(target, field.binding);
   }
@@ -115,9 +122,9 @@ export class DocumentDraft {
   /** Changes a known definition while preserving all values, slots and stable identity. Policy owns route effects. */
   changeType(target: Exclude<ElementTarget, { kind: "document" }>, type: string): void {
     this.checkActive();
-    const catalog = target.kind === "node" ? this.schema.nodes : target.kind === "block" ? this.schema.blocks : this.schema.connections;
-    const definition = catalog.find(item => item.type === type);
-    if (!definition) throw new TypeError("Unknown definition.");
+    const schema = getSchemaIndex(this.schema);
+    const definition = target.kind === "node" ? schema.node(type) : target.kind === "block" ? schema.block(type) : schema.connection(type);
+    if (!definition) throw new FlowGraphError("unknown-definition", "Unknown definition.");
     const entity = this.entity(target) as Mutable<NodeDocument | BlockDocument | ConnectionDocument>;
     entity.type = type;
     this.defaults(entity, definition.fields);
@@ -129,6 +136,7 @@ export class DocumentDraft {
     const connection = this.entity({ kind: "connection", id: connectionId }) as Mutable<ConnectionDocument>;
     connection.source = { ...connection.source, ...clone(source) };
     connection.target = { ...connection.target, ...clone(target) };
+    this.index = undefined;
   }
 
   /** Removes an element. Removing a node also removes its incident connections and owned blocks. */
@@ -144,6 +152,7 @@ export class DocumentDraft {
       const location = this.blockLocation(target.id);
       location.blocks.splice(location.index, 1);
     }
+    this.index = undefined;
     this.selection = selectionFor(this.document, this.selection);
   }
 
@@ -154,6 +163,7 @@ export class DocumentDraft {
     checkIndex(index, location.blocks.length - 1);
     const [block] = location.blocks.splice(location.index, 1);
     location.blocks.splice(index, 0, block!);
+    this.index = undefined;
   }
 
   /** Sets detached selection references; nonexistent references are discarded. */
@@ -179,28 +189,31 @@ export class DocumentDraft {
       this.remapBlocks(node);
       this.preserved.set(node.id, clone(node));
       this.document.nodes.push(node);
+      this.index = undefined;
       targets.push({ kind: "node", id: node.id });
     }
     for (const connection of content.connections) {
       // Subgraphs never acquire references to nodes outside the copied fragment.
-      if (!remap.has(connection.source.nodeId) || !remap.has(connection.target.nodeId)) throw new TypeError("Clipboard connections require both endpoints in its node subgraph.");
+      if (!remap.has(connection.source.nodeId) || !remap.has(connection.target.nodeId)) throw new FlowGraphError("invalid-state", "Clipboard connections require both endpoints in its node subgraph.");
       connection.id = this.id("connection");
       connection.source.nodeId = remap.get(connection.source.nodeId)!;
       connection.target.nodeId = remap.get(connection.target.nodeId)!;
       this.remapBlocks(connection);
       this.preserved.set(connection.id, clone(connection));
       this.document.connections.push(connection);
+      this.index = undefined;
       targets.push({ kind: "connection", id: connection.id });
     }
     if (content.blocks.length) {
-      if (!options.owner || options.slot === undefined) throw new TypeError("Standalone blocks need a node/connection owner and slot.");
+      if (!options.owner || options.slot === undefined) throw new FlowGraphError("unknown-slot", "Standalone blocks need a node/connection owner and slot.");
       const owner = this.owner(options.owner);
-      const slots = options.owner.kind === "node" ? rulesFor(this.schema, this.document, owner as NodeDocument)?.blockSlots : this.schema.connections.find(item => item.type === owner.type)?.blockSlots;
-      if (!slots?.some(item => item.id === options.slot)) throw new TypeError("Unknown destination block slot.");
+      const slots = options.owner.kind === "node" ? rulesFor(this.schema, this.document, owner as NodeDocument)?.blockSlots : getSchemaIndex(this.schema).connection(owner.type)?.blockSlots;
+      if (!slots?.some(item => item.id === options.slot)) throw new FlowGraphError("unknown-slot", "Unknown destination block slot.");
       const blocks = this.slot(owner, options.slot);
       for (const block of content.blocks) {
         block.id = this.id("block");
         blocks.push(block);
+        this.index = undefined;
         targets.push({ kind: "block", id: block.id });
       }
     }
@@ -212,16 +225,18 @@ export class DocumentDraft {
   /** Replaces the candidate with a detached document; policy/history still govern publication. */
   replace(document: EditorDocument): void {
     this.checkActive();
-    if (document.id !== this.document.id) throw new TypeError("A transaction cannot change document identity.");
-    this.document = clone(document);
+    const detached = clone(document);
+    if (detached.id !== this.document.id) throw new FlowGraphError("invalid-identity", "A transaction cannot change document identity.");
+    this.document = detached;
+    this.index = undefined;
     this.selection = selectionFor(this.document, this.selection);
   }
 
-  /** @internal Expires this draft and returns its detached candidate. */
+  /** @internal Expires this draft and transfers its owned candidate to the model. */
   finish(): { document: EditorDocument; selection: EditorSelection; preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument>; requestedIdentity?: string } {
     this.checkActive();
     this.active = false;
-    return { document: clone(this.document), selection: clone(this.selection), preserved: new Map(this.preserved), ...(this.requestedIdentity === undefined ? {} : { requestedIdentity: this.requestedIdentity }) };
+    return { document: this.document, selection: this.selection, preserved: new Map(this.preserved), ...(this.requestedIdentity === undefined ? {} : { requestedIdentity: this.requestedIdentity }) };
   }
 
   /** @internal Expires a draft without reading or cloning candidate state. */
@@ -234,23 +249,21 @@ export class DocumentDraft {
   private id(kind: "node" | "block" | "connection", requested?: string): string {
     const occupied = new Set([...this.reserved, ...allElements(this.document).map(item => item.id)]);
     const id = requested ?? this.generate(kind, occupied);
-    if (typeof id !== "string" || !id || occupied.has(id)) throw new TypeError("Element ID must be nonempty and unique.");
+    if (typeof id !== "string" || !id || occupied.has(id)) throw new FlowGraphError("invalid-identity", "Element ID must be nonempty and unique.");
     this.reserved.add(id);
     return id;
   }
 
   private entity(target: ElementTarget): Mutable<Entity> {
-    if (!["document", "node", "connection", "block"].includes(target.kind)) throw new TypeError("Unknown target kind.");
+    if (!["document", "node", "connection", "block"].includes(target.kind)) throw new FlowGraphError("unknown-target", "Unknown target kind.");
     if (target.kind === "document") return this.document;
-    const entity = target.kind === "node" ? this.document.nodes.find(item => item.id === target.id)
-      : target.kind === "connection" ? this.document.connections.find(item => item.id === target.id)
-      : this.blockLocation(target.id).blocks.find(item => item.id === target.id);
-    if (!entity) throw new TypeError("Unknown editing target.");
+    const entity = this.lookupIndex().entity(target) as Mutable<Entity> | undefined;
+    if (!entity) throw new FlowGraphError("unknown-target", "Unknown editing target.");
     return entity;
   }
 
   private owner(target: OwnerTarget): Mutable<NodeDocument | ConnectionDocument> {
-    if (target.kind !== "node" && target.kind !== "connection") throw new TypeError("Blocks require a node or connection owner.");
+    if (target.kind !== "node" && target.kind !== "connection") throw new FlowGraphError("unknown-target", "Blocks require a node or connection owner.");
     return this.entity(target) as Mutable<NodeDocument | ConnectionDocument>;
   }
 
@@ -260,26 +273,22 @@ export class DocumentDraft {
   }
 
   private blockLocation(id: string): { blocks: Mutable<BlockDocument>[]; index: number } {
-    for (const owner of [...this.document.nodes, ...this.document.connections]) {
-      for (const blocks of Object.values(owner.blocks)) {
-        const index = blocks.findIndex(item => item.id === id);
-        if (index >= 0) return { blocks, index };
-      }
-    }
-    throw new TypeError("Unknown block target.");
+    const location = this.lookupIndex().blockLocation(id);
+    if (!location) throw new FlowGraphError("unknown-target", "Unknown block target.");
+    return { blocks: this.owner(location.owner).blocks[location.slot]!, index: location.index };
   }
 
+  private lookupIndex(): DocumentIndex { return this.index ??= getDocumentIndex(this.schema, this.document); }
+
   private fields(target: ElementTarget): readonly FieldSchema[] {
-    if (target.kind === "document") return this.schema.fields;
-    const entity = this.entity(target) as NodeDocument | BlockDocument | ConnectionDocument;
-    const catalog = target.kind === "node" ? this.schema.nodes : target.kind === "block" ? this.schema.blocks : this.schema.connections;
-    return catalog.find(item => item.type === entity.type)?.fields ?? [];
+    this.entity(target);
+    return this.lookupIndex().fields(target);
   }
 
   private checkEditable(target: ElementTarget, path: JsonPath, identityEdit = false): void {
-    if (!path.length || structural.has(String(path[0])) && !identityEdit) throw new TypeError("Use structural editing methods for this property.");
+    if (!path.length || structural.has(String(path[0])) && !identityEdit) throw new FlowGraphError("structural-edit", "Use structural editing methods for this property.");
     for (const field of this.fields(target)) {
-      if (field.readOnly && (isPrefix(path, field.binding) || isPrefix(field.binding, path))) throw new TypeError("Field is read-only.");
+      if (field.readOnly && (isPrefix(path, field.binding) || isPrefix(field.binding, path))) throw new FlowGraphError("read-only-field", "Field is read-only.");
     }
   }
 
@@ -287,7 +296,7 @@ export class DocumentDraft {
     // Parent defaults establish containers before child defaults fill their missing authored values.
     for (const field of [...fields].sort((left, right) => left.binding.length - right.binding.length)) {
       if (Object.hasOwn(field, "defaultValue") && hasTraversableAncestors(entity, field.binding) && !lookup(entity, field.binding).found) {
-        if (!field.binding.length || structural.has(String(field.binding[0]))) throw new TypeError("Defaults cannot replace structural properties.");
+        if (!field.binding.length || structural.has(String(field.binding[0]))) throw new FlowGraphError("structural-edit", "Defaults cannot replace structural properties.");
         write(entity, field.binding, field.defaultValue!);
       }
     }
@@ -313,9 +322,4 @@ function isPrefix(left: JsonPath, right: JsonPath): boolean {
 
 function checkIndex(index: number, maximum: number): void {
   if (!Number.isSafeInteger(index) || index < 0 || index > maximum) throw new RangeError("Invalid block index.");
-}
-
-export function rulesFor(schema: EditorSchema, document: EditorDocument, node: NodeDocument): NodeRules | undefined {
-  if (schema.instanceRules?.documentId === document.id && Object.hasOwn(schema.instanceRules.nodes, node.id)) return schema.instanceRules.nodes[node.id];
-  return schema.nodes.find(item => item.type === node.type)?.rules;
 }

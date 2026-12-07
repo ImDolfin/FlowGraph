@@ -3,6 +3,7 @@ import type { EditorSchema, BlockSlotSchema } from "../../contracts/schema.js";
 import { blockSummary, feedbackFor, selected } from "../presentation.js";
 import { orderChildren, setText } from "./dom.js";
 import type { GraphRenderView } from "./types.js";
+import { getSchemaIndex } from "../../core/indexes.js";
 
 interface SlotElements {
   readonly element: HTMLElement;
@@ -65,13 +66,13 @@ export class BlockSlots {
           element.append(label, up, down, remove, feedback);
           row = { element, label, feedback, up, down }; slot!.blocks.set(block.id, row); slot!.list.append(element);
         }
-        const definition = schema.blocks.find(candidate => candidate.type === block.type);
+        const definition = getSchemaIndex(schema).block(block.type);
         const label = definition?.label || block.type;
         setText(row.label, label); row.label.title = label; row.label.setAttribute("aria-label", `Select block ${label}`);
         row.element.dataset.unsupported = String(!definition);
         row.element.classList.toggle("is-selected", selected(selection, { kind: "block", id: block.id }));
         row.up.disabled = index === 0; row.down.disabled = index === authored.length - 1;
-        const feedback = feedbackFor({ kind: "block", id: block.id }, view.annotations, view.diagnostics);
+        const feedback = feedbackFor({ kind: "block", id: block.id }, view.annotations, view.diagnostics, view.feedback);
         row.label.setAttribute("aria-description", feedback.labels.join(" · "));
         row.element.dataset.tone = feedback.tone; row.element.title = feedback.labels.join(" · ");
         setText(row.feedback, feedback.labels.join(" · ")); row.feedback.hidden = feedback.labels.length === 0;

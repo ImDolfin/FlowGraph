@@ -178,9 +178,9 @@ test("deletion clears dependent selections and undo restores positions, componen
   assert.equal(model.undo(), true);
   assert.deepEqual(model.snapshot.document, document);
   assert.deepEqual(model.snapshot.selection, selection);
-  const detached = model.snapshot;
-  detached.document.nodes[0].position.x = 900;
-  detached.selection.targets.length = 0;
+  const immutable = model.snapshot;
+  assert.throws(() => { immutable.document.nodes[0].position.x = 900; }, TypeError);
+  assert.throws(() => { immutable.selection.targets.length = 0; }, TypeError);
   assert.deepEqual(model.snapshot.document, document);
   assert.deepEqual(model.snapshot.selection, selection);
 });

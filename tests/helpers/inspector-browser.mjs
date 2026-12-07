@@ -66,6 +66,21 @@ export async function verifyInspectorBrowser(parent, consumer) {
       }
     });
 
+    await scenario("retains scalar controls and caret across local and external model changes", async page => {
+      await input(page, "Title").evaluate(control => { window.retainedTitleControl = control; });
+      await input(page, "Title").fill("Retained title");
+      await input(page, "Title").evaluate(control => { control.focus(); control.setSelectionRange(3, 3); });
+      await page.evaluate(() => first.model.transact("External field edit", draft => draft.set({ kind: "node", id: "a" }, ["values", "title"], "External lowercase")));
+      await expect(input(page, "title")).toHaveValue("External lowercase");
+      assert.deepEqual(await input(page, "Title").evaluate(control => ({ same: control === window.retainedTitleControl, focused: control.getRootNode().activeElement === control, caret: control.selectionStart })), { same: true, focused: true, caret: 3 });
+      await page.evaluate(() => first.model.transact("External title edit", draft => draft.set({ kind: "node", id: "a" }, ["values", "Title"], "External title")));
+      await expect(input(page, "Title")).toHaveValue("External title");
+      assert.equal(await input(page, "Title").evaluate(control => control === window.retainedTitleControl), true);
+      await page.evaluate(() => first.model.undo());
+      await expect(input(page, "Title")).toHaveValue("Retained title");
+      assert.equal(await input(page, "Title").evaluate(control => control === window.retainedTitleControl), true);
+    });
+
     await scenario("typed multiselect choices retain their JSON identities", async page => {
       await field(page, "tags").getByRole("checkbox", { name: "Numeric", exact: true }).check();
       const current = (await values(page)).tags;
@@ -125,6 +140,22 @@ export async function verifyInspectorBrowser(parent, consumer) {
       await page.evaluate(() => { first.model.undo(); first.refresh(); });
       assert.equal((await values(page)).delayed, "Before");
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    });
+
+    await scenario("retained delayed and JSON controls accept a previous value after external edits", async page => {
+      await page.evaluate(() => first.model.transact("External values", draft => {
+        draft.set({ kind: "node", id: "a" }, ["values", "delayed"], "External");
+        draft.set({ kind: "node", id: "a" }, ["values", "object"], { nested: [2] });
+      }));
+      await expect(input(page, "delayed")).toHaveValue("External");
+      await input(page, "delayed").fill("Before"); await input(page, "delayed").blur();
+      assert.equal((await values(page)).delayed, "Before");
+      await input(page, "object").fill(JSON.stringify({ nested: [9] }, null, 2)); await input(page, "object").blur();
+      assert.deepEqual((await values(page)).object, { nested: [9] });
+      await input(page, "delayed").fill("Pending");
+      await page.evaluate(() => first.model.transact("Unrelated update", draft => draft.set({ kind: "node", id: "a" }, ["values", "Title"], "Unrelated")));
+      await input(page, "delayed").blur();
+      assert.equal((await values(page)).delayed, "Pending");
     });
 
     await scenario("cloned defaults and direct dependency resets form one undoable transaction", async page => {
@@ -529,8 +560,10 @@ export async function verifyInspectorBrowser(parent, consumer) {
         remountInspector({ fields: [firstField, secondField] });
       });
       await expect.poll(() => page.evaluate(() => pendingOptions.length)).toBe(1);
+      await input(page, "remote").evaluate(control => { window.retainedRemoteControl = control; });
       await page.evaluate(() => pendingOptions[0].resolve({ rows: optionRows }));
       await expect(input(page, "remote").locator("option")).toContainText(["One", "Two"]);
+      assert.equal(await input(page, "remote").evaluate(control => control === window.retainedRemoteControl), true, "option arrival retains the select control");
       await expect(input(page, "code").locator("option")).toContainText(["one", "two"]);
       await choose(input(page, "remote"), "Two");
       assert.equal((await values(page)).remote, 2);

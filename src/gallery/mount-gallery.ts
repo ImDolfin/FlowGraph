@@ -42,7 +42,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   collapse.className = "fg-gallery-collapse"; collapse.textContent = "‹"; collapse.setAttribute("aria-label", "Collapse examples"); collapse.setAttribute("aria-expanded", "true");
   const details = document.createElement("aside"); details.className = "fg-gallery-details"; details.setAttribute("aria-label", "Example details");
   layout.append(cases, preview, details); shadow.append(style, collapse, layout); container.append(root);
-  let workbench: Workbench | null = null, observer: MutationObserver | null = null, disposed = false;
+  let workbench: Workbench | null = null, stopSynchronize: (() => void) | null = null, disposed = false;
   let fitFrame = 0;
   let previewObserver: ResizeObserver | null = null;
   let preset: GalleryPreset | undefined, context: GalleryContext | undefined, tab: "details" | "metadata" = "details";
@@ -60,7 +60,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   };
   const synchronize = (): void => {
     if (!context || !workbench) return;
-    Reflect.set(context, "document", workbench.model.snapshot.document);
+    Reflect.set(context, "document", structuredClone(workbench.model.snapshot.document));
     const entity = getContextEntity(context);
     for (const field of targetSchema()?.fields ?? []) values[field.id] = getGalleryPath(entity, field.binding) ?? null;
     const data = details.querySelector("[data-gallery-data]"); if (data) data.textContent = JSON.stringify(entity && typeof entity === "object" && "values" in entity ? entity.values : entity, null, 2);
@@ -89,7 +89,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   };
   const renderPreview = (): void => {
     if (!context || disposed) return;
-    observer?.disconnect(); workbench?.dispose();
+    stopSynchronize?.(); workbench?.dispose();
     if (options.projectSchema) Reflect.set(context, "schema", options.projectSchema(structuredClone(context.schema), context.target, structuredClone(context.document)));
     workbench = mountWorkbench(preview, { schema: context.schema, document: context.document, dataOptions: options.dataOptions, actions: options.actions, toolbarStart: toolbarSlot });
     workbench.root.dataset.galleryPreview = "";
@@ -101,7 +101,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
       body.append(content);
     }
     workbench.model.select({ targets: [context.target], primary: context.target }); workbench.refresh();
-    observer = new MutationObserver(synchronize); observer.observe(workbench.root.shadowRoot!, { childList: true, subtree: true, attributes: true, characterData: true });
+    stopSynchronize = workbench.on("change", synchronize);
     if (columns) scheduleFit(); else fitPreview();
     synchronize();
   };
@@ -194,7 +194,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   };
   const dispose = (): void => {
     if (disposed) return;
-    disposed = true; observer?.disconnect(); previewObserver?.disconnect();
+    disposed = true; stopSynchronize?.(); previewObserver?.disconnect();
     if (fitFrame && window) window.cancelAnimationFrame(fitFrame);
     fitFrame = 0; workbench?.dispose(); workbench = null;
     if (toolbarSource) {

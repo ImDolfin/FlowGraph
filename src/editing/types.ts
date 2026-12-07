@@ -2,12 +2,21 @@ import type { BlockDocument, ConnectionDocument, EditorDocument, EditorSelection
 import type { Diagnostic, EditPolicy } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
 
-/** Detached state captured after an edit, selection change or history traversal. */
+/** Deeply frozen state captured after an edit, selection change or history traversal. */
 export interface DocumentSnapshot {
   readonly document: EditorDocument;
   readonly schema: EditorSchema;
   readonly selection: EditorSelection;
   readonly changeId: string;
+}
+
+/** One synchronous publication. Rejected edits and unchanged selections do not notify. */
+export interface ModelChange {
+  readonly reason: "transaction" | "undo" | "redo" | "selection" | "replace";
+  /** Authored revision; selection-only publications retain the current identifier. */
+  readonly changeId: string;
+  readonly label?: string;
+  readonly schemaChanged: boolean;
 }
 
 /** Instance-local editing options. Initial authored content is supplied by the integration. */

@@ -23,7 +23,7 @@ export const CUSTOM_PANEL_CSS = `
 .fg-panel-table tr:has(input:checked) { background:var(--panel-active-bg); }
 .fg-panel-layout-group { background:var(--panel-card-bg-light); }
 .fg-panel-empty { color:var(--muted); }
-.fg-panel-table { max-height:calc(var(--execution-timeline-rows,5) * 2.1rem + 2.5rem); }
+.fg-panel-table { max-height:calc(var(--fg-list-rows,var(--execution-timeline-rows,5)) * 2.1rem + 2.5rem); }
 .fg-panel-layout-unboxed { padding:0; border:0; background:transparent; border-radius:0; }
 .fg-panel-layout-row { display:flex; align-items:flex-end; flex-wrap:wrap; gap:.6rem .5rem; margin-bottom:.75rem; }
 .fg-panel-layout-row>h3 { flex-basis:100%; }

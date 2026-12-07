@@ -1,3 +1,5 @@
+import { isTextEditingTarget } from "../ui/dom.js";
+export { isTextEditingTarget } from "../ui/dom.js";
 /** Context for one root-scoped keyboard shortcut. */
 export interface KeyboardShortcutContext {
   readonly isTextInput: boolean;
@@ -15,13 +17,6 @@ export interface KeyboardShortcut {
   readonly preventDefault?: boolean;
   readonly when?: (context: KeyboardShortcutContext, event: KeyboardEvent) => boolean;
   readonly execute: (event: KeyboardEvent, context: KeyboardShortcutContext) => void;
-}
-
-/** Recognizes text controls across document realms without ambient DOM constructors. */
-export function isTextEditingTarget(target: EventTarget | null | undefined): boolean {
-  if (!target || typeof target !== "object") return false;
-  const element = target as HTMLElement;
-  return element.isContentEditable === true || ["INPUT", "TEXTAREA", "SELECT"].includes(String(element.tagName).toUpperCase());
 }
 
 /** Builds a handler; attach it to the owning root instead of the global document. */

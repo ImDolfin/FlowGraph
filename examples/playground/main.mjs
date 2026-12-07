@@ -17,6 +17,7 @@ let jsonKind = "document";
 let pendingReplacement;
 let noticeTimer;
 let stopped = false;
+let stopStatus = () => {};
 
 function notify(message, error = false) {
   const notice = $("#notice");
@@ -65,14 +66,15 @@ function mount(value, previous) {
     ...(previous?.viewport ? { viewport: previous.viewport } : {}),
     preferences: { reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
   });
+  stopStatus();
   editor?.dispose();
   workspace.replaceChildren(host);
   editor = next;
+  stopStatus = editor.on("change", refreshStatus);
   const first = value.nodes.find(node => node.type === "review" || node.type === "validate" || node.type === "classify") ?? value.nodes[0];
   if (first) {
     const target = { kind: "node", id: first.id };
     editor.model.select({ targets: [target], primary: target });
-    editor.refresh();
   }
   const mounted = editor;
   // Wait for the connected workbench's layout and port measurements before fitting.
@@ -244,9 +246,6 @@ $("#import-file").addEventListener("change", async event => {
 });
 
 chooseSample(new URLSearchParams(location.search).get("sample"));
-// DocumentModel exposes detached snapshots, rather than a change subscription.
-// A small application-owned poll keeps counts and save feedback current for all edits.
-const statusTimer = setInterval(refreshStatus, 600);
 window.addEventListener("beforeunload", event => {
   remember();
   if ([...sessions].some(([id, state]) => isDirty(state.document, id))) {
@@ -257,7 +256,6 @@ window.addEventListener("beforeunload", event => {
 window.addEventListener("pagehide", event => {
   if (event.persisted) return;
   stopped = true;
-  clearInterval(statusTimer);
   clearTimeout(noticeTimer);
   editor?.dispose();
 });

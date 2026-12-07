@@ -45,6 +45,15 @@ export async function verifyCustomPanelBrowser(parent, consumer) {
       assert.ok(rect && rect.width > 100 && rect.x >= 0 && rect.x + rect.width <= width);
     }, width);
 
+    await scenario("retains local input identity and caret while detached observations update", async page => {
+      await input(page, "query").evaluate(control => { window.retainedQueryControl = control; });
+      await input(page, "query").fill("Retained query");
+      await input(page, "query").evaluate(control => { control.focus(); control.setSelectionRange(4, 4); });
+      await page.evaluate(() => publishFirst({ sequence: 2, panels: { lookup: { status: "Updated" } } }));
+      assert.deepEqual(await input(page, "query").evaluate(control => ({ same: control === window.retainedQueryControl, focused: control.getRootNode().activeElement === control, caret: control.selectionStart, value: control.value })), { same: true, focused: true, caret: 4, value: "Retained query" });
+      assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    });
+
     for (const width of [600, 1440]) await scenario(`dense horizontal controls keep spacing and events visible at ${width}px`, async page => {
       await page.evaluate(() => {
         const fixture = customPanelFixture(), lookup = fixture.schema.panels.find(panel => panel.id === "lookup");
@@ -468,6 +477,9 @@ export async function verifyCustomPanelBrowser(parent, consumer) {
       await expect(asset.locator("option")).toContainText(["Numeric asset", "Text asset", "Other asset"]);
       await expect(name.locator("option")).toContainText(["Numeric asset", "Text asset", "Other asset"]);
       assert.equal(await page.evaluate(() => optionCalls.filter(entry => entry.owner === "one").length), 1);
+      await asset.evaluate(control => { window.retainedAssetControl = control; control.focus(); });
+      await page.evaluate(() => publishFirst({ sequence: 2, panels: { form: { status: "Updated" } } }));
+      assert.deepEqual(await asset.evaluate(control => ({ same: control === window.retainedAssetControl, focused: control.getRootNode().activeElement === control })), { same: true, focused: true }, "cached options retain their control and native focus across observations");
       const choice = await asset.locator("option").filter({ hasText: "Numeric asset" }).getAttribute("value");
       await asset.selectOption(choice);
       assert.equal(await page.evaluate(() => snapshot("form").state.values.asset), 1);

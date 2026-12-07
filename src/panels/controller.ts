@@ -6,16 +6,21 @@ import type { CustomPanelSchema, PanelAction, PanelLayoutItem, PanelList } from 
 import type { ActionProvider, DataOptionsProvider, OperationProvider, RequestContext } from "../contracts/providers.js";
 import { cloneJson } from "../contracts/serialization.js";
 import type { DocumentModel } from "../editing/document-model.js";
-import { createFieldControl, resizeMultilineControls } from "../inspector/controls.js";
-import { appendControlSuffix, appendFieldHelp, appendFieldMessages, decorateField } from "../inspector/field-frame.js";
-import { appendInspectorLayout } from "../inspector/layout.js";
-import { displayValue, hasMetadata, isFieldVisible, readInspectorPath, resolveInspectorBinding } from "../inspector/metadata.js";
-import { InspectorOptions } from "../inspector/options.js";
+import { EditorServices } from "../services/editor-services.js";
+import { resizeMultilineControls } from "../fields/controls.js";
+import { FieldViewPool } from "../fields/field-view.js";
+import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
+import { appendControlSuffix, appendFieldHelp, appendFieldMessages, decorateField } from "../fields/field-frame.js";
+import { appendInspectorLayout } from "../fields/layout.js";
+import { displayValue, hasMetadata, isFieldVisible, readInspectorPath, resolveInspectorBinding } from "../fields/metadata.js";
+import { InspectorOptions } from "../fields/options.js";
 import { CustomPanelRuntime } from "./runtime.js";
 import type { CustomPanelSnapshot, PanelOperationStatus } from "./types.js";
 
 /** Focused capabilities used to generate one schema-declared panel. */
 export interface CustomPanelControllerOptions {
+  readonly services?: EditorServices;
+  readonly metadataHints?: MetadataHintRegistry;
   readonly dataOptions?: DataOptionsProvider;
   readonly operations?: OperationProvider;
   readonly actions?: ActionProvider;
@@ -41,24 +46,38 @@ export class CustomPanelController {
   private readonly tabs = new Map<string, string>();
   private readonly foldouts = new Map<string, boolean>();
   private readonly layoutGroups = new Map<string, boolean>();
+  private readonly fieldViews = new FieldViewPool();
   private definition: CustomPanelSchema;
   private visible = false;
   private disposed = false;
   private generation = 0;
   private optionsKey = "";
+  private optionsSchema: ReturnType<CustomPanelController["modelSchema"]> | undefined;
+  private readonly lifetime = new AbortController();
+  private refreshQueued = false;
   private ready = false;
 
   /** Mounts generated content without installing transient panel data into the authored graph. */
   constructor(private readonly body: HTMLElement, private readonly model: DocumentModel, definition: CustomPanelSchema, private readonly options: CustomPanelControllerOptions) {
     this.document = body.ownerDocument;
     this.definition = cloneJson(definition);
-    const dataOptions = options.dataOptions ?? (options.operations ? { load: options.operations.invoke.bind(options.operations) } : undefined);
-    this.loader = new InspectorOptions(dataOptions);
-    this.runtime = new CustomPanelRuntime(model, definition, { operations: options.operations, actions: options.actions }, {
+    const services = options.services ?? new EditorServices(options);
+    this.loader = new InspectorOptions(services);
+    this.runtime = new CustomPanelRuntime(model, definition, { services, metadataHints: options.metadataHints }, {
       onChange: () => { if (this.ready) this.render(); },
       onDocumentChange: () => { if (!this.disposed) this.options.onChange(); }
     });
     this.ready = true;
+    this.model.subscribe(() => {
+      if (this.refreshQueued) return;
+      this.refreshQueued = true;
+      queueMicrotask(() => {
+        this.refreshQueued = false;
+        if (this.disposed) return;
+        const definition = this.model.schema.panels.find(panel => panel.id === this.definition.id);
+        if (definition?.kind === "custom") this.sync(definition, this.visible);
+      });
+    }, this.lifetime.signal);
     this.body.classList.add("fg-inspector", "fg-custom-panel");
     this.body.dataset.customPanel = definition.id;
     this.render();
@@ -86,8 +105,8 @@ export class CustomPanelController {
   /** Cancels callbacks and releases the generated content; repeated disposal is safe. */
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; ++this.generation;
-    this.runtime.dispose(); this.loader.dispose(); this.tabs.clear(); this.foldouts.clear(); this.layoutGroups.clear();
+    this.disposed = true; ++this.generation; this.lifetime.abort();
+    this.runtime.dispose(); this.loader.dispose(); this.tabs.clear(); this.foldouts.clear(); this.layoutGroups.clear(); this.fieldViews.dispose();
     this.body.replaceChildren(); this.body.classList.remove("fg-inspector", "fg-custom-panel"); delete this.body.dataset.customPanel;
   }
 
@@ -96,12 +115,12 @@ export class CustomPanelController {
     const generation = ++this.generation;
     const snapshot = this.runtime.snapshot, context = this.runtime.context, model = this.model.snapshot;
     const requestContext: RequestContext = { documentId: model.document.id, changeId: model.changeId, selection: model.selection };
-    const optionsKey = JSON.stringify([requestContext, model.schema, this.visible, this.definition.fields.map(field => field.options?.kind === "operation" ? resolveInspectorBinding(field.options.operation.request, context) : null)]);
-    if (optionsKey !== this.optionsKey) { this.loader.retire(); this.optionsKey = optionsKey; }
+    const optionsKey = JSON.stringify([requestContext, this.visible, this.definition.fields.map(field => field.options?.kind === "operation" ? resolveInspectorBinding(field.options.operation.request, context) : null)]);
+    if (optionsKey !== this.optionsKey || model.schema !== this.optionsSchema) { this.loader.retire(); this.optionsKey = optionsKey; this.optionsSchema = model.schema; }
     const focus = this.captureFocus(), scroll = this.body.scrollTop;
     for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details.fg-inspector-foldout")) this.foldouts.set(details.dataset.inspectorGroup!, details.open);
     for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details[data-panel-layout-group]")) this.layoutGroups.set(details.dataset.panelLayoutGroup!, details.open);
-    this.body.replaceChildren();
+    const previousChildren = [...this.body.childNodes]; this.fieldViews.begin();
     appendFieldMessages(this.body, this.definition.metadata, "TypeInfoBox");
     if (snapshot.error) this.appendError(this.body, snapshot.error);
     const reads = new Map(this.definition.reads.map(read => [read.id, this.read(read.id, read.refresh.includes("manual"), this.status(snapshot.reads, read.id))]));
@@ -123,18 +142,19 @@ export class CustomPanelController {
     if (this.definition.layout) this.appendLayout(this.body, this.definition.layout, fields, lists, actions, reads);
     else {
       const fieldContainer = this.element("div", "fg-inspector-fields");
-      appendInspectorLayout(fieldContainer, { fields: this.definition.fields, context, fieldTarget: snapshot.state, elements: fields, tabs: this.tabs, foldouts: this.foldouts, commit: (field, value) => this.edit(field.id, value, generation, true) });
+      appendInspectorLayout(fieldContainer, { fields: this.definition.fields, context, fieldTarget: snapshot.state, elements: fields, tabs: this.tabs, foldouts: this.foldouts, metadataHints: this.options.metadataHints, commit: (field, value) => this.edit(field.id, value, generation, true) });
       this.body.append(fieldContainer, ...lists.values());
       for (const action of this.definition.actions) if (!action.fieldId) this.body.append(actions.get(action.id)!);
     }
+    this.fieldViews.commit(this.body, previousChildren);
     resizeMultilineControls(this.body); this.body.scrollTop = scroll; this.restoreFocus(focus);
   }
 
   private field(field: FieldSchema, snapshot: CustomPanelSnapshot, context: BindingContext, requestContext: RequestContext, generation: number): HTMLElement {
     const frame = this.element("div", "fg-inspector-field"); frame.dataset.panelField = field.id; frame.dataset.inspectorField = field.id;
-    frame.hidden = !isFieldVisible(field, this.definition.fields, context, snapshot.state);
+    frame.hidden = !isFieldVisible(field, this.definition.fields, context, snapshot.state, this.options.metadataHints);
     const binding = readInspectorPath(snapshot.state, field.binding), value = binding.value;
-    decorateField(frame, field);
+    decorateField(frame, field, this.options.metadataHints);
     const label = this.element("div", "fg-inspector-label"); label.textContent = field.label; label.hidden = hasMetadata(field, "HideLabel"); frame.append(label);
     const content = this.element("div", "fg-inspector-control"); frame.append(content);
     const error = this.element("div", "fg-inspector-error"); error.dataset.panelError = field.id; error.setAttribute("role", "alert"); error.hidden = true;
@@ -142,15 +162,14 @@ export class CustomPanelController {
     if (binding.error) showError(`Field unavailable: ${binding.error} Panel data is preserved.`);
     const renderControl = (items?: readonly OptionItem[], unavailable = false): void => {
       if (!this.current(generation)) return;
-      content.replaceChildren();
-      content.append(createFieldControl(this.document, { field, value, items, commit: value => this.edit(field.id, value, generation), error: showError }));
+      const previous = [...content.childNodes];
+      content.append(this.fieldViews.control(this.document, field.id, { field, value, items, enabled: this.runtime.fieldEditable(field.id), unavailable, commit: value => this.edit(field.id, value, generation), error: showError }));
       appendControlSuffix(content, field);
-      const enabled = this.runtime.fieldEditable(field.id) && frame.dataset.inspectorGroupDisabled !== "true";
-      for (const input of content.querySelectorAll<HTMLInputElement>("input,button,textarea,select")) input.disabled = !enabled || unavailable || input.dataset.inspectorIntrinsicDisabled === "true";
-      if (field.required) for (const input of content.querySelectorAll<HTMLInputElement>("input,textarea,select")) input.required = true;
+      if (content.isConnected) this.fieldViews.commit(content, previous);
       resizeMultilineControls(content);
     };
-    renderControl(undefined, field.options?.kind === "operation"); appendFieldHelp(frame, field);
+    const cachedItems = field.options?.kind === "operation" && !binding.error ? this.loader.peek(field.options, this.model.schema, context, requestContext) : undefined;
+    renderControl(cachedItems, field.options?.kind === "operation" && cachedItems === undefined); appendFieldHelp(frame, field);
     const fieldActions = this.element("div", "fg-inspector-field-actions");
     if (field.showReset !== false && field.binding[0] === "values" && (Object.hasOwn(field, "defaultValue") || value !== undefined)) {
       const reset = this.button(`Reset ${field.label}`, () => {
@@ -273,6 +292,7 @@ export class CustomPanelController {
   }
 
   private status(statuses: Readonly<Record<string, PanelOperationStatus>>, id: string): PanelOperationStatus { return Object.hasOwn(statuses, id) ? statuses[id]! : { status: "idle" }; }
+  private modelSchema() { return this.model.snapshot.schema; }
   private appendError(parent: HTMLElement, message: string): void { const error = this.element("div", "fg-inspector-error"); error.dataset.panelError = ""; error.setAttribute("role", "alert"); error.textContent = message; parent.append(error); }
   private element<K extends keyof HTMLElementTagNameMap>(tag: K, className = ""): HTMLElementTagNameMap[K] { const element = this.document.createElement(tag); element.className = className; return element; }
   private button(label: string, activate: () => void): HTMLButtonElement { const button = this.element("button"); button.type = "button"; button.textContent = label; button.setAttribute("aria-label", label); button.addEventListener("click", activate); return button; }

@@ -95,7 +95,7 @@ const workbenches = new Map(["review", "comparison"].map(id => {
 }));
 for (const workbench of workbenches.values()) {
   const target = { kind: "node", id: "review" };
-  workbench.model.select({ targets: [target], primary: target }); workbench.refresh();
+  workbench.model.select({ targets: [target], primary: target });
 }
 workbenches.get("review").setAnnotations([{ target: { kind: "node", id: "review" }, tone: "info", label: "Needs review" }]);
 workbenches.get("review").setDiagnostics([{ target: { kind: "block", id: "check-1" }, severity: "warning", code: "review-note", message: "Confirm the review evidence." }]);
@@ -114,13 +114,13 @@ function updateStatus() {
 for (const button of document.querySelectorAll("[data-instance-action]")) button.addEventListener("click", () => {
   const workbench = workbenches.get(button.dataset.instanceId);
   if (button.dataset.instanceAction === "fit") workbench.fitGraph();
-  else if (button.dataset.instanceAction === "undo") { workbench.model.undo(); workbench.refresh(); }
+  else if (button.dataset.instanceAction === "undo") { workbench.model.undo(); }
   else {
     const node = workbench.model.snapshot.document.nodes.find(node => node.id === "review");
     if (!node) return;
     const current = node.values["Asset.Name"];
     workbench.model.transact("Rename example asset", draft => draft.set({ kind: "node", id: "review" }, ["values", "Asset.Name"], current === "Valve assembly" ? "Valve assembly · edited" : "Valve assembly"));
-    workbench.refresh();
+
   }
   updateStatus();
 });
@@ -131,10 +131,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   for (const [id, workbench] of workbenches) if (viewsToFit.has(id)) workbench.fitGraph();
 }));
 updateStatus();
-const statusTimer = setInterval(updateStatus, 500);
+const stopStatus = [...workbenches.values()].map(workbench => workbench.on("change", updateStatus));
 window.addEventListener("pagehide", event => {
   if (event.persisted) return;
   disposed = true;
-  clearInterval(statusTimer);
+  for (const stop of stopStatus) stop();
   for (const workbench of workbenches.values()) workbench.dispose();
 });
