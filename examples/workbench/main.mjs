@@ -23,22 +23,22 @@ const schema = {
       ],
       actions: [{ id: "mark-reviewed", label: "Mark reviewed", operation: { operationId: "review.mark", request: { source: "target", path: ["id"] } } }],
       rules: {
-        ports: [{ id: "in", label: "Input", direction: "input" }, { id: "ready", label: "Ready", direction: "output", connectionTypes: ["link"] }],
+        ports: [{ id: "in", label: "Asset", direction: "input" }, { id: "ready", label: "Ready", direction: "output", connectionTypes: ["link"] }],
         blockSlots: [{ id: "checks", label: "Checks", allowedTypes: ["note", "check"], maxItems: 4 }]
       },
-      appearance: { title: ["values", "Asset.Name"], subtitle: ["values", "summary"], badges: [["values", "priority"]] }
+      appearance: { title: ["values", "Asset.Name"], badges: [["values", "priority"]] }
     },
     {
       type: "decision", label: "Decision", category: "Workspace", fields: [],
       rules: {
-        ports: [{ id: "in", label: "Input", direction: "input" }, { id: "accept", label: "Accepted", direction: "output" }, { id: "revise", label: "Revise", direction: "output" }],
+        ports: [{ id: "in", label: "Review", direction: "input" }, { id: "accept", label: "Accepted", direction: "output" }, { id: "revise", label: "Revise", direction: "output" }],
         blockSlots: [{ id: "checks", label: "Checks", allowedTypes: ["check"] }]
       },
       appearance: {}
     },
     {
       type: "archive", label: "Archive", category: "Workspace", fields: [],
-      rules: { ports: [{ id: "in", label: "Input", direction: "input" }], blockSlots: [{ id: "notes", label: "Notes", allowedTypes: ["note"] }] },
+      rules: { ports: [{ id: "in", label: "Entry", direction: "input" }], blockSlots: [{ id: "notes", label: "Notes", allowedTypes: ["note"] }] },
       appearance: {}
     }
   ],

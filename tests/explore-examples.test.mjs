@@ -142,3 +142,122 @@ test("multiple workspaces retain separate edits and undo histories", async () =>
     await expect(comparison.locator("[data-instance-asset]")).toHaveText("Valve assembly · edited");
   } finally { await page.close(); }
 });
+
+test("multiple workspaces keep port icons inside side rails and disclose external labels independently", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const workspaces = ["review", "comparison"].map(id => page.locator(`[data-instance="${id}"]`));
+  const nodes = workspace => workspace.locator("[data-graph-node]");
+  const primary = workspace => workspace.locator('[data-graph-node][data-node-id="review"]');
+  const authoringState = async workspace => ({
+    nodes: await nodes(workspace).evaluateAll(cards => cards.map(card => ({
+      id: card.dataset.nodeId, position: card.style.transform,
+      title: card.querySelector("[data-node-title]").textContent,
+      selected: card.classList.contains("is-selected"), marked: card.classList.contains("is-marked")
+    }))),
+    inspectorTargets: await workspace.locator("[data-inspector-target]").evaluateAll(elements => elements.map(element => element.dataset.inspectorTarget)),
+    undoDisabled: await workspace.locator('[data-instance-action="undo"]').isDisabled()
+  });
+  const icons = card => card.locator("[data-port-id]").evaluateAll(elements => elements.map(element => {
+    const box = element.getBoundingClientRect(), owner = element.closest("[data-graph-node]").getBoundingClientRect();
+    return { id: element.dataset.portId, x: box.x - owner.x, y: box.y - owner.y, width: box.width, height: box.height };
+  }));
+  const assertStableIcons = (before, after) => {
+    assert.deepEqual(after.map(icon => icon.id), before.map(icon => icon.id));
+    after.forEach((icon, index) => {
+      for (const key of ["x", "y", "width", "height"]) assert.ok(Math.abs(icon[key] - before[index][key]) <= 1, `${icon.id} ${key} stays fixed while revealing a label`);
+    });
+  };
+  const assertRailLayout = async workspace => {
+    const cards = await nodes(workspace).evaluateAll(elements => elements.map(card => {
+      const rect = element => { const box = element.getBoundingClientRect(); return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height }; };
+      const main = card.querySelector(".fg-node-main");
+      return {
+        id: card.dataset.nodeId, card: rect(card), header: rect(card.querySelector(".fg-node-header")), main: main.checkVisibility() ? rect(main) : null,
+        rows: [...card.querySelectorAll(".fg-port-row")].map(row => {
+          const icon = row.querySelector("[data-port-id]"), label = [...row.querySelectorAll(".fg-port-label-short,.fg-port-label-full")].find(element => element.checkVisibility());
+          return { id: icon.dataset.portId, direction: icon.dataset.portDirection, icon: rect(icon), rail: rect(row.closest(".fg-inputs,.fg-outputs")), label: label ? rect(label) : null,
+            short: row.querySelector(".fg-port-label-short").textContent, full: row.querySelector(".fg-port-label-full").textContent,
+            iconText: icon.textContent.trim(), glyph: getComputedStyle(icon, "::before").content, accessible: icon.getAttribute("aria-label") };
+        })
+      };
+    }));
+    const intersects = (left, right) => Math.min(left.right, right.right) - Math.max(left.left, right.left) > 1 && Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top) > 1;
+    for (const card of cards) for (const row of card.rows) {
+      const message = `${card.id}/${row.id}`;
+      assert.equal(row.short, `${Array.from(row.full)[0]}..`, `${message} uses its first character and two dots`);
+      assert.equal(row.iconText, "", `${message} separates its label from its icon`);
+      assert.ok(["none", "normal"].includes(row.glyph), `${message} uses a plain circle without an output chevron`);
+      assert.ok(row.accessible.includes(row.full), `${message} retains its full accessible name`);
+      assert.ok(Math.abs(row.icon.width - row.icon.height) <= 1, `${message} retains a circular icon`);
+      for (const bounds of [card.card, row.rail]) assert.ok(row.icon.left >= bounds.left - 1 && row.icon.right <= bounds.right + 1 && row.icon.top >= bounds.top - 1 && row.icon.bottom <= bounds.bottom + 1, `${message} icon stays inside its card and rail`);
+      assert.equal(intersects(row.icon, card.header), false, `${message} leaves the title and identity clear`);
+      if (card.main) assert.equal(intersects(row.icon, card.main), false, `${message} leaves the node content clear`);
+      assert.ok(row.label, `${message} has a visible label`);
+      assert.ok(Math.abs((row.label.top + row.label.bottom) / 2 - (row.icon.top + row.icon.bottom) / 2) <= 1, `${message} label centers on its port`);
+      if (row.direction === "input") assert.ok(row.label.right <= card.card.left + 1, `${message} labels the left rail outside the card`);
+      else assert.ok(row.label.left >= card.card.right - 1, `${message} labels the right rail outside the card`);
+    }
+  };
+  try {
+    await page.goto(`${base}workbench/index.html`);
+    for (const workspace of workspaces) await expect(nodes(workspace)).toHaveCount(3);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const workspace of workspaces) {
+      await expect(primary(workspace).locator(".fg-node-subtitle")).toBeHidden();
+      await expect(workspace.locator(".fg-inputs .fg-port-label-full")).toHaveText(["Asset", "Review", "Entry"]);
+      await expect(workspace.locator(".fg-inputs .fg-port-label-short")).toHaveText(["A..", "R..", "E.."]);
+      await expect(workspace.getByRole("textbox", { name: "Summary", exact: true })).toHaveValue("Inspect the supporting evidence");
+    }
+    const initial = await Promise.all(workspaces.map(authoringState));
+    assert.ok(initial.every(state => state.undoDisabled), "both real examples begin without authored history");
+    for (const [index, workspace] of workspaces.entries()) {
+      const card = primary(workspace), toggle = card.locator("[data-node-port-toggle]");
+      await card.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      await expect(card).toHaveAttribute("data-ports-expanded", "false");
+      await assertRailLayout(workspace);
+      for (const rail of ["fg-inputs", "fg-outputs"]) {
+        const row = card.locator(`.${rail} .fg-port-row`).first(), short = row.locator(".fg-port-label-short"), full = row.locator(".fg-port-label-full");
+        const beforeHover = await icons(card);
+        await expect(short).toBeVisible(); await expect(full).toBeHidden();
+        const shortBounds = await short.boundingBox();
+        assert.ok(shortBounds);
+        await page.mouse.move(shortBounds.x + shortBounds.width / 2, shortBounds.y + shortBounds.height / 2);
+        await expect(full).toBeVisible(); assertStableIcons(beforeHover, await icons(card));
+        await page.mouse.move(0, 0);
+        await row.locator("[data-port-id]").focus();
+        await expect(full).toBeVisible(); assertStableIcons(beforeHover, await icons(card));
+        await toggle.focus();
+      }
+      await toggle.focus(); await toggle.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(card).toHaveAttribute("data-ports-expanded", "true");
+      assert.equal(await card.locator(".fg-port-label-full").evaluateAll(labels => labels.every(label => label.checkVisibility())), true, "one header control expands every input and output label");
+      await expect(primary(workspaces[1 - index])).toHaveAttribute("data-ports-expanded", "false");
+      await assertRailLayout(workspace);
+      await toggle.press("Space");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(card).toHaveAttribute("data-ports-expanded", "false");
+      assert.equal(await card.locator(".fg-port-label-full").evaluateAll(labels => labels.every(label => !label.checkVisibility())), true, "keyboard folding restores abbreviated labels");
+    }
+    assert.deepEqual(await Promise.all(workspaces.map(authoringState)), initial, "hover, focus and disclosure preserve authored positions, selection and independent histories");
+    const review = workspaces[0], comparison = workspaces[1];
+    await primary(review).locator("[data-node-port-toggle]").click();
+    await review.getByRole("button", { name: "Try an edit", exact: true }).click();
+    await expect(review.locator("[data-instance-asset]")).toHaveText("Valve assembly · edited");
+    await expect(primary(review)).toHaveAttribute("data-ports-expanded", "true");
+    await expect(primary(comparison)).toHaveAttribute("data-ports-expanded", "false");
+    await review.locator('[data-instance-action="undo"]').click();
+    await expect(review.locator("[data-instance-asset]")).toHaveText("Valve assembly");
+    await expect(primary(review)).toHaveAttribute("data-ports-expanded", "true");
+    await review.getByRole("button", { name: "Fit graph", exact: true }).click();
+    await expect.poll(() => review.locator(".fg-graph-surface").evaluate(surface => {
+      const bounds = surface.getBoundingClientRect();
+      const labels = [...surface.querySelectorAll(".fg-port-label-short,.fg-port-label-full")].filter(label => label.checkVisibility());
+      return labels.length > 0 && labels.every(label => { const box = label.getBoundingClientRect(); return box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1; });
+    })).toBe(true);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});

@@ -6,11 +6,25 @@ import { orderChildren, setText } from "./dom.js";
 import type { GraphRenderView, RenderPort } from "./types.js";
 import { getSchemaIndex } from "../../core/indexes.js";
 
+const labelGraphemes = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined;
+
+function abbreviatedPortLabel(value: string): string {
+  const first = labelGraphemes ? labelGraphemes.segment(value)[Symbol.iterator]().next().value?.segment : Array.from(value)[0];
+  return `${first ?? ""}..`;
+}
+
 /** One keyed card; content updates retain its element and unchanged port controls. */
 export class NodeCard {
   readonly element: HTMLElement;
   /** Content signature used to retire cached measurements when card geometry can change. */
-  measureKey = "";
+  get measureKey(): string { return `${this.contentKey}:${this.expandedPorts}`; }
+  /** Instance UI state; no authored value or history entry is changed. */
+  get portsExpanded(): boolean { return this.expandedPorts; }
+  private contentKey = "";
+  private expandedPorts: boolean;
+  private layoutQueued = false;
+  private labelPresentationQueued = false;
+  private readonly portLabelsToggle: HTMLButtonElement;
   private readonly title: HTMLElement;
   private readonly identity: HTMLElement;
   private readonly subtitle: HTMLElement;
@@ -24,10 +38,14 @@ export class NodeCard {
   private readonly outputs: HTMLElement;
   private readonly slots: BlockSlots;
   private readonly ports = new Map<string, HTMLButtonElement>();
+  private readonly portRows = new Map<string, HTMLElement>();
+  private readonly portLabels = new Map<string, { readonly short: HTMLElement; readonly full: HTMLElement }>();
 
-  constructor(private readonly document: Document, id: string) {
+  constructor(private readonly document: Document, id: string, private readonly onLayoutChange?: () => void, portsExpanded = false, private readonly onLabelPresentationChange?: () => void) {
+    this.expandedPorts = portsExpanded;
     this.element = document.createElement("article"); this.element.className = "fg-node"; this.element.dataset.nodeId = id; this.element.dataset.graphNode = "";
     this.element.tabIndex = 0; this.element.setAttribute("role", "group");
+    this.element.dataset.portsExpanded = String(portsExpanded);
     const header = document.createElement("header"); header.className = "fg-node-header";
     const titleStack = document.createElement("div"); titleStack.className = "fg-node-title";
     const titleLine = document.createElement("div"); titleLine.className = "fg-node-title-line";
@@ -40,13 +58,25 @@ export class NodeCard {
     this.feedback = document.createElement("div"); this.feedback.className = "fg-node-feedback";
     this.inputs = document.createElement("div"); this.inputs.className = "fg-inputs";
     this.outputs = document.createElement("div"); this.outputs.className = "fg-outputs";
-    titleLine.append(this.inputs, this.feedbackDot, this.title); titleStack.append(titleLine, this.identity); header.append(titleStack);
+    this.portLabelsToggle = document.createElement("button"); this.portLabelsToggle.type = "button"; this.portLabelsToggle.className = "fg-port-label-toggle"; this.portLabelsToggle.dataset.nodePortToggle = "";
+    this.portLabelsToggle.setAttribute("aria-expanded", String(portsExpanded)); this.portLabelsToggle.textContent = portsExpanded ? "▾" : "▸";
+    this.portLabelsToggle.addEventListener("click", event => { event.stopPropagation(); this.togglePorts(); });
+    titleLine.append(this.feedbackDot, this.title, this.portLabelsToggle); titleStack.append(titleLine, this.identity); header.append(titleStack);
     this.body = document.createElement("div"); this.body.className = "fg-node-body";
     this.slots = new BlockSlots(document, { kind: "node", id });
     this.main = document.createElement("div"); this.main.className = "fg-node-main";
     this.main.append(this.badges, this.slots.element, this.blockOverflow, this.subtitle);
-    this.body.append(this.main, this.outputs);
+    this.body.append(this.inputs, this.main, this.outputs);
     this.element.append(header, this.body, this.feedback);
+  }
+
+  /** Expands or folds every port label while retaining all keyed port buttons. */
+  togglePorts(): void {
+    this.expandedPorts = !this.expandedPorts;
+    this.element.dataset.portsExpanded = String(this.expandedPorts);
+    this.portLabelsToggle.setAttribute("aria-expanded", String(this.expandedPorts));
+    this.portLabelsToggle.textContent = this.expandedPorts ? "▾" : "▸";
+    this.updateToggleLabel(); this.notifyLayoutChange();
   }
 
   update(node: NodeDocument, schema: EditorSchema, selection: EditorSelection, position: Point, ports: readonly RenderPort[], slots: readonly BlockSlotSchema[], view: GraphRenderView): void {
@@ -65,6 +95,9 @@ export class NodeCard {
     this.body.classList.toggle("fg-node-body--no-outputs", outputCount === 0);
     this.outputs.hidden = outputCount === 0;
     this.inputs.hidden = !ports.some(port => port.direction === "input");
+    this.portLabelsToggle.hidden = ports.length === 0;
+    this.updateToggleLabel();
+    this.body.classList.toggle("fg-node-body--no-inputs", this.inputs.hidden);
     this.element.setAttribute("aria-label", `Node ${display.title}`);
     this.element.dataset.unsupported = String(!definition);
     const primary = selection.primary;
@@ -89,32 +122,62 @@ export class NodeCard {
     this.badges.hidden = display.badges.length === 0;
     const feedback = feedbackFor({ kind: "node", id: node.id }, view.annotations, view.diagnostics, view.feedback);
     const { position: _position, ...content } = node;
-    this.measureKey = JSON.stringify([content, definition, ports, slots, feedback]);
+    this.contentKey = JSON.stringify([content, definition, ports, slots, feedback]);
     this.element.dataset.tone = feedback.tone; this.feedback.hidden = feedback.labels.length === 0;
     setText(this.feedback, feedback.labels.join(" · ")); this.feedback.title = feedback.labels.join(" · ");
     this.feedbackDot.hidden = feedback.labels.length === 0; this.feedbackDot.dataset.tone = feedback.tone;
     this.feedbackDot.title = feedback.labels.join(" · "); this.feedbackDot.setAttribute("aria-label", this.feedbackDot.title);
     const portIds = new Set(ports.map(port => port.id));
-    for (const [id, element] of this.ports) if (!portIds.has(id)) { element.remove(); this.ports.delete(id); }
+    for (const id of this.ports.keys()) if (!portIds.has(id)) { this.portRows.get(id)?.remove(); this.ports.delete(id); this.portRows.delete(id); this.portLabels.delete(id); }
     for (const port of ports) {
       let element = this.ports.get(port.id);
       if (!element) {
         element = this.document.createElement("button"); element.type = "button"; element.className = "fg-port";
         element.dataset.portId = port.id; this.ports.set(port.id, element);
-        (port.direction === "input" ? this.inputs : this.outputs).append(element);
+        const row = this.document.createElement("div"); row.className = "fg-port-row"; this.portRows.set(port.id, row);
+        const label = this.document.createElement("span"); label.className = "fg-port-label"; label.dataset.portLabel = port.id; label.setAttribute("aria-hidden", "true");
+        const short = this.document.createElement("span"); short.className = "fg-port-label-short";
+        const full = this.document.createElement("span"); full.className = "fg-port-label-full";
+        label.append(short, full); this.portLabels.set(port.id, { short, full });
+        const button = element;
+        label.addEventListener("pointerdown", event => event.stopPropagation());
+        label.addEventListener("click", event => { event.stopPropagation(); button.focus({ preventScroll: true }); });
+        for (const type of ["pointerenter", "pointerleave", "focusin", "focusout"]) row.addEventListener(type, () => this.notifyLabelPresentationChange());
+        row.append(element, label);
+        (port.direction === "input" ? this.inputs : this.outputs).append(row);
       }
       element.dataset.portDirection = port.direction; element.dataset.unsupported = String(Boolean(port.unsupported));
+      this.portRows.get(port.id)!.dataset.portDirection = port.direction;
       element.disabled = Boolean(port.unsupported);
-      setText(element, port.direction === "input" ? "" : port.label); element.title = `${port.direction === "input" ? "Input" : "Output"}: ${port.label}`;
+      const label = this.portLabels.get(port.id)!;
+      setText(label.short, abbreviatedPortLabel(port.label)); setText(label.full, port.label);
+      element.title = `${port.direction === "input" ? "Input" : "Output"}: ${port.label}`;
       element.setAttribute("aria-label", `${port.direction === "input" ? "Input" : "Output"} ${port.label} on ${display.title}`);
       element.classList.toggle("is-pending-source", view.pendingConnection?.source.nodeId === node.id && view.pendingConnection.source.portId === port.id);
     }
-    orderChildren(this.inputs, ports.filter(port => port.direction === "input").map(port => this.ports.get(port.id)!));
-    orderChildren(this.outputs, ports.filter(port => port.direction === "output").map(port => this.ports.get(port.id)!));
+    orderChildren(this.inputs, ports.filter(port => port.direction === "input").map(port => this.portRows.get(port.id)!));
+    orderChildren(this.outputs, ports.filter(port => port.direction === "output").map(port => this.portRows.get(port.id)!));
     this.slots.update(node.blocks, slots, schema, selection, view);
     const blocks = Object.values(node.blocks).flat();
     this.blockOverflow.hidden = blocks.length <= 2;
     setText(this.blockOverflow, `+${Math.max(0, blocks.length - 2)} more`);
     this.blockOverflow.title = blocks.map(block => getSchemaIndex(schema).block(block.type)?.label ?? block.type).join(", ");
+  }
+
+  private updateToggleLabel(): void {
+    const label = `${this.expandedPorts ? "Fold" : "Expand"} port labels on ${this.title.textContent ?? "node"}`;
+    this.portLabelsToggle.setAttribute("aria-label", label); this.portLabelsToggle.title = label;
+  }
+
+  private notifyLayoutChange(): void {
+    if (this.layoutQueued) return;
+    this.layoutQueued = true;
+    queueMicrotask(() => { this.layoutQueued = false; if (this.element.isConnected) this.onLayoutChange?.(); });
+  }
+
+  private notifyLabelPresentationChange(): void {
+    if (!this.onLabelPresentationChange || this.labelPresentationQueued) return;
+    this.labelPresentationQueued = true;
+    queueMicrotask(() => { this.labelPresentationQueued = false; if (this.element.isConnected) this.onLabelPresentationChange?.(); });
   }
 }

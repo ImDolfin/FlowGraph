@@ -665,7 +665,7 @@ export class GraphController {
 
   private fitInternal(selectionOnly: boolean): void {
     const bounds = selectionOnly
-      ? this.selectedNodeIds().flatMap(id => { const rect = this.renderer.nodeBounds(id); return rect ? [rect] : []; })
+      ? this.renderer.contentBounds(new Set(this.selectedNodeIds()))
       : this.renderer.contentBounds();
     if (!bounds.length) return;
     const left = Math.min(...bounds.map(rect => rect.left)), top = Math.min(...bounds.map(rect => rect.top));

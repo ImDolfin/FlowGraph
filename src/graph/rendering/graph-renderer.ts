@@ -44,6 +44,11 @@ export class GraphRenderer {
   private readonly nodesElement: HTMLElement;
   private readonly svgElement: SVGSVGElement;
   private readonly hitSvgElement: SVGSVGElement;
+  private readonly definitions: SVGDefsElement;
+  private readonly labelMask: SVGMaskElement;
+  private readonly labelMaskBackground: SVGRectElement;
+  private readonly labelMaskFeather: SVGFilterElement;
+  private readonly labelMasks = new Map<string, SVGGElement>();
   private readonly empty: HTMLElement;
   private readonly documentFeedback: HTMLElement;
   private readonly pending: SVGGElement;
@@ -51,6 +56,7 @@ export class GraphRenderer {
   private readonly pendingRing: SVGCircleElement;
   private readonly pendingLabel: SVGTextElement;
   private readonly nodes = new Map<string, NodeCard>();
+  private readonly expandedPorts = new Set<string>();
   private readonly connections = new Map<string, ConnectionElements>();
   private readonly bounds = new Map<string, GraphRect>();
   private readonly anchors = new Map<string, Map<string, Point>>();
@@ -79,9 +85,21 @@ export class GraphRenderer {
     this.nodesElement = this.document.createElement("div"); this.nodesElement.className = "fg-nodes";
     this.svgElement = this.svg("svg"); this.svgElement.classList.add("fg-connections"); this.svgElement.dataset.graphConnections = "";
     this.hitSvgElement = this.svg("svg"); this.hitSvgElement.classList.add("fg-connections", "fg-connection-hits"); this.hitSvgElement.setAttribute("aria-hidden", "true");
+    this.definitions = this.svg("defs");
+    this.labelMask = this.svg("mask"); this.labelMask.id = `fg-port-labels-${Math.random().toString(36).slice(2)}`;
+    this.labelMask.setAttribute("maskUnits", "userSpaceOnUse"); this.labelMask.setAttribute("mask-type", "luminance");
+    this.labelMaskFeather = this.svg("filter"); this.labelMaskFeather.id = `${this.labelMask.id}-feather`;
+    this.labelMaskFeather.setAttribute("filterUnits", "objectBoundingBox");
+    this.labelMaskFeather.setAttribute("x", "-25%"); this.labelMaskFeather.setAttribute("y", "-25%");
+    this.labelMaskFeather.setAttribute("width", "150%"); this.labelMaskFeather.setAttribute("height", "150%");
+    this.labelMaskFeather.setAttribute("color-interpolation-filters", "sRGB");
+    const feather = this.svg("feGaussianBlur"); feather.setAttribute("stdDeviation", "0.8"); this.labelMaskFeather.append(feather);
+    this.labelMaskBackground = this.svg("rect"); this.labelMaskBackground.setAttribute("fill", "white");
+    this.labelMask.append(this.labelMaskBackground); this.definitions.append(this.labelMaskFeather, this.labelMask); this.svgElement.append(this.definitions);
     this.empty = this.document.createElement("div"); this.empty.className = "fg-graph-empty"; this.empty.textContent = "No nodes. Add a node to begin.";
     this.documentFeedback = this.document.createElement("div"); this.documentFeedback.className = "fg-document-feedback";
     this.pending = this.svg("g"); this.pending.classList.add("fg-pending-connection"); this.pending.dataset.graphPending = "";
+    this.pending.setAttribute("mask", `url(#${this.labelMask.id})`);
     this.pendingPath = this.svg("path"); this.pendingPath.dataset.pendingConnection = ""; this.pendingRing = this.svg("circle"); this.pendingRing.setAttribute("r", "5"); this.pendingLabel = this.svg("text");
     this.pending.append(this.pendingPath, this.pendingRing, this.pendingLabel); this.pending.style.display = "none";
     this.svgElement.append(this.pending);
@@ -108,6 +126,7 @@ export class GraphRenderer {
     if (![view.viewport.x, view.viewport.y, view.viewport.scale].every(Number.isFinite) || view.viewport.scale <= 0) throw new TypeError("Graph viewport must contain finite coordinates and a positive scale.");
     this.viewport = { ...view.viewport };
     this.viewportElement.style.transform = `translate(${this.viewport.x}px, ${this.viewport.y}px) scale(${this.viewport.scale})`;
+    this.updateLabelMaskViewport();
     if (view.annotations !== this.feedbackAnnotations || view.diagnostics !== this.feedbackDiagnostics) {
       this.feedbackAnnotations = view.annotations; this.feedbackDiagnostics = view.diagnostics;
       this.feedback = indexFeedback(view.annotations, view.diagnostics);
@@ -124,10 +143,13 @@ export class GraphRenderer {
     }
     this.marksKey = marksKey;
     const nodeIds = new Set(document.nodes.map(node => node.id));
-    for (const [id, card] of this.nodes) if (!nodeIds.has(id)) { this.observer?.unobserve(card.element); card.element.remove(); this.nodes.delete(id); this.bounds.delete(id); this.anchors.delete(id); this.basePositions.delete(id); this.currentPositions.delete(id); this.measureKeys.delete(id); this.dirtyMeasurements.delete(id); }
+    for (const [id, card] of this.nodes) if (!nodeIds.has(id)) { this.observer?.unobserve(card.element); card.element.remove(); this.nodes.delete(id); this.bounds.delete(id); this.anchors.delete(id); this.basePositions.delete(id); this.currentPositions.delete(id); this.measureKeys.delete(id); this.dirtyMeasurements.delete(id); this.labelMasks.get(id)?.remove(); this.labelMasks.delete(id); }
     document.nodes.forEach((node, index) => {
       let card = this.nodes.get(node.id);
-      if (!card) { card = new NodeCard(this.document, node.id); this.nodes.set(node.id, card); this.nodesElement.append(card.element); this.observer?.observe(card.element); }
+      if (!card) {
+        card = new NodeCard(this.document, node.id, () => this.cardLayoutChanged(node.id), this.expandedPorts.has(node.id), () => this.updateLabelMask(node.id));
+        this.nodes.set(node.id, card); this.nodesElement.append(card.element); this.observer?.observe(card.element);
+      }
       const rules = getNodeRules(schema, document, node.id);
       const ports = this.renderPorts(document, node.id, rules?.ports ?? []);
       const base = nodePosition(document, index), position = view.positions?.get(node.id) ?? base;
@@ -140,11 +162,13 @@ export class GraphRenderer {
     orderChildren(this.nodesElement, document.nodes.map(node => this.nodes.get(node.id)!.element));
     this.measureNodes(document, this.dirtyMeasurements);
     this.dirtyMeasurements.clear();
+    const surface = this.surface.getBoundingClientRect();
+    for (const id of this.nodes.keys()) this.updateLabelMask(id, surface);
     this.previewIds = new Set(view.positions?.keys());
     const connectionIds = new Set(document.connections.map(connection => connection.id));
     for (const [id, element] of this.connections) if (!connectionIds.has(id)) { element.element.remove(); element.hitGroup.remove(); this.connections.delete(id); }
     for (const connection of document.connections) this.updateConnection(connection, snapshot, view);
-    orderChildren(this.svgElement, [...document.connections.map(connection => this.connections.get(connection.id)!.element), this.pending]);
+    orderChildren(this.svgElement, [this.definitions, ...document.connections.map(connection => this.connections.get(connection.id)!.element), this.pending]);
     orderChildren(this.hitSvgElement, document.connections.map(connection => this.connections.get(connection.id)!.hitGroup));
     this.renderPending(view);
     this.empty.hidden = document.nodes.length > 0;
@@ -159,9 +183,9 @@ export class GraphRenderer {
   /** Reads a measured named endpoint without treating authored IDs as selectors. */
   portAnchor(nodeId: string, portId: string): Point | null { const value = this.anchors.get(nodeId)?.get(portId); return value ? { ...value } : null; }
 
-  /** Reads visible canvas content bounds, including route labels, loops and actual component-card content. */
-  contentBounds(): readonly GraphRect[] {
-    const bounds = [...this.bounds.values()].map(rect => ({ ...rect }));
+  /** Reads visible content bounds, optionally limiting them to selected cards and their external labels. */
+  contentBounds(nodeIds?: ReadonlySet<string>): readonly GraphRect[] {
+    const bounds = [...this.bounds].filter(([id]) => !nodeIds || nodeIds.has(id)).map(([, rect]) => ({ ...rect }));
     const surface = this.surface.getBoundingClientRect();
     const add = (element: Element) => {
       if (this.document.defaultView?.getComputedStyle(element).visibility === "hidden") return;
@@ -171,6 +195,10 @@ export class GraphRenderer {
       const world = { left: point.x, top: point.y, width: rect.width / this.viewport.scale, height: rect.height / this.viewport.scale };
       if (Object.values(world).every(Number.isFinite)) bounds.push(world);
     };
+    for (const [id, card] of this.nodes) if (!nodeIds || nodeIds.has(id)) {
+      for (const label of card.element.querySelectorAll(".fg-port-label,.fg-port-label-short,.fg-port-label-full")) add(label);
+    }
+    if (nodeIds) return bounds;
     for (const connection of this.connections.values()) {
       if (connection.element.style.display === "none") continue;
       for (const element of [connection.path, connection.ring, connection.caption, connection.feedback]) add(element);
@@ -183,11 +211,53 @@ export class GraphRenderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true; this.observer?.disconnect(); this.observer = null; this.surface.remove(); this.style.remove(); this.container.classList.remove("fg-graph-host");
-    this.nodes.clear(); this.connections.clear(); this.bounds.clear(); this.anchors.clear();
+    this.nodes.clear(); this.expandedPorts.clear(); this.labelMasks.clear(); this.connections.clear(); this.bounds.clear(); this.anchors.clear();
   }
 
   /** Invalidates card geometry after an explicit container resize. */
   invalidateMeasurements(): void { for (const id of this.nodes.keys()) this.dirtyMeasurements.add(id); }
+
+  private cardLayoutChanged(id: string): void {
+    if (this.disposed) return;
+    if (this.nodes.get(id)?.portsExpanded) this.expandedPorts.add(id);
+    else this.expandedPorts.delete(id);
+    this.dirtyMeasurements.add(id);
+    if (this.lastSnapshot && this.lastView) this.render(this.lastSnapshot, this.lastView);
+  }
+
+  private updateLabelMaskViewport(): void {
+    const x = -this.viewport.x / this.viewport.scale, y = -this.viewport.y / this.viewport.scale;
+    const width = this.surface.clientWidth / this.viewport.scale, height = this.surface.clientHeight / this.viewport.scale;
+    for (const element of [this.labelMask, this.labelMaskBackground]) {
+      element.setAttribute("x", String(x)); element.setAttribute("y", String(y));
+      element.setAttribute("width", String(width)); element.setAttribute("height", String(height));
+    }
+  }
+
+  /** Softens foreground routes beneath label plates; cached local groups move with their cards. */
+  private updateLabelMask(id: string, surface = this.surface.getBoundingClientRect()): void {
+    const card = this.nodes.get(id), position = this.currentPositions.get(id);
+    if (this.disposed || !card || !position) return;
+    let group = this.labelMasks.get(id);
+    if (!group) { group = this.svg("g"); this.labelMasks.set(id, group); this.labelMask.append(group); }
+    group.setAttribute("transform", `translate(${position.x} ${position.y})`);
+    let count = 0;
+    for (const label of card.element.querySelectorAll<HTMLElement>(".fg-port-label-short,.fg-port-label-full")) {
+      const style = this.document.defaultView?.getComputedStyle(label);
+      if (style?.display === "none" || style?.visibility === "hidden") continue;
+      const rect = label.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const point = worldPoint({ x: rect.left - surface.left, y: rect.top - surface.top }, this.viewport);
+      let plate = group.children[count++] as SVGRectElement | undefined;
+      if (!plate) {
+        plate = this.svg("rect"); plate.setAttribute("fill", "#333"); plate.setAttribute("rx", "3");
+        plate.setAttribute("filter", `url(#${this.labelMaskFeather.id})`); group.append(plate);
+      }
+      plate.setAttribute("x", String(point.x - position.x)); plate.setAttribute("y", String(point.y - position.y));
+      plate.setAttribute("width", String(rect.width / this.viewport.scale)); plate.setAttribute("height", String(rect.height / this.viewport.scale));
+    }
+    while (group.children.length > count) group.lastElementChild!.remove();
+  }
 
   private moveNode(id: string, position: Point): boolean {
     const previous = this.currentPositions.get(id);
@@ -195,6 +265,7 @@ export class GraphRenderer {
     this.currentPositions.set(id, { ...position });
     const card = this.nodes.get(id);
     if (card) card.element.style.transform = `translate(${position.x}px, ${position.y}px)`;
+    this.labelMasks.get(id)?.setAttribute("transform", `translate(${position.x} ${position.y})`);
     if (previous) {
       const dx = position.x - previous.x, dy = position.y - previous.y;
       const bounds = this.bounds.get(id);
@@ -213,7 +284,12 @@ export class GraphRenderer {
     }
     this.previewIds = new Set(view.positions?.keys());
     for (const id of this.dirtyMeasurements) changed.add(id);
-    this.measureNodes(snapshot.document, this.dirtyMeasurements); this.dirtyMeasurements.clear();
+    this.measureNodes(snapshot.document, this.dirtyMeasurements);
+    if (this.dirtyMeasurements.size) {
+      const surface = this.surface.getBoundingClientRect();
+      for (const id of this.dirtyMeasurements) this.updateLabelMask(id, surface);
+    }
+    this.dirtyMeasurements.clear();
     const index = getDocumentIndex(snapshot.schema, snapshot.document);
     const routes = new Set([...changed].flatMap(id => [...index.incident(id)]));
     for (const route of routes) this.updateConnection(route, snapshot, view);
@@ -259,6 +335,7 @@ export class GraphRenderer {
     let elements = this.connections.get(connection.id);
     if (!elements) {
       const element = this.svg("g"); element.classList.add("fg-connection"); element.dataset.connectionId = connection.id; element.dataset.graphConnection = "";
+      element.setAttribute("mask", `url(#${this.labelMask.id})`);
       element.setAttribute("role", "group"); element.setAttribute("tabindex", "0");
       const hit = this.svg("path"); hit.classList.add("fg-connection-hit");
       const hitGroup = this.svg("g"); hitGroup.dataset.connectionId = connection.id; hitGroup.append(hit);

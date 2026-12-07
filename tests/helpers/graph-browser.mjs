@@ -38,6 +38,12 @@ async function center(locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+// The marker is visual; its underlying wide route target receives the physical click.
+async function clickEdgeMarker(page, id, options = {}) {
+  const point = await center(edge(page, id).locator(".fg-connection-ring"));
+  await page.mouse.click(point.x, point.y, options);
+}
+
 async function chooseDefinition(page, type, kind = "node") {
   const choice = menu(page).locator(`[data-definition-kind="${kind}"][data-definition-type="${type}"]`).first();
   await expect(choice).toBeVisible();
@@ -264,7 +270,7 @@ export async function verifyGraphBrowser(parent, consumer) {
 
     await scenario("stable reconnection preserves authored values and connection-owned blocks", async page => {
       const initial = await page.evaluate(() => first.model.snapshot.document.connections.find(edge => edge.id === "edge-2"));
-      await edge(page, "edge-2").locator(".fg-connection-ring").click();
+      await clickEdgeMarker(page, "edge-2");
       await action(page, "reconnect").click();
       await drag(page, await center(port(page, "b", "retry")), await center(port(page, "a", "in")));
       const updated = await page.evaluate(() => first.model.snapshot.document.connections.find(edge => edge.id === "edge-2"));
@@ -278,7 +284,7 @@ export async function verifyGraphBrowser(parent, consumer) {
     for (const retirement of ["Escape", "selection", "refresh"]) {
       await scenario(`retiring reconnection through ${retirement} restores ordinary connection creation`, async page => {
         const initial = await page.evaluate(() => first.model.snapshot.document.connections);
-        await edge(page, "edge-1").locator(".fg-connection-ring").click();
+        await clickEdgeMarker(page, "edge-1");
         await action(page, "reconnect").click();
         if (retirement === "Escape") await page.keyboard.press("Escape");
         else if (retirement === "selection") await node(page, "b").locator("[data-node-title]").click();
@@ -297,7 +303,7 @@ export async function verifyGraphBrowser(parent, consumer) {
     await scenario("connection captions appear on selection between endpoint cards", async page => {
       for (const id of ["edge-1", "edge-2"]) {
         await expect(edge(page, id).locator("[data-connection-caption]")).toBeHidden();
-        await edge(page, id).locator(".fg-connection-ring").click();
+        await clickEdgeMarker(page, id);
         await expect(edge(page, id).locator("[data-connection-caption]")).toBeVisible();
         const caption = await edge(page, id).locator("[data-connection-caption]").boundingBox();
         assert.ok(caption && caption.width > 0 && caption.height > 0);
@@ -323,7 +329,7 @@ export async function verifyGraphBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes.length), 1);
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(() => first.model.snapshot.document.nodes[0].blocks.notes[0].id), created);
-      await edge(page, "edge-2").locator('.fg-connection-ring').click();
+      await clickEdgeMarker(page, "edge-2");
       const edgeSlot = page.locator('#one [data-inspector-target="connection:edge-2"] [data-inspector-slot="effects"]');
       await edgeSlot.locator('[data-inspector-add-block="effects"]').click();
       await expect(edgeSlot.locator('.fg-inspector-block-picker').getByRole("button", { name: "Note", exact: true })).toHaveCount(0);
@@ -349,7 +355,7 @@ export async function verifyGraphBrowser(parent, consumer) {
       await node(page, "a").locator("[data-node-title]").click({ button: "right" });
       await expect(menu(page).locator('[data-definition-type="note"]')).toHaveCount(1);
       await page.keyboard.press("Escape");
-      await edge(page, "edge-2").locator(".fg-connection-ring").click({ button: "right" });
+      await clickEdgeMarker(page, "edge-2", { button: "right" });
       await expect(menu(page).locator('[data-definition-type="note"]')).toHaveCount(0);
       await page.keyboard.press("Escape");
       await page.reload(); await page.waitForFunction(() => graphReady);
@@ -454,7 +460,7 @@ export async function verifyGraphBrowser(parent, consumer) {
 
     await scenario("selected connections do not cause arrow keys to author endpoint-node positions", async page => {
       const before = await page.evaluate(() => first.model.snapshot.document);
-      await edge(page, "edge-1").locator(".fg-connection-ring").click();
+      await clickEdgeMarker(page, "edge-1");
       await page.keyboard.press("ArrowRight");
       assert.deepEqual(await page.evaluate(() => first.model.snapshot.document), before);
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
