@@ -13,7 +13,10 @@ import { galleryStyles } from "./styles.js";
 /** Mounts an isolated, resettable metadata gallery using the ordinary packaged workbench. */
 export function mountInspectorGallery(container: HTMLElement, options: InspectorGalleryOptions): InspectorGallery {
   const document = container.ownerDocument;
+  const window = document.defaultView;
+  const columns = options.layout === "columns";
   const root = document.createElement("section"), shadow = root.attachShadow({ mode: "open" });
+  root.dataset.galleryLayout = columns ? "columns" : "overlay";
   const toolbarSource = options.toolbarStart ? { element: options.toolbarStart, parent: options.toolbarStart.parentNode, next: options.toolbarStart.nextSibling, slot: options.toolbarStart.getAttribute("slot") } : null;
   const toolbarSlot = toolbarSource ? document.createElement("slot") : undefined;
   if (toolbarSource && toolbarSlot) {
@@ -24,6 +27,13 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   const layout = document.createElement("div"); layout.className = "fg-gallery";
   const cases = document.createElement("nav"); cases.className = "fg-gallery-cases"; cases.setAttribute("aria-label", "Metadata examples");
   const preview = document.createElement("div"); preview.className = "fg-gallery-preview";
+  if (columns) {
+    preview.setAttribute("role", "region"); preview.setAttribute("aria-label", "Live preview");
+    const header = document.createElement("header"); header.className = "fg-gallery-preview-header";
+    const heading = document.createElement("h2"); heading.textContent = "Live preview";
+    const description = document.createElement("p"); description.textContent = "Edit the control, then explore its metadata.";
+    header.append(heading, description); preview.append(header);
+  }
   const collapse = button("Collapse examples", () => {
     const collapsed = layout.classList.toggle("cases-collapsed");
     collapse.textContent = collapsed ? "›" : "‹"; collapse.setAttribute("aria-label", collapsed ? "Show examples" : "Collapse examples");
@@ -33,6 +43,8 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   const details = document.createElement("aside"); details.className = "fg-gallery-details"; details.setAttribute("aria-label", "Example details");
   layout.append(cases, preview, details); shadow.append(style, collapse, layout); container.append(root);
   let workbench: Workbench | null = null, observer: MutationObserver | null = null, disposed = false;
+  let fitFrame = 0;
+  let previewObserver: ResizeObserver | null = null;
   let preset: GalleryPreset | undefined, context: GalleryContext | undefined, tab: "details" | "metadata" = "details";
   let filter = "", detailsCollapsed = false;
   let unprojectedAppearance: GraphPresentation | undefined;
@@ -53,19 +65,8 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
     for (const field of targetSchema()?.fields ?? []) values[field.id] = getGalleryPath(entity, field.binding) ?? null;
     const data = details.querySelector("[data-gallery-data]"); if (data) data.textContent = JSON.stringify(entity && typeof entity === "object" && "values" in entity ? entity.values : entity, null, 2);
   };
-  const renderPreview = (): void => {
-    if (!context || disposed) return;
-    observer?.disconnect(); workbench?.dispose();
-    if (options.projectSchema) Reflect.set(context, "schema", options.projectSchema(structuredClone(context.schema), context.target, structuredClone(context.document)));
-    workbench = mountWorkbench(preview, { schema: context.schema, document: context.document, dataOptions: options.dataOptions, actions: options.actions, toolbarStart: toolbarSlot });
-    workbench.root.dataset.galleryPreview = "";
-    for (const panel of context.schema.panels) if (panel.kind === "builtin" && ["console", "validation", "json"].includes(panel.role)) {
-      const body = workbench.panelBody(panel.id), content = document.createElement(panel.role === "json" ? "pre" : "p");
-      content.textContent = panel.role === "json" ? JSON.stringify(context.document, null, 2) : panel.role === "console" ? "No actions logged yet." : "No validation issues displayed.";
-      body.append(content);
-    }
-    workbench.model.select({ targets: [context.target], primary: context.target }); workbench.refresh();
-    observer = new MutationObserver(synchronize); observer.observe(workbench.root.shadowRoot!, { childList: true, subtree: true, attributes: true, characterData: true });
+  const fitPreview = (): void => {
+    if (!workbench || !context || disposed) return;
     workbench.fitGraph();
     const viewport = workbench.graphSnapshot?.viewport;
     const graph = context.schema.panels.find(panel => panel.kind === "builtin" && panel.role === "graph");
@@ -74,6 +75,34 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
       workbench.setGraphViewport({ x: width / 2 + (viewport.x - width / 2) / viewport.scale,
         y: height / 2 + (viewport.y - height / 2) / viewport.scale, scale: 1 });
     }
+  };
+  const scheduleFit = (): void => {
+    if (!window || disposed) return;
+    if (fitFrame) window.cancelAnimationFrame(fitFrame);
+    const current = workbench;
+    fitFrame = window.requestAnimationFrame(() => {
+      fitFrame = window.requestAnimationFrame(() => {
+        fitFrame = 0;
+        if (workbench === current && !disposed) fitPreview();
+      });
+    });
+  };
+  const renderPreview = (): void => {
+    if (!context || disposed) return;
+    observer?.disconnect(); workbench?.dispose();
+    if (options.projectSchema) Reflect.set(context, "schema", options.projectSchema(structuredClone(context.schema), context.target, structuredClone(context.document)));
+    workbench = mountWorkbench(preview, { schema: context.schema, document: context.document, dataOptions: options.dataOptions, actions: options.actions, toolbarStart: toolbarSlot });
+    workbench.root.dataset.galleryPreview = "";
+    if (columns) workbench.root.dataset.galleryLayout = "columns";
+    if (columns && toolbarSource) workbench.root.dataset.galleryApplicationToolbar = "";
+    for (const panel of context.schema.panels) if (panel.kind === "builtin" && ["console", "validation", "json"].includes(panel.role)) {
+      const body = workbench.panelBody(panel.id), content = document.createElement(panel.role === "json" ? "pre" : "p");
+      content.textContent = panel.role === "json" ? JSON.stringify(context.document, null, 2) : panel.role === "console" ? "No actions logged yet." : "No validation issues displayed.";
+      body.append(content);
+    }
+    workbench.model.select({ targets: [context.target], primary: context.target }); workbench.refresh();
+    observer = new MutationObserver(synchronize); observer.observe(workbench.root.shadowRoot!, { childList: true, subtree: true, attributes: true, characterData: true });
+    if (columns) scheduleFit(); else fitPreview();
     synchronize();
   };
   const updateFields = (fields: readonly FieldSchema[], metadata: readonly MetadataEntry[]): void => {
@@ -139,7 +168,7 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   };
   const renderCases = (): void => {
     const top = cases.scrollTop; cases.replaceChildren();
-    const title = document.createElement("h2"); title.textContent = "Inspector Attribute Gallery"; cases.append(title);
+    const title = document.createElement("h2"); title.textContent = columns ? "Control examples" : "Inspector Attribute Gallery"; cases.append(title);
     const search = document.createElement("input"); search.type = "search"; search.placeholder = "Filter attributes"; search.setAttribute("aria-label", "Filter attributes"); search.value = filter;
     search.addEventListener("input", () => { const start = search.selectionStart, end = search.selectionEnd; filter = search.value; renderCases(); const next = cases.querySelector<HTMLInputElement>("input")!; next.focus(); if (start !== null && end !== null) next.setSelectionRange(start, end); }); cases.append(search);
     const groups = new Map<string, GalleryPreset[]>(); for (const example of options.catalog.presets) if (`${example.title} ${example.category} ${example.metadataNames.join(" ")}`.toLowerCase().includes(filter.toLowerCase())) groups.set(example.category, [...groups.get(example.category) ?? [], example]);
@@ -165,7 +194,9 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
   };
   const dispose = (): void => {
     if (disposed) return;
-    disposed = true; observer?.disconnect(); workbench?.dispose(); workbench = null;
+    disposed = true; observer?.disconnect(); previewObserver?.disconnect();
+    if (fitFrame && window) window.cancelAnimationFrame(fitFrame);
+    fitFrame = 0; workbench?.dispose(); workbench = null;
     if (toolbarSource) {
       if (toolbarSource.parent) toolbarSource.parent.insertBefore(toolbarSource.element, toolbarSource.next?.parentNode === toolbarSource.parent ? toolbarSource.next : null);
       else toolbarSource.element.remove();
@@ -173,6 +204,9 @@ export function mountInspectorGallery(container: HTMLElement, options: Inspector
     }
     root.remove();
   };
+  if (columns && window?.ResizeObserver) {
+    previewObserver = new window.ResizeObserver(scheduleFit); previewObserver.observe(preview);
+  }
   try { select(options.initialCaseId ?? options.catalog.presets[0]?.id ?? "", options.initialContext); }
   catch (failure) { dispose(); throw failure; }
   return { root, get snapshot() { return { ...selection }; }, select,

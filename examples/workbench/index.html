@@ -3,24 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>FlowGraph workbench</title>
-  <style>
-    body { margin: 0; padding: 20px; color: #25374b; background: #e8edf3; font: 14px/1.5 system-ui,sans-serif; }
-    h1 { margin: 0; font-size: 22px; } h2 { font-size: 16px; margin: 24px 0 8px; }
-    p { max-width: 70ch; margin: 8px 0 18px; }
-    .workbench { height: 640px; width: 100%; min-width: 0; border-radius: 6px; overflow: hidden; }
-    .secondary { max-width: 960px; height: 500px; }
-  </style>
+  <meta name="color-scheme" content="light dark">
+  <title>Multiple workspaces · FlowGraph</title>
+  <link rel="icon" href="../playground/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../shared/shell.css">
+  <link rel="stylesheet" href="../shared/workbench-theme.css">
+  <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js"}}</script>
 </head>
-<body>
-  <h1>Asset review</h1>
-  <p><a href="../playground/index.html">Playground</a> · <a href="../panels/index.html">Try application panels and endpoint operations</a></p>
-  <p>Select cards to edit their properties, choose reference assets, or record a review. Move cards, connect named ports, and use Undo to restore authored changes.</p>
-  <div id="review" class="workbench" aria-label="Review workbench"></div>
-  <h2>Comparison workspace</h2>
-  <p>This workspace keeps its own panels and preferences.</p>
-  <div id="comparison" class="workbench secondary" aria-label="Comparison workbench"></div>
+<body data-example="workbench">
+  <div id="demo-shell"></div>
+  <main class="demo-main">
+    <header class="demo-page-heading">
+      <p class="demo-eyebrow">INDEPENDENT EDITOR INSTANCES</p>
+      <h1>Multiple workspaces</h1>
+      <p>Both workspaces start with the same graph. Edit an asset, move a node, or change a panel in one; the other keeps its own document, history, and view.</p>
+    </header>
+    <div class="workspace-intro"><span class="workspace-intro-icon" aria-hidden="true">▣</span><p><strong>Try an edit in the first workspace.</strong> The asset name changes there while the comparison stays untouched. Each Undo button follows its own history.</p></div>
+    <section class="instance-card" data-instance="review" aria-labelledby="review-title">
+      <div class="instance-heading"><div><p class="demo-eyebrow">WORKSPACE A</p><h2 id="review-title">Review workspace</h2><p>Review notes and detached feedback are visible here.</p></div><span class="instance-badge">Editable sample</span></div>
+      <div class="instance-toolbar"><p>Asset: <strong data-instance-asset="review">Valve assembly</strong></p><div><button type="button" class="demo-button" data-instance-action="edit" data-instance-id="review">Try an edit</button><button type="button" class="demo-button" data-instance-action="undo" data-instance-id="review" disabled>Undo</button><button type="button" class="demo-button" data-instance-action="fit" data-instance-id="review">Fit graph</button></div></div>
+      <div id="review" class="demo-workbench instance-editor" aria-label="Review workbench"></div>
+      <div class="instance-status"><span data-instance-status="review" role="status">Original document</span><span>Independent history and preferences</span></div>
+    </section>
+    <section class="instance-card" data-instance="comparison" aria-labelledby="comparison-title">
+      <div class="instance-heading"><div><p class="demo-eyebrow">WORKSPACE B</p><h2 id="comparison-title">Comparison workspace</h2><p>The same starting graph, owned by a separate editor instance.</p></div><span class="instance-badge">Independent copy</span></div>
+      <div class="instance-toolbar"><p>Asset: <strong data-instance-asset="comparison">Valve assembly</strong></p><div><button type="button" class="demo-button" data-instance-action="edit" data-instance-id="comparison">Try an edit</button><button type="button" class="demo-button" data-instance-action="undo" data-instance-id="comparison" disabled>Undo</button><button type="button" class="demo-button" data-instance-action="fit" data-instance-id="comparison">Fit graph</button></div></div>
+      <div id="comparison" class="demo-workbench instance-editor" aria-label="Comparison workbench"></div>
+      <div class="instance-status"><span data-instance-status="comparison" role="status">Original document</span><span>Independent history and preferences</span></div>
+    </section>
+    <p class="workspace-footnote">These are disposable examples. Graph edits stay in this tab; each workspace saves its own panel preferences on this device.</p>
+  </main>
   <script type="module" src="./main.mjs"></script>
 </body>
 </html>

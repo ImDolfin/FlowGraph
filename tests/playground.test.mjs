@@ -249,16 +249,16 @@ test("static build and linked examples run beneath a hosting subpath", async () 
     await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Panels & callbacks" }).click();
     await expect(page.locator("[data-flowgraph-workbench]")).toBeVisible();
-    await page.getByRole("link", { name: "Return to the playground" }).click();
+    await page.getByRole("link", { name: "Graph playground", exact: true }).click();
     await page.getByRole("link", { name: "Multiple workspaces" }).click();
     await expect(page.locator("[data-flowgraph-workbench]")).toHaveCount(2);
-    await page.getByRole("link", { name: "Playground", exact: true }).click();
+    await page.getByRole("link", { name: "Graph playground", exact: true }).click();
     await page.getByRole("link", { name: "Control gallery" }).click();
     await expect(page.locator("[data-flowgraph-workbench]")).toBeVisible();
     assert.deepEqual(errors, []);
     assert.deepEqual(violations, [], "ordinary navigation must work under the published CSP");
 
-    await page.getByRole("link", { name: "Return to the playground" }).click();
+    await page.getByRole("link", { name: "Graph playground", exact: true }).click();
     await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
     const hostile = structuredClone(samples[0].document);
     hostile.nodes[0].label = '<img src="https://outside.invalid/pixel" onerror="window.injected=true">';

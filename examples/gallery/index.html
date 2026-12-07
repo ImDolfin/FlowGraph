@@ -1,7 +1,37 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FlowGraph metadata gallery</title>
-<style>html,body{margin:0;height:100%;background:#17212d;color:#d9e5f2;font:14px system-ui}body{display:flex;flex-direction:column}header{padding:8px 20px}h1{font-size:20px}#gallery{flex:1;min-height:0}</style>
-<header><h1>FlowGraph metadata gallery</h1><p>Explore schema controls and edit disposable field metadata. <a href="../playground/index.html" style="color:inherit">Return to the playground</a></p></header><main id="gallery"></main>
-<script type="module" src="./main.mjs"></script></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Control gallery · FlowGraph</title>
+  <link rel="icon" href="../playground/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../shared/shell.css">
+  <link rel="stylesheet" href="../shared/workbench-theme.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-example="gallery">
+  <div id="demo-shell"></div>
+  <main class="demo-main">
+    <header class="demo-page-heading">
+      <p class="demo-eyebrow">Fields, controls &amp; metadata</p>
+      <h1>Control gallery</h1>
+      <p>Try a real control, change its metadata, and see the result. Every example is yours to experiment with and reset.</p>
+    </header>
+    <div class="gallery-starts" role="group" aria-label="Featured controls">
+      <span>Start with</span>
+      <button class="demo-button" data-preset="text-area">Text area</button>
+      <button class="demo-button" data-preset="show-if">Conditional fields</button>
+      <button class="demo-button" data-preset="tab-group">Tabs &amp; groups</button>
+      <button class="demo-button" data-preset="graph-display">Graph display</button>
+    </div>
+    <section class="demo-card gallery-card" aria-label="Interactive control examples">
+      <div class="demo-card-heading"><div><h2>Try it. Tweak it. Reset it.</h2><p>Choose an example on the left, then edit its live preview or open Metadata.</p></div><span class="gallery-count" id="gallery-count"></span></div>
+      <div id="gallery" class="demo-gallery"></div>
+      <div class="demo-status">Examples are temporary experiments. Reset Case restores the selected example.</div>
+    </section>
+  </main>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
 

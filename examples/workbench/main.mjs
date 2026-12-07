@@ -1,4 +1,7 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
+import { mountExampleShell } from "../shared/shell.mjs";
+
+mountExampleShell({ active: "workbench", title: "Multiple workspaces" });
 
 const schema = {
   kind: "schema", formatVersion: "1.0", id: "asset-review",
@@ -23,7 +26,7 @@ const schema = {
         ports: [{ id: "in", label: "Input", direction: "input" }, { id: "ready", label: "Ready", direction: "output", connectionTypes: ["link"] }],
         blockSlots: [{ id: "checks", label: "Checks", allowedTypes: ["note", "check"], maxItems: 4 }]
       },
-      appearance: { title: ["values", "Asset.Name"], subtitle: ["values", "summary"], badges: [["values", "priority"]], color: "#73b7ed" }
+      appearance: { title: ["values", "Asset.Name"], subtitle: ["values", "summary"], badges: [["values", "priority"]] }
     },
     {
       type: "decision", label: "Decision", category: "Workspace", fields: [],
@@ -31,12 +34,12 @@ const schema = {
         ports: [{ id: "in", label: "Input", direction: "input" }, { id: "accept", label: "Accepted", direction: "output" }, { id: "revise", label: "Revise", direction: "output" }],
         blockSlots: [{ id: "checks", label: "Checks", allowedTypes: ["check"] }]
       },
-      appearance: { color: "#dbb775" }
+      appearance: {}
     },
     {
       type: "archive", label: "Archive", category: "Workspace", fields: [],
       rules: { ports: [{ id: "in", label: "Input", direction: "input" }], blockSlots: [{ id: "notes", label: "Notes", allowedTypes: ["note"] }] },
-      appearance: { color: "#8dcaaf" }
+      appearance: {}
     }
   ],
   blocks: [
@@ -47,10 +50,9 @@ const schema = {
   connections: [{ type: "link", label: "Link", fields: [], blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["record"], maxItems: 2 }] }],
   panels: [
     { id: "workspace", kind: "builtin", role: "graph", title: "Workspace" },
-    { id: "document", kind: "builtin", role: "document", title: "Document", dock: "left" },
-    { id: "catalog", kind: "builtin", role: "catalog", title: "Catalog", dock: "left" },
-    { id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right" },
-    { id: "assets", kind: "custom", title: "Assets", dock: "bottom", visible: false, fields: [], lists: [], reads: [], actions: [] }
+    { id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right", tabGroup: { id: "details", title: "Details" } },
+    { id: "document", kind: "builtin", role: "document", title: "Document", dock: "right", tabGroup: { id: "details", title: "Details" } },
+    { id: "catalog", kind: "builtin", role: "catalog", title: "Node library", dock: "left", visible: false }
   ]
 };
 const documentValue = {
@@ -58,8 +60,8 @@ const documentValue = {
   values: { title: "Asset review" },
   nodes: [
     { id: "review", type: "review", position: { x: 40, y: 80 }, values: { "Asset.Name": "Valve assembly", summary: "Inspect the supporting evidence", priority: "high", reference: "maintenance", evidence: ["Maintenance record"], reviewed: false, hidden: { retained: [true, null] } }, blocks: { checks: [{ id: "check-1", type: "check", values: {} }, { id: "note-1", type: "note", values: { message: "Check the maintenance record" } }] } },
-    { id: "decision", type: "decision", label: "Choose an outcome", position: { x: 340, y: 70 }, values: {}, blocks: { checks: [] } },
-    { id: "archive", type: "archive", label: "Archive review", position: { x: 650, y: 90 }, values: {}, blocks: { notes: [] } }
+    { id: "decision", type: "decision", label: "Choose an outcome", position: { x: 270, y: 80 }, values: {}, blocks: { checks: [] } },
+    { id: "archive", type: "archive", label: "Archive review", position: { x: 500, y: 80 }, values: {}, blocks: { notes: [] } }
   ],
   connections: [
     { id: "ready-link", type: "link", source: { nodeId: "review", portId: "ready" }, target: { nodeId: "decision", portId: "in" }, values: {}, blocks: { effects: [] } },
@@ -67,20 +69,72 @@ const documentValue = {
   ]
 };
 
-const workbenches = ["review", "comparison"].map(id => mountWorkbench(document.getElementById(id), {
-  schema, document: documentValue, storage: localStorage, storageKey: `example:${id}`,
-  dataOptions: { load: async () => ({ items: [{ id: "maintenance", name: "Maintenance record" }, { id: "inspection", name: "Inspection report" }] }) },
-  actions: { execute: async request => {
-    const candidate = structuredClone(request.document);
-    const node = candidate.nodes.find(node => node.id === request.request);
-    if (node) node.values.reviewed = true;
-    return { value: { message: "Review recorded" }, document: candidate };
-  } }
+let storage;
+try { storage = localStorage; } catch { /* Examples remain usable without optional browser preferences. */ }
+const viewsToFit = new Set();
+const workbenches = new Map(["review", "comparison"].map(id => {
+  const storageKey = `examples:v2:${id}`;
+  let hasSavedViewport = false;
+  // Read before mounting: the editor may persist its initial navigation state.
+  try {
+    const saved = JSON.parse(storage?.getItem(`flowgraph.viewport.v1:${storageKey}`) ?? "null");
+    hasSavedViewport = saved?.documentId === documentValue.id && parseGraphViewport(saved.viewport) !== null;
+  } catch { /* Invalid or unavailable navigation preferences get a fresh fit. */ }
+  if (!hasSavedViewport) viewsToFit.add(id);
+  return [id, mountWorkbench(document.getElementById(id), {
+    schema, document: documentValue, storage, storageKey,
+    preferences: { reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
+    dataOptions: { load: async () => ({ items: [{ id: "maintenance", name: "Maintenance record" }, { id: "inspection", name: "Inspection report" }] }) },
+    actions: { execute: async request => {
+      const candidate = structuredClone(request.document);
+      const node = candidate.nodes.find(node => node.id === request.request);
+      if (node) node.values.reviewed = true;
+      return { value: { message: "Review recorded" }, document: candidate };
+    } }
+  })];
 }));
-for (const workbench of workbenches) {
+for (const workbench of workbenches.values()) {
   const target = { kind: "node", id: "review" };
   workbench.model.select({ targets: [target], primary: target }); workbench.refresh();
 }
-workbenches[0].setAnnotations([{ target: { kind: "node", id: "review" }, tone: "info", label: "Needs review" }]);
-workbenches[0].setDiagnostics([{ target: { kind: "block", id: "check-1" }, severity: "warning", code: "review-note", message: "Confirm the review evidence." }]);
-window.addEventListener("pagehide", event => { if (!event.persisted) workbenches.forEach(workbench => workbench.dispose()); });
+workbenches.get("review").setAnnotations([{ target: { kind: "node", id: "review" }, tone: "info", label: "Needs review" }]);
+workbenches.get("review").setDiagnostics([{ target: { kind: "block", id: "check-1" }, severity: "warning", code: "review-note", message: "Confirm the review evidence." }]);
+
+function updateStatus() {
+  for (const [id, workbench] of workbenches) {
+    const snapshot = workbench.model.snapshot;
+    const asset = snapshot.document.nodes.find(node => node.id === "review")?.values["Asset.Name"];
+    document.querySelector(`[data-instance-asset="${id}"]`).textContent = typeof asset === "string" ? asset : "Review node removed";
+    document.querySelector(`[data-instance-status="${id}"]`).textContent = workbench.model.canUndo ? "This workspace has its own edits" : "Original document";
+    document.querySelector(`[data-instance-action="undo"][data-instance-id="${id}"]`).disabled = !workbench.model.canUndo;
+    document.querySelector(`[data-instance-action="edit"][data-instance-id="${id}"]`).disabled = asset === undefined;
+  }
+}
+
+for (const button of document.querySelectorAll("[data-instance-action]")) button.addEventListener("click", () => {
+  const workbench = workbenches.get(button.dataset.instanceId);
+  if (button.dataset.instanceAction === "fit") workbench.fitGraph();
+  else if (button.dataset.instanceAction === "undo") { workbench.model.undo(); workbench.refresh(); }
+  else {
+    const node = workbench.model.snapshot.document.nodes.find(node => node.id === "review");
+    if (!node) return;
+    const current = node.values["Asset.Name"];
+    workbench.model.transact("Rename example asset", draft => draft.set({ kind: "node", id: "review" }, ["values", "Asset.Name"], current === "Valve assembly" ? "Valve assembly · edited" : "Valve assembly"));
+    workbench.refresh();
+  }
+  updateStatus();
+});
+
+let disposed = false;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  if (disposed) return;
+  for (const [id, workbench] of workbenches) if (viewsToFit.has(id)) workbench.fitGraph();
+}));
+updateStatus();
+const statusTimer = setInterval(updateStatus, 500);
+window.addEventListener("pagehide", event => {
+  if (event.persisted) return;
+  disposed = true;
+  clearInterval(statusTimer);
+  for (const workbench of workbenches.values()) workbench.dispose();
+});

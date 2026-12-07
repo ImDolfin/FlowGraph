@@ -3,18 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>FlowGraph application panels</title>
-  <style>
-    body { margin:0; padding:20px; font:14px/1.5 system-ui,sans-serif; color:#23364a; background:#e8edf3; }
-    h1 { margin:0; font-size:22px; } p { max-width:90ch; margin:8px 0 16px; }
-    #editor { height:800px; width:100%; min-width:0; }
-  </style>
+  <meta name="color-scheme" content="light dark">
+  <title>Panels &amp; callbacks · FlowGraph</title>
+  <link rel="icon" href="../playground/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../shared/shell.css">
+  <link rel="stylesheet" href="../shared/workbench-theme.css">
+  <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js"}}</script>
 </head>
-<body>
-  <h1>Asset assignment</h1>
-  <p>Select a station to find matching assets. Select a result and assign it, or submit a review note. Assignment changes are undoable; search and panel inputs stay outside graph history. <a href="../playground/index.html">Return to the playground</a></p>
-  <div id="editor"></div>
+<body data-example="panels">
+  <div id="demo-shell"></div>
+  <main class="demo-main">
+    <header class="demo-page-heading">
+      <p class="demo-eyebrow">APPLICATION INTEGRATION</p>
+      <h1>Panels &amp; callbacks</h1>
+      <p>Find an asset, assign it to a station, and leave a review note. Try a complete application interaction without leaving the editor.</p>
+    </header>
+    <section class="assignment-demo" aria-labelledby="assignment-title">
+      <div class="assignment-heading">
+        <div><p class="demo-eyebrow">INTERACTIVE EXAMPLE</p><h2 id="assignment-title">Asset assignment</h2><p>Choose a station to explore its matching assets.</p></div>
+        <button class="demo-button" id="reset-demo" type="button">Reset demo</button>
+      </div>
+      <div class="station-picker" role="group" aria-label="Choose a station">
+        <button class="station-choice" data-station="review" aria-pressed="true" type="button"><span class="station-icon" aria-hidden="true">◈</span><span><strong>Review station</strong><span class="station-assignment" data-assignment="review">No asset assigned</span></span><span class="station-selected" aria-hidden="true">Selected</span></button>
+        <button class="station-choice" data-station="archive" aria-pressed="false" type="button"><span class="station-icon" aria-hidden="true">▣</span><span><strong>Archive station</strong><span class="station-assignment" data-assignment="archive">No asset assigned</span></span><span class="station-selected" aria-hidden="true">Selected</span></button>
+      </div>
+      <div class="assignment-toolbar"><p id="selection-summary">Review station selected</p><div><button class="demo-button" id="open-assets" type="button">Find &amp; assign</button><button class="demo-button" id="open-note" type="button">Write a note</button><button class="demo-button" id="fit-graph" type="button">Fit graph</button></div></div>
+      <div id="editor" class="demo-workbench assignment-editor" aria-label="Asset assignment editor"></div>
+      <div class="assignment-status"><span id="callback-status" role="status">Example callbacks ready</span><span>Changes stay in this demo</span></div>
+    </section>
+    <section class="panel-explainers" aria-label="Things to try">
+      <article><span class="explainer-icon" aria-hidden="true">⌕</span><h2>Find and assign</h2><p>Filter the asset list, select a result, then choose <strong>Assign selected asset</strong>. Undo restores the previous assignment.</p></article>
+      <article><span class="explainer-icon" aria-hidden="true">☷</span><h2>Send a review note</h2><p>Open <strong>Review note</strong>, write a message, and submit it. The receipt appears in the panel; the graph stays as it was.</p></article>
+      <article><span class="explainer-icon" aria-hidden="true">⊞</span><h2>Make it your application</h2><p>The same panel declarations can use your application's providers. This example's callbacks run locally in the browser.</p></article>
+    </section>
+  </main>
   <script type="module" src="./main.mjs"></script>
 </body>
 </html>

@@ -90,4 +90,10 @@ export const INSPECTOR_CSS = `
 .fg-inspector-block-content>.fg-inspector-card { padding:.35rem 0 0; border:0; background:transparent; box-shadow:none; }
 :host([data-gallery-preview]) .fg-inspector-identity { display:none; }
 :host([data-gallery-preview]) .fg-inspector-label,:host([data-gallery-preview]) .fg-inspector-control textarea { font-size:.68rem; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector { font-size:.875rem;line-height:1.5; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-label,:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-control textarea { font-size:.875rem; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-fields { gap:16px; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-card,:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-blocks { padding:14px;box-shadow:none; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector button { font-size:.8125rem;min-height:30px;padding:5px 9px; }
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-control input:not([type=checkbox]):not([type=range]),:host([data-gallery-preview][data-gallery-layout=columns]) .fg-inspector-control select { min-height:38px; }
 `;

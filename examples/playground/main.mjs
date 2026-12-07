@@ -1,8 +1,10 @@
 import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
+import { mountExampleShell } from "../shared/shell.mjs";
 import { samples } from "./samples.mjs";
 import { exportDocument, loadDraft, readDocument, saveDraft } from "./documents.mjs";
 
 const $ = selector => document.querySelector(selector);
+mountExampleShell({ active: "playground", title: "Graph playground" });
 const workspace = $("#workspace");
 const sessions = new Map();
 const baselines = new Map();

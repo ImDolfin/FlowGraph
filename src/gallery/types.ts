@@ -57,6 +57,8 @@ export interface GalleryCatalog {
 /** Application providers remain optional and own their own endpoint/action behavior. */
 export interface InspectorGalleryOptions {
   readonly catalog: GalleryCatalog;
+  /** Overlay preserves the floating detail view; columns separates examples, preview and metadata into responsive panes. */
+  readonly layout?: "overlay" | "columns";
   readonly initialCaseId?: string;
   readonly initialContext?: string;
   readonly dataOptions?: DataOptionsProvider;

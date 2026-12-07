@@ -11,6 +11,7 @@ export const CUSTOM_PANEL_CSS = `
 .fg-panel-table table { border-collapse:collapse; width:100%; font:inherit; font-size:12px; }
 .fg-panel-table th,.fg-panel-table td { padding:6px; text-align:left; border-bottom:1px solid #43536a; overflow-wrap:anywhere; }
 .fg-panel-table th:has(input),.fg-panel-table td:has(input) { width:1%; white-space:nowrap; overflow-wrap:normal; }
+.fg-panel-table table:has(td input[type=checkbox]) th:first-child { width:4.5em; white-space:nowrap; overflow-wrap:normal; }
 .fg-panel-table tr:has(input:checked) { background:#315574; }
 .fg-panel-layout-group { border:1px solid #43536a; border-radius:5px; padding:9px; min-width:0; margin-bottom:12px; }
 .fg-panel-empty { font-size:12px; color:#adbaca; }

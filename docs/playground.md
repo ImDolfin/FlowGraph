@@ -15,7 +15,7 @@ On Linux/macOS, use `npm`. Open http://127.0.0.1:5173. `start` compiles the libr
 
 Choose **Content review**, **Data pipeline**, or **Support triage**. Each sample has an editable schema-driven graph, named ports and routes, checklists, a selection inspector, and workflow fields. Try adding nodes, changing properties, connecting ports, docking panels, and undoing edits. The quick guide explains the gestures and keyboard shortcuts.
 
-The sidebar also opens the [control gallery](gallery.md), the [panels and callbacks example](panels.md), and the independent two-workbench example. These examples use local providers and do not execute the sample workflows.
+The Explore navigation stays available across the [control gallery](gallery.md), the [panels and callbacks example](panels.md), and the independent two-workbench example. The gallery separates its example list, live controls, and metadata instead of covering the preview. The panels example lets you pick a station, assign a matching asset, and submit a review note. Multiple workspaces provides separate edit/undo controls and status for each instance. These examples use local providers and do not execute the sample workflows.
 
 ## Drafts and JSON
 
@@ -27,7 +27,7 @@ The sidebar also opens the [control gallery](gallery.md), the [panels and callba
 
 Unavailable storage or storage quota failures leave the editor usable; export JSON to keep a portable copy. Corrupt saved drafts remain untouched until an explicit save replaces them. Browser drafts belong to the current browser profile and origin; they are not shared storage or a backup service.
 
-The source is in `examples/playground/`: `samples.mjs` supplies ordinary contracts, `documents.mjs` owns file/persistence boundaries, and `main.mjs` composes the public workbench API. Host CSS colors the example's workbench without changing the library's default theme.
+The graph playground source is in `examples/playground/`: `samples.mjs` supplies ordinary contracts, `documents.mjs` owns file/persistence boundaries, and `main.mjs` composes the public workbench API. All Explore views use the shared shell and host theme in `examples/shared/`, with their own focused page styles. Host CSS colors these examples without changing the library's default theme.
 
 ## Build for static hosting
 

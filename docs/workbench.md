@@ -37,6 +37,7 @@ A single built-in `graph` declaration without `dock` fills the available canvas 
 
 - Above 860 CSS pixels of container width, left/right strips span the available height below the toolbar; top/bottom strips span the remaining center width. The graph's origin and clipping rectangle follow the space left between these panels.
 - At or below 860 pixels, the toolbar, central graph and other visible panels stack in one column. Toolbar controls wrap inside the container.
+- Compact panels default to 240px tall. A host can set `--fg-compact-panel-height` on the workbench root to give its fields or lists more room; the graph retains its own compact height. Overflowing panel bodies show a thin scrollbar so additional content remains discoverable.
 - Clicking a panel header preserves docking. Dragging starts after five pixels of pointer movement. Compass targets show live edge-placement previews; dropping on a panel half inserts before or after it.
 - Resizing a same-edge boundary changes only the adjacent pair. Resizing strip thickness updates all panels on that edge. Reordering preserves positional slot proportions.
 - Floating panels preserve manual geometry across hide/show. Container resizing keeps them within available bounds.

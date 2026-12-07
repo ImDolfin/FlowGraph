@@ -318,8 +318,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .panel-header { position:relative; display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-height:22px; margin:0 0 .6rem; padding:0 0 .25rem; border-bottom:1px solid var(--panel-header-border); cursor:grab; touch-action:none; user-select:none; flex:none; }
 .panel-header h2 { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8rem; font-weight:700; }
 .panel-header>[data-action=hide-panel] { display:none; }
-.panel-body { position:relative; flex:1; min-height:0; min-width:0; overflow:auto; padding:0; scrollbar-width:none; }
-.panel-body::-webkit-scrollbar { display:none; }
+.panel-body { position:relative; flex:1; min-height:0; min-width:0; overflow:auto; padding:0; scrollbar-width:thin; scrollbar-color:var(--surface-border-strong) transparent; }
+.panel-body::-webkit-scrollbar { width:6px; height:6px; }
+.panel-body::-webkit-scrollbar-thumb { background:var(--surface-border-strong); border-radius:6px; }
 .panel[data-panel-role=navigation] .fg-graph-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:.5rem; padding:0; }
 .panel[data-panel-role=navigation] .fg-graph-controls>button,.panel[data-panel-role=navigation] .fg-graph-controls>input,.panel[data-panel-role=navigation] .fg-graph-controls>select { width:100%; min-width:0; max-width:none; min-height:2rem; margin:0; padding:.35rem .5rem; font:inherit; line-height:1.25; }
 .panel[data-panel-role=navigation] .fg-graph-controls>input { background:var(--field-bg); border:1px solid var(--field-border); }
@@ -345,7 +346,22 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .dock-preview { position:absolute; z-index:12; pointer-events:none; background:var(--panel-dock-preview-background); border:2px solid var(--panel-dock-preview-border); }
 .is-compact { overflow:auto; height:100%; display:flex; flex-direction:column; gap:16px; padding:16px; }
 .is-compact .toolbar { position:relative; flex-wrap:wrap; flex:none; } .is-compact .workspace { position:relative; display:flex; flex-direction:column; flex:none; min-height:512px; }
-.is-compact .graph,.is-compact .panel { position:relative!important; inset:auto!important; width:100%!important; height:240px!important; min-height:180px; flex:none; }
+.is-compact .graph,.is-compact .panel { position:relative!important; inset:auto!important; width:100%!important; height:var(--fg-compact-panel-height,240px)!important; min-height:180px; flex:none; }
 .is-compact .graph { height:512px!important; order:-1; } .is-compact .panel-header { cursor:default; } .is-compact .panel-resize { display:none; }
 .reduce-motion *, .reduce-motion *::before,.reduce-motion *::after { scroll-behavior:auto!important; transition:none!important; animation:none!important; }
+
+/* A gallery column previews controls directly, with the graph in a compact band. */
+:host([data-gallery-preview][data-gallery-layout=columns]) .frame{display:flex;flex-direction:column;overflow:hidden;padding:0;gap:0;min-height:0;background:var(--surface)}
+:host([data-gallery-preview][data-gallery-layout=columns]) .toolbar{display:none}
+:host([data-gallery-preview][data-gallery-layout=columns][data-gallery-application-toolbar]) .toolbar{position:relative;inset:auto;display:flex;flex:none;min-height:0;padding:8px 12px;border:0;border-bottom:1px solid var(--panel-header-border);border-radius:0;box-shadow:none;background:var(--surface)}
+:host([data-gallery-preview][data-gallery-layout=columns]) .toolbar>.toolbar-group,:host([data-gallery-preview][data-gallery-layout=columns]) .toolbar>[data-action=collapse-toolbar]{display:none}
+:host([data-gallery-preview][data-gallery-layout=columns]) .workspace{position:relative;inset:auto;display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+:host([data-gallery-preview][data-gallery-layout=columns]) .workspace>.panel{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;min-height:0;flex:none;order:0;border:0;border-radius:0;padding:20px;background:var(--surface);box-shadow:none}
+:host([data-gallery-preview][data-gallery-layout=columns]) .panel::before{display:none}
+:host([data-gallery-preview][data-gallery-layout=columns]) .panel-header{cursor:default;margin-bottom:14px;padding-bottom:10px;min-height:0}
+:host([data-gallery-preview][data-gallery-layout=columns]) .panel-header h2{font-size:.875rem;font-weight:600}
+:host([data-gallery-preview][data-gallery-layout=columns]) .panel-body{overflow:visible;flex:none}
+:host([data-gallery-preview][data-gallery-layout=columns]) .workspace>.graph{position:relative!important;inset:auto!important;width:100%!important;height:220px!important;min-height:220px;flex:none;order:1;border-top:1px solid var(--panel-header-border)}
+:host([data-gallery-preview][data-gallery-layout=columns]) .graph>.panel-body{height:100%}
+:host([data-gallery-preview][data-gallery-layout=columns]) .fg-graph-controls,:host([data-gallery-preview][data-gallery-layout=columns]) .panel-resize{display:none}
 `;

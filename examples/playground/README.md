@@ -9,7 +9,8 @@ The browser application uses only public FlowGraph exports. It includes three sa
 - `samples.mjs`: schema and document contracts for the three workflows.
 - `documents.mjs`: strict document imports, lossless exports, and per-sample browser drafts.
 - `main.mjs`: workbench composition, session state, and application controls.
-- `style.css`, `workbench-theme.css`, `mark.svg`: responsive shell and example styling.
+- `style.css`, `mark.svg`: graph playground styling and identity.
+- `../shared/`: navigation, application shell, and host workbench theme shared by all Explore views.
 
 The playground keeps saved documents separate from workbench preferences. Sample steps demonstrate editing and do not execute domain logic. No backend, framework, CDN, or separate application checkout is needed.
 

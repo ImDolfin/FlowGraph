@@ -23,6 +23,40 @@ export async function verifyGalleryBrowser(parent, consumer) {
       });
     }
     const field = (page, id) => page.locator("[data-inspector-field=" + JSON.stringify(id) + "]");
+    await scenario("column gallery keeps live controls, metadata and case navigation separate at container widths", async page => {
+      const gallery = page.locator(".flowgraph-gallery");
+      await expect(gallery).toHaveAttribute("data-gallery-layout", "columns");
+      const preview = page.getByRole("region", { name: "Live preview", exact: true });
+      await expect(preview.getByLabel("Long Text", { exact: true })).toBeVisible();
+      await expect(preview.locator(".fg-inspector-label")).toHaveCSS("font-size", "14px");
+      await gallery.evaluate(element => element.style.setProperty("--accent", "#7461d0"));
+      assert.equal(await preview.locator("[data-gallery-preview]").evaluate(element => getComputedStyle(element).getPropertyValue("--accent").trim()), "#7461d0");
+      for (const width of [1200, 900, 390]) {
+        await gallery.evaluate((element, width) => { element.style.width = `${width}px`; }, width);
+        await expect.poll(async () => gallery.locator(".fg-gallery-cases,.fg-gallery-preview,.fg-gallery-details").evaluateAll(elements => {
+          const rects = elements.map(element => element.getBoundingClientRect());
+          return rects.every((rect, index) => rect.width > 0 && rect.height > 0 && rects.every((other, next) => index === next || rect.right <= other.left + 1 || other.right <= rect.left + 1 || rect.bottom <= other.top + 1 || other.bottom <= rect.top + 1));
+        })).toBe(true);
+        await expect(preview.getByLabel("Long Text", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Hide details", exact: true }).click();
+        await page.getByRole("button", { name: "Collapse examples", exact: true }).click();
+        await expect(preview).toBeVisible();
+        await page.getByRole("button", { name: "Show examples", exact: true }).click();
+        await page.getByRole("button", { name: "Show details", exact: true }).click();
+      }
+      await preview.getByLabel("Long Text", { exact: true }).fill("Edited in the column preview");
+      await preview.getByLabel("Long Text", { exact: true }).blur();
+      await expect(page.locator("[data-gallery-data]")).toContainText("Edited in the column preview");
+      await page.getByRole("tab", { name: "Metadata", exact: true }).click();
+      await page.getByLabel("Field label", { exact: true }).fill("Readable field");
+      await page.getByLabel("Field label", { exact: true }).blur();
+      await expect(preview.getByLabel("Readable field", { exact: true })).toHaveValue("Edited in the column preview");
+      await page.getByRole("button", { name: "Reset Case", exact: true }).click();
+      await expect(preview.getByLabel("Long Text", { exact: true })).toHaveValue(/Line 1/);
+      await page.evaluate(() => { gallery.select("graph-display", "node"); gallery.dispose(); });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(gallery).toHaveCount(0);
+    }, "?case=text-area&context=node&layout=columns");
     await scenario("gallery presentation keeps preset fields compact without changing ordinary inspectors", async page => {
       const preview = page.locator('[data-gallery-preview]');
       await expect(preview.locator('.fg-inspector-identity')).toBeHidden();
