@@ -26,7 +26,7 @@ function definition(type, label, category, ports, extraFields = []) {
         description: "An example setting stored in the document; this playground does not execute steps." }
     ],
     rules: { ports, blockSlots: [{ id: "checks", label: "Checklist", allowedTypes: ["check", "note"], maxItems: 6 }] },
-    appearance: { subtitle: ["values", "summary"], badges: [["values", "priority"]] }
+    appearance: { badges: [["values", "priority"]] }
   };
 }
 

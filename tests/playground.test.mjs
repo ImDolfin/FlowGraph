@@ -251,6 +251,81 @@ test("playground Component library edits and attaches effects to a physically se
   }
 });
 
+test("Playground descriptions stay editable and saved while badge-only cards retain their layout", async () => {
+  const server = createPreviewServer();
+  const url = await listen(server);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+
+    for (const sample of samples) {
+      await page.goto(`${url}/?sample=${sample.id}`);
+      await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
+      await expect(page.locator('#workspace [data-node-subtitle]:visible')).toHaveCount(0);
+      const badgeOnly = sample.document.nodes.find(node => Object.values(node.blocks).every(blocks => blocks.length === 0));
+      const withBlocks = sample.document.nodes.find(node => Object.values(node.blocks).some(blocks => blocks.length > 0));
+      assert.ok(badgeOnly && withBlocks, `${sample.title} exercises both badge-only and block-bearing cards`);
+      const card = page.locator(`#workspace [data-graph-node][data-node-id="${badgeOnly.id}"]`);
+      await expect(card.locator("[data-node-badge]").first()).toBeVisible();
+      const widths = await page.locator("#workspace [data-graph-node]").evaluateAll((cards, ids) => {
+        return ids.map(id => Number.parseFloat(getComputedStyle(cards.find(card => card.dataset.nodeId === id)).width));
+      }, [badgeOnly.id, withBlocks.id]);
+      assert.deepEqual(widths, [144, 144], `${sample.title} keeps full card width for visible badges`);
+
+      await card.locator("[data-node-title]").click();
+      const description = page.getByRole("textbox", { name: "Description", exact: true });
+      await expect(description).toHaveValue(badgeOnly.values.summary);
+      const initial = await readJson(page);
+      assert.deepEqual(initial, sample.document);
+      const expected = structuredClone(initial);
+      const editedSummary = `Private editing notes for ${sample.title}`;
+      expected.nodes.find(node => node.id === badgeOnly.id).values.summary = editedSummary;
+      await description.fill(editedSummary);
+      await description.press("Tab");
+      assert.deepEqual(await readJson(page), expected);
+      await expect(page.locator('#workspace [data-node-subtitle]:visible')).toHaveCount(0);
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(description).toHaveValue(badgeOnly.values.summary);
+      assert.deepEqual(await readJson(page), initial);
+      await page.getByRole("button", { name: "Redo", exact: true }).click();
+      await expect(description).toHaveValue(editedSummary);
+      assert.deepEqual(await readJson(page), expected);
+
+      const ports = await page.locator("#workspace [data-graph-node]").evaluateAll(cards => {
+        return cards.flatMap(card => {
+          const bounds = card.getBoundingClientRect();
+          return [...card.querySelectorAll(".fg-port-row")].map(row => {
+            const circle = row.querySelector("[data-port-id]").getBoundingClientRect();
+            const railRow = row.getBoundingClientRect();
+            return {
+              centered: Math.abs(circle.top + circle.height / 2 - railRow.top - railRow.height / 2) < 0.1,
+              inside: circle.left >= bounds.left && circle.right <= bounds.right
+                && circle.top >= bounds.top && circle.bottom <= bounds.bottom
+            };
+          });
+        });
+      });
+      assert.ok(ports.length > 0 && ports.every(port => port.centered && port.inside), `${sample.title} retains centered port icons inside its cards`);
+
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(page.locator("#save-state")).toHaveText("Draft saved on this device");
+      await page.reload();
+      await expect(card.locator("[data-node-title]")).toBeVisible();
+      await card.locator("[data-node-title]").click();
+      await expect(description).toHaveValue(editedSummary);
+      assert.deepEqual(await readJson(page), expected, "draft restoration keeps descriptions in authored values");
+      await expect(page.locator('#workspace [data-node-subtitle]:visible')).toHaveCount(0);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await close(server);
+  }
+});
+
 test("playground browser editing, file boundaries, drafts, and responsive shell", async context => {
   const server = createPreviewServer();
   const url = await listen(server);

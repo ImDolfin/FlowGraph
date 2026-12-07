@@ -87,7 +87,9 @@ export class NodeCard {
     const displayedId = definition?.appearance?.identity ? presentationValue(node, definition.appearance.identity) : undefined;
     setText(this.title, display.title); setText(this.identity, typeof displayedId === "string" && displayedId ? displayedId : node.id); setText(this.subtitle, display.subtitle);
     this.subtitle.hidden = !display.subtitle;
-    const hasContent = Boolean(display.subtitle) || Object.values(node.blocks).some(blocks => blocks.length > 0);
+    const hasContent = Boolean(display.subtitle)
+      || display.badges.length > 0
+      || Object.values(node.blocks).some(blocks => blocks.length > 0);
     this.main.hidden = !hasContent && display.badges.length === 0;
     const outputCount = ports.filter(port => port.direction === "output").length;
     this.element.classList.toggle("fg-node--compact", !hasContent);
