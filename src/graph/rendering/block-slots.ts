@@ -45,7 +45,11 @@ export class BlockSlots {
       slot.element.dataset.empty = String(authored.length === 0);
       slot.element.dataset.unsupported = String(!definition);
       slot.add.title = `Add block to ${definition?.label || id}`; slot.add.setAttribute("aria-label", slot.add.title);
-      slot.add.disabled = !definition || !definition.allowedTypes.some(type => schema.blocks.some(block => block.type === type)) || definition.maxItems !== undefined && authored.length >= definition.maxItems;
+      const eligibleDefinition = definition?.allowedTypes.some(type => {
+        const block = getSchemaIndex(schema).block(type);
+        return block !== undefined && (this.owner.kind !== "connection" || block.allowAsEffect === true);
+      });
+      slot.add.disabled = !eligibleDefinition || definition?.maxItems !== undefined && authored.length >= definition.maxItems;
       const summary = blockSummary(authored, schema);
       slot.list.style.setProperty("--fg-visible-blocks", String(Math.max(summary.entries.length, 1)));
       slot.list.setAttribute("aria-label", `Blocks: ${summary.fullText}`);

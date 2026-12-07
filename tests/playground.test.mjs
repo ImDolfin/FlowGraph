@@ -33,6 +33,92 @@ test("playground samples edit through the public model and round-trip opaque aut
   }
 });
 
+test("sample route effects edit, attach and round-trip through public transactions and history", () => {
+  const effectTypes = ["record-transition", "send-notification"];
+  const graphIdentities = document => ({
+    nodes: document.nodes.map(node => node.id),
+    connections: document.connections.map(connection => ({
+      id: connection.id,
+      source: connection.source,
+      target: connection.target
+    }))
+  });
+
+  for (const sample of samples) {
+    const model = new DocumentModel(sample.schema, sample.document);
+    const initial = model.document;
+    const route = initial.connections.find(connection => connection.blocks.effects?.length);
+    assert.ok(route, `${sample.title} has an authored route effect to explore`);
+    const effect = route.blocks.effects[0];
+    assert.ok(effectTypes.includes(effect.type));
+    assert.ok(typeof effect.values.message === "string" && effect.values.message.length > 0);
+    const owner = { kind: "connection", id: route.id };
+    const originalIdentities = graphIdentities(initial);
+
+    const editedMessage = `Edited route effect for ${sample.title}`;
+    assert.equal(model.transact("Edit route effect", draft => {
+      draft.set({ kind: "block", id: effect.id }, ["values", "message"], editedMessage);
+    }).kind, "accepted");
+    const edited = model.document;
+    assert.equal(edited.connections.find(connection => connection.id === route.id).blocks.effects[0].values.message, editedMessage);
+
+    const addedType = effectTypes.find(type => type !== effect.type);
+    let addedId;
+    assert.equal(model.transact("Add route effect", draft => {
+      addedId = draft.createBlock(owner, "effects", addedType);
+      draft.set({ kind: "block", id: addedId }, ["values", "message"], "A second effect on this route");
+    }).kind, "accepted");
+    const added = model.document;
+    const effects = added.connections.find(connection => connection.id === route.id).blocks.effects;
+    assert.deepEqual(effects.map(block => block.id), [effect.id, addedId]);
+    assert.equal(effects[1].type, addedType);
+    const imported = readDocument(exportDocument(added), sample.schema);
+    assert.deepEqual(new DocumentModel(sample.schema, imported).document, added);
+
+    assert.equal(model.transact("Remove route effect", draft => {
+      draft.remove({ kind: "block", id: addedId });
+    }).kind, "accepted");
+    const removed = model.document;
+    assert.deepEqual(removed.connections.find(connection => connection.id === route.id).blocks.effects.map(block => block.id), [effect.id]);
+    for (const expected of [added, edited, initial]) {
+      assert.equal(model.undo(), true);
+      assert.deepEqual(model.document, expected);
+    }
+    assert.equal(model.canUndo, false);
+    for (const expected of [edited, added, removed]) {
+      assert.equal(model.redo(), true);
+      assert.deepEqual(model.document, expected);
+    }
+    for (const state of [edited, added, removed, imported]) {
+      assert.deepEqual(graphIdentities(state), originalIdentities, `${sample.title} keeps node/route identities and endpoints`);
+    }
+
+    const beforeInvalidAttachment = model.snapshot;
+    for (const type of effectTypes) {
+      assert.throws(() => model.transact("Reject node effect", draft => {
+        draft.createBlock({ kind: "node", id: initial.nodes[0].id }, "checks", type);
+      }));
+    }
+    assert.throws(() => model.transact("Reject annotation in effects", draft => {
+      draft.createBlock(owner, "effects", "note");
+    }));
+    assert.equal(model.snapshot, beforeInvalidAttachment, "incompatible attachments publish no document or history changes");
+
+    for (const mode of ["missing", "empty"]) {
+      const legacy = structuredClone(sample.document);
+      for (const connection of legacy.connections) {
+        if (mode === "missing") {
+          delete connection.blocks.effects;
+        } else {
+          connection.blocks.effects = [];
+        }
+      }
+      const restored = readDocument(exportDocument(legacy), sample.schema);
+      assert.deepEqual(new DocumentModel(sample.schema, restored).document, legacy, "loading older drafts does not inject sample effects");
+    }
+  }
+});
+
 test("document imports reject incompatible or malformed data before replacing the graph", () => {
   const sample = samples[0];
   for (const text of ["{", exportDocument(sample.schema), exportDocument(samples[1].document)]) {
@@ -83,6 +169,87 @@ async function readJson(page) {
   await page.getByRole("button", { name: "Close JSON", exact: true }).click();
   return value;
 }
+
+test("playground Component library edits and attaches effects to a physically selected route", async () => {
+  const server = createPreviewServer();
+  const url = await listen(server);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(url);
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Editorial review");
+    await page.getByRole("button", { name: /Component library$/ }).click();
+    const library = page.getByRole("region", { name: "Component library", exact: true });
+    await expect(library).toBeVisible();
+    await expect(library.getByRole("heading", { level: 3 })).toHaveText(["Nodes", "Actions", "Effects"]);
+    const nodes = library.locator('[data-catalog-group="nodes"]');
+    const actions = library.locator('[data-catalog-group="actions"]');
+    const effects = library.locator('[data-catalog-group="effects"]');
+    assert.equal(await nodes.locator('[data-catalog-kind="node"]').count(), samples[0].schema.nodes.length);
+    assert.deepEqual(await actions.locator('[data-catalog-kind="block"]').evaluateAll(buttons => {
+      return buttons.map(button => button.dataset.catalogType).sort();
+    }), ["check", "note"]);
+    assert.deepEqual(await effects.locator('[data-catalog-kind="block"]').evaluateAll(buttons => {
+      return buttons.map(button => button.dataset.catalogType).sort();
+    }), ["record-transition", "send-notification"]);
+    const record = effects.locator('[data-catalog-type="record-transition"]');
+    const notification = effects.locator('[data-catalog-type="send-notification"]');
+    await expect(actions.locator('[data-catalog-type="check"]')).toBeEnabled();
+    await expect(record).toBeDisabled();
+    await expect(notification).toBeDisabled();
+    await page.getByRole("button", { name: "Fit all", exact: true }).click();
+
+    const route = page.locator('#workspace [data-graph-connection][data-connection-id="review-to-publish"]');
+    const ring = await route.locator(".fg-connection-ring").boundingBox();
+    assert.ok(ring, "the seeded route exposes a physical connection marker");
+    await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+    await expect(page.locator('[data-inspector-target="connection:review-to-publish"]')).toBeVisible();
+    await expect(actions.locator('[data-catalog-type="check"]')).toBeDisabled();
+    await expect(actions.locator('[data-catalog-type="note"]')).toBeDisabled();
+    await expect(record).toBeEnabled();
+    await expect(notification).toBeEnabled();
+    assert.deepEqual(await library.locator('[data-catalog-kind="block"]').evaluateAll(buttons => {
+      return buttons.filter(button => !button.disabled).map(button => button.dataset.catalogType).sort();
+    }), ["record-transition", "send-notification"]);
+
+    const seededEditor = page.locator('[data-inspector-block="content-record-approval"]');
+    const message = seededEditor.getByRole("textbox", { name: "Record message", exact: true });
+    await expect(message).toHaveValue(samples[0].document.connections.find(connection => connection.id === "review-to-publish").blocks.effects[0].values.message);
+    await expect(route.getByRole("button", { name: "Select block Record transition", exact: true })).toBeVisible();
+    const editedMessage = "Record this reviewed story for the publishing team.";
+    await message.fill(editedMessage);
+    await message.press("Tab");
+    const edited = await readJson(page);
+    assert.equal(edited.connections.find(connection => connection.id === "review-to-publish").blocks.effects[0].values.message, editedMessage);
+
+    await notification.click();
+    const notificationEditor = page.locator('[data-inspector-target^="block:"]');
+    await expect(notificationEditor.getByRole("textbox", { name: "Recipient", exact: true })).toHaveValue("Workflow team");
+    const added = await readJson(page);
+    const routeAfterAdd = added.connections.find(connection => connection.id === "review-to-publish");
+    assert.equal(routeAfterAdd.blocks.effects.length, 2);
+    assert.equal(routeAfterAdd.blocks.effects[1].type, "send-notification");
+    assert.deepEqual(added.nodes, samples[0].document.nodes);
+    assert.deepEqual(added.connections.map(connection => connection.id), samples[0].document.connections.map(connection => connection.id));
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    assert.deepEqual(await readJson(page), edited);
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    assert.deepEqual(await readJson(page), added);
+    await page.locator('#workspace [data-graph-node][data-node-id="review"] [data-node-title]').click();
+    await expect(actions.locator('[data-catalog-type="check"]')).toBeEnabled();
+    await expect(record).toBeDisabled();
+    await expect(notification).toBeDisabled();
+    assert.deepEqual(await readJson(page), added, "selection and library availability do not edit the graph");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await close(server);
+  }
+});
 
 test("playground browser editing, file boundaries, drafts, and responsive shell", async context => {
   const server = createPreviewServer();

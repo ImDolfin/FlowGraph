@@ -23,7 +23,7 @@ export function editingFixture() {
         blockSlots: [{ id: "notes", label: "Notes", allowedTypes: ["note"] }]
       }
     }],
-    blocks: [{ type: "note", label: "Note", fields: [] }],
+    blocks: [{ type: "note", label: "Note", allowAsEffect: true, fields: [] }],
     connections: [{
       type: "link", label: "Link", fields: [],
       blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["note"] }]

@@ -39,7 +39,7 @@ export const schema = {
     }
   ],
   blocks: [{
-    type: "note", label: "Note",
+    type: "note", label: "Note", allowAsEffect: true,
     fields: [{
       id: "message", label: "Message", binding: ["values", "message"],
       control: "text", value: { type: "union", anyOf: [{ type: "null" }, { type: "string" }] },

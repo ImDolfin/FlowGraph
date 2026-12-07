@@ -8,28 +8,51 @@ import { FlowGraphError } from "../contracts/error.js";
 export function checkEdits(before: EditorDocument, after: EditorDocument, schema: EditorSchema, preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument>): void {
   const beforeIndex = getDocumentIndex(schema, before), afterIndex = getDocumentIndex(schema, after);
   for (const connection of after.connections) {
-    const old = beforeIndex.connection(connection.id) ?? preserved.get(connection.id) as ConnectionDocument | undefined;
-    if (old && old.type === connection.type && equal(old.source, connection.source) && equal(old.target, connection.target)) continue;
+    const old = beforeIndex.connection(connection.id) ?? preserved.get(`connection:${connection.id}`) as ConnectionDocument | undefined;
+    if (old && old.type === connection.type && equal(old.source, connection.source) && equal(old.target, connection.target)) {
+      continue;
+    }
     checkConnection(after, schema, connection, afterIndex);
   }
   for (const owner of [...after.nodes, ...after.connections]) {
     const isNode = afterIndex.node(owner.id) !== undefined;
-    const old = beforeIndex.node(owner.id) ?? beforeIndex.connection(owner.id) ?? preserved.get(owner.id);
+    const kind = isNode ? "node" : "connection";
+    const old = (isNode ? beforeIndex.node(owner.id) : beforeIndex.connection(owner.id)) ?? preserved.get(`${kind}:${owner.id}`);
     const slots: readonly BlockSlotSchema[] | undefined = isNode ? afterIndex.rules(owner.id)?.blockSlots : afterIndex.definitions.connection(owner.type)?.blockSlots;
-    if (!slots) continue;
     for (const [slotId, blocks] of Object.entries(owner.blocks)) {
       const prior = old && Object.hasOwn(old.blocks, slotId) ? old.blocks[slotId]! : [];
       const changed = blocks.filter(block => !prior.some(item => item.id === block.id && item.type === block.type));
+      if (!isNode && changed.length) {
+        for (const block of changed) {
+          if (afterIndex.definitions.block(block.type)?.allowAsEffect !== true) {
+            throw new FlowGraphError("block-incompatible", "Block definition must allow use as an effect for a new connection attachment.");
+          }
+        }
+      }
+      if (!slots) {
+        if (!isNode && changed.length) {
+          throw new FlowGraphError("unknown-slot", "New effects require a declared connection block slot.");
+        }
+        continue;
+      }
       const slot = slots.find(item => item.id === slotId);
       if (changed.length && !slot) {
         // An unknown slot copied with its owner is authored data, not a requested new attachment.
-        if (old) throw new FlowGraphError("unknown-slot", "Unknown destination block slot.");
+        if (old || !isNode) {
+          throw new FlowGraphError("unknown-slot", "Unknown destination block slot.");
+        }
         continue;
       }
-      if (!slot) continue;
-      if (changed.length) maximum(blocks.length, slot.maxItems, "slot-full");
+      if (!slot) {
+        continue;
+      }
+      if (changed.length) {
+        maximum(blocks.length, slot.maxItems, "slot-full");
+      }
       for (const block of changed) {
-        if (!slot.allowedTypes.includes(block.type)) throw new FlowGraphError("block-incompatible", "Block type is incompatible with its slot.");
+        if (!slot.allowedTypes.includes(block.type)) {
+          throw new FlowGraphError("block-incompatible", "Block type is incompatible with its slot.");
+        }
       }
     }
   }

@@ -45,14 +45,14 @@ const schema = {
   blocks: [
     { type: "note", label: "Note", fields: [{ id: "message", label: "Message", binding: ["values", "message"], control: "text", value: { type: "string" }, defaultValue: "Review note" }] },
     { type: "check", label: "Check asset", fields: [] },
-    { type: "record", label: "Record decision", fields: [] }
+    { type: "record", label: "Record decision", allowAsEffect: true, fields: [] }
   ],
   connections: [{ type: "link", label: "Link", fields: [], blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["record"], maxItems: 2 }] }],
   panels: [
     { id: "workspace", kind: "builtin", role: "graph", title: "Workspace" },
     { id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right", tabGroup: { id: "details", title: "Details" } },
     { id: "document", kind: "builtin", role: "document", title: "Document", dock: "right", tabGroup: { id: "details", title: "Details" } },
-    { id: "catalog", kind: "builtin", role: "catalog", title: "Node library", dock: "left", visible: false }
+    { id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false }
   ]
 };
 const documentValue = {

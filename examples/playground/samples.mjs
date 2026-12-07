@@ -45,14 +45,27 @@ function schema(id, nodes) {
         text("task", "Task", "Add a checklist item"),
         { id: "done", label: "Complete", binding: ["values", "done"], control: "boolean", value: { type: "boolean" }, defaultValue: false }
       ] },
-      { type: "note", label: "Note", category: "Annotations", fields: [text("message", "Message", "Add a note", { multiline: true })] }
+      { type: "note", label: "Note", category: "Annotations", fields: [text("message", "Message", "Add a note", { multiline: true })] },
+      { type: "record-transition", label: "Record transition", category: "Effects", allowAsEffect: true,
+        description: "Describe a record associated with taking this route.",
+        fields: [text("message", "Record message", "Record this route transition.", { multiline: true })]
+      },
+      { type: "send-notification", label: "Send notification", category: "Effects", allowAsEffect: true,
+        description: "Describe who should receive an update when taking this route.",
+        fields: [
+          text("recipient", "Recipient", "Workflow team"),
+          text("message", "Notification message", "This route is ready for attention.", { multiline: true })
+        ]
+      }
     ],
-    connections: [{ type: "route", label: "Route", fields: [text("note", "Route note", "")], blockSlots: [] }],
+    connections: [{ type: "route", label: "Route", fields: [text("note", "Route note", "")],
+      blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["record-transition", "send-notification"], maxItems: 4 }]
+    }],
     panels: [
       { id: "graph", kind: "builtin", role: "graph", title: "Canvas" },
       { id: "inspector", kind: "builtin", role: "inspector", title: "Inspector", dock: "right", tabGroup: { id: "details", title: "Details" } },
       { id: "document", kind: "builtin", role: "document", title: "Workflow", dock: "right", tabGroup: { id: "details", title: "Details" } },
-      { id: "catalog", kind: "builtin", role: "catalog", title: "Node library", dock: "left", visible: false }
+      { id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false }
     ],
     operations: []
   };
@@ -66,8 +79,12 @@ function node(id, type, label, x, y, summary, values = {}, checks = []) {
   };
 }
 
-function route(id, sourceNode, sourcePort, targetNode, targetPort = "in") {
-  return { id, type: "route", source: { nodeId: sourceNode, portId: sourcePort }, target: { nodeId: targetNode, portId: targetPort }, values: { note: "" }, blocks: {} };
+/** Creates an authored route, optionally seeding its connection-owned Effects slot. */
+function route(id, sourceNode, sourcePort, targetNode, targetPort = "in", effects = []) {
+  return {
+    id, type: "route", source: { nodeId: sourceNode, portId: sourcePort }, target: { nodeId: targetNode, portId: targetPort },
+    values: { note: "" }, blocks: effects.length ? { effects } : {}
+  };
 }
 
 function document(id, schemaId, title, description, owner, nodes, connections) {
@@ -101,12 +118,16 @@ const supportSchema = schema("playground-support", [
   definition("close", "Close request", "Complete", [input()], [choice("outcome", "Outcome", [["resolved", "Resolved"], ["answered", "Answered"], ["duplicate", "Duplicate"]], "resolved")])
 ]);
 
-/** Browser-only presets; mounting and editing must use a detached copy of each document. */
+/** Browser-only authoring presets, including editable route effects; integrations own execution. Mount and edit detached document copies. */
 export const samples = [
   {
     id: "content-review", title: "Content review", category: "Editorial", accent: "#8c81ed",
     description: "Take an idea from first draft to a published story, with a human review along the way.",
-    tips: ["Select Editorial review to edit its settings.", "Drag a node to rearrange the workflow.", "Use Add node to explore the schema catalog."],
+    tips: [
+      "Select the Approved route to edit its effect; open Component library to add another.",
+      "Select Editorial review to edit its settings.",
+      "Drag a node to rearrange the workflow."
+    ],
     schema: contentSchema,
     document: document("content-review-draft", contentSchema.id, "Content review", "A simple editorial workflow, from creative brief to publication.", "Editorial team", [
       node("brief", "brief", "Creative brief", 24, 90, "Start with a good idea", { audience: "Product teams" }, ["Define the audience"]),
@@ -118,7 +139,9 @@ export const samples = [
     ], [
       route("brief-to-draft", "brief", "ready", "draft"),
       route("draft-to-review", "draft", "ready", "review"),
-      route("review-to-publish", "review", "approved", "publish"),
+      route("review-to-publish", "review", "approved", "publish", "in", [
+        { id: "content-record-approval", type: "record-transition", values: { message: "Record editorial approval before publishing this story." } }
+      ]),
       route("review-to-revise", "review", "changes", "revise"),
       route("revise-to-draft", "revise", "ready", "draft"),
       route("publish-to-notify", "publish", "published", "notify")
@@ -127,7 +150,11 @@ export const samples = [
   {
     id: "data-pipeline", title: "Data pipeline", category: "Data operations", accent: "#78b4d6",
     description: "Clean and validate a dataset, route exceptions, and prepare the results for reporting.",
-    tips: ["Select Validate rows to inspect its checklist.", "Select a route to add a note.", "Try Grid in the editor toolbar, then undo the arrangement."],
+    tips: [
+      "Select the Invalid route to edit its effect; open Component library to add another.",
+      "Select Validate rows to inspect its checklist.",
+      "Try Grid in the editor toolbar, then undo the arrangement."
+    ],
     schema: dataSchema,
     document: document("data-pipeline-draft", dataSchema.id, "Data pipeline", "A small data quality pipeline with an explicit exception path.", "Data team", [
       node("source", "source", "Read source", 24, 90, "Weekly orders dataset", { dataset: "Weekly orders" }),
@@ -140,14 +167,20 @@ export const samples = [
       route("source-to-clean", "source", "rows", "clean"),
       route("clean-to-validate", "clean", "clean", "validate"),
       route("valid-to-warehouse", "validate", "valid", "warehouse"),
-      route("invalid-to-review", "validate", "invalid", "exceptions"),
+      route("invalid-to-review", "validate", "invalid", "exceptions", "in", [
+        { id: "data-record-exceptions", type: "record-transition", values: { message: "Record invalid weekly orders for the data quality review queue." } }
+      ]),
       route("warehouse-to-report", "warehouse", "loaded", "report")
     ])
   },
   {
     id: "support-triage", title: "Support triage", category: "Customer support", accent: "#7bc2a8",
     description: "Give incoming requests a clear route, from an initial reply to specialist review and follow-up.",
-    tips: ["Select Triage request to see its two output ports.", "Drag between compatible output and input ports to add a route.", "Edit the Workflow tab to rename this sample."],
+    tips: [
+      "Select the Urgent route to edit its notification; open Component library to add another effect.",
+      "Select Triage request to see its two output ports.",
+      "Edit the Workflow tab to rename this sample."
+    ],
     schema: supportSchema,
     document: document("support-triage-draft", supportSchema.id, "Support triage", "Route customer requests to the right team and follow through to resolution.", "Customer success", [
       node("request", "request", "New request", 24, 90, "An email, chat, or form", { channel: "email" }),
@@ -159,7 +192,9 @@ export const samples = [
     ], [
       route("request-to-triage", "request", "received", "triage"),
       route("standard-to-reply", "triage", "standard", "reply"),
-      route("urgent-to-specialist", "triage", "urgent", "specialist"),
+      route("urgent-to-specialist", "triage", "urgent", "specialist", "in", [
+        { id: "support-notify-specialist", type: "send-notification", values: { recipient: "Technical support", message: "An urgent request is ready for specialist review." } }
+      ]),
       route("reply-to-follow-up", "reply", "ready", "follow-up"),
       route("specialist-to-follow-up", "specialist", "resolved", "follow-up"),
       route("follow-up-to-close", "follow-up", "confirmed", "close")

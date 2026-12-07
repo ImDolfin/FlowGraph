@@ -4,42 +4,58 @@ import { canCreateBlock, getNodeRules } from "../editing/permissions.js";
 import { orderChildren, setText } from "./rendering/dom.js";
 
 type Owner = { readonly kind: "node" | "connection"; readonly id: string };
+/** Stable display groups; Effects denotes explicit connection-attachment capability. */
+type CatalogGroupKey = "nodes" | "actions" | "effects";
+
+/** Retained group chrome and its keyed definition-button region. */
+interface CatalogGroup {
+  readonly section: HTMLElement;
+  readonly title: HTMLElement;
+  readonly body: HTMLElement;
+}
 
 /** Commands shared by the full catalog panel and graph creation menus. */
 export interface CatalogCommands {
+  /** Requests creation of a schema-defined node through the command owner. */
   createNode(type: string): void;
+  /** Requests attachment to the exact permitted owner and slot. */
   createBlock(owner: Owner, slot: string, type: string): void;
 }
 
 /** Optional exact type lists controlling catalog display without changing schema permissions. */
 export interface GraphCatalogFilter {
+  /** Exact node type keys to display; omission displays all node definitions. */
   readonly nodes?: readonly string[];
+  /** Exact block type keys to display across Actions and Effects. */
   readonly blocks?: readonly string[];
 }
 
-/** Schema-driven full definition catalog; creation policy remains in its command owner. */
+/** Groups schema definitions by effect capability; creation permissions remain selection-specific. */
 export class GraphCatalog {
   private readonly root: HTMLElement;
-  private readonly nodes: HTMLElement;
-  private readonly blocks: HTMLElement;
-  private readonly nodeTitle: HTMLElement;
-  private readonly blockTitle: HTMLElement;
+  private readonly groups: Readonly<Record<CatalogGroupKey, CatalogGroup>>;
   private readonly nodeButtons = new Map<string, HTMLButtonElement>();
   private readonly blockButtons = new Map<string, HTMLButtonElement>();
   private readonly actions = new WeakMap<HTMLButtonElement, () => void>();
   private readonly listener: (event: Event) => void;
 
+  /** Creates independently owned catalog content; refresh supplies definitions and current selection. */
   constructor(private readonly container: HTMLElement, private readonly commands: CatalogCommands) {
     const document = container.ownerDocument;
-    this.root = document.createElement("div"); this.root.dataset.graphCatalog = "";
-    const nodeTitle = document.createElement("h3"); nodeTitle.textContent = "Nodes"; this.nodeTitle = nodeTitle;
-    const blockTitle = document.createElement("h3"); blockTitle.textContent = "Blocks"; this.blockTitle = blockTitle;
-    this.nodes = document.createElement("div"); this.blocks = document.createElement("div");
-    this.root.append(nodeTitle, this.nodes, blockTitle, this.blocks);
+    this.root = document.createElement("div");
+    this.root.dataset.graphCatalog = "";
+    this.groups = {
+      nodes: this.createGroup("nodes", "Nodes"),
+      actions: this.createGroup("actions", "Actions"),
+      effects: this.createGroup("effects", "Effects")
+    };
+    this.root.append(...Object.values(this.groups).map(group => group.section));
     this.listener = event => {
       const target = event.composedPath()[0] as Element;
       const button = target.closest?.("button") as HTMLButtonElement | null;
-      if (button && this.root.contains(button) && !button.disabled) this.actions.get(button)?.();
+      if (button && this.root.contains(button) && !button.disabled) {
+        this.actions.get(button)?.();
+      }
     };
     this.root.addEventListener("click", this.listener);
     container.append(this.root);
@@ -52,37 +68,49 @@ export class GraphCatalog {
     const nodeKeys = new Set<string>();
     const nodeOrder: HTMLElement[] = [];
     for (const definition of snapshot.schema.nodes) {
-      if (nodeTypes && !nodeTypes.has(definition.type)) continue;
-      const key = definition.type; nodeKeys.add(key);
-      const button = this.button(this.nodeButtons, key, this.nodes);
-      button.dataset.catalogType = definition.type; button.dataset.catalogKind = "node";
-      setText(button, definition.label); button.title = definition.description ?? definition.type;
+      if (nodeTypes && !nodeTypes.has(definition.type)) {
+        continue;
+      }
+      const key = definition.type;
+      nodeKeys.add(key);
+      const button = this.button(this.nodeButtons, key, this.groups.nodes.body);
+      button.dataset.catalogType = definition.type;
+      button.dataset.catalogKind = "node";
+      setText(button, definition.label);
+      button.title = definition.description ?? definition.type;
       nodeOrder.push(button);
       this.actions.set(button, () => this.commands.createNode(definition.type));
     }
     this.prune(this.nodeButtons, nodeKeys);
-    orderChildren(this.nodes, nodeOrder);
     const selected = snapshot.selection.primary;
     let owner: Owner | undefined;
-    if (selected?.kind === "node" || selected?.kind === "connection") owner = { kind: selected.kind, id: selected.id };
-    else if (selected?.kind === "block") owner = blockOwner(snapshot.document, selected.id);
+    if (selected?.kind === "node" || selected?.kind === "connection") {
+      owner = { kind: selected.kind, id: selected.id };
+    } else if (selected?.kind === "block") {
+      owner = blockOwner(snapshot.document, selected.id);
+    }
     const entity = owner?.kind === "node" ? snapshot.document.nodes.find(node => node.id === owner.id)
       : owner?.kind === "connection" ? snapshot.document.connections.find(connection => connection.id === owner.id) : undefined;
     const slots = owner?.kind === "node" ? getNodeRules(snapshot.schema, snapshot.document, owner.id)?.blockSlots
       : entity ? snapshot.schema.connections.find(definition => definition.type === entity.type)?.blockSlots : undefined;
     const blockKeys = new Set<string>();
-    const blockOrder: HTMLElement[] = [];
+    const orders: Record<CatalogGroupKey, HTMLElement[]> = { nodes: nodeOrder, actions: [], effects: [] };
     for (const definition of snapshot.schema.blocks) {
-      if (blockTypes && !blockTypes.has(definition.type)) continue;
+      if (blockTypes && !blockTypes.has(definition.type)) {
+        continue;
+      }
+      const group = definition.allowAsEffect === true ? "effects" : "actions";
       const destinations = owner && slots ? slots.filter(slot => canCreateBlock(snapshot.schema, snapshot.document, owner!, slot.id, definition.type)) : [];
       const entries = destinations.length ? destinations : [undefined];
       for (const slot of entries) {
-        const key = JSON.stringify([definition.type, owner?.kind, owner?.id, slot?.id]); blockKeys.add(key);
-        const button = this.button(this.blockButtons, key, this.blocks);
-        button.dataset.catalogType = definition.type; button.dataset.catalogKind = "block";
+        const key = JSON.stringify([definition.type, owner?.kind, owner?.id, slot?.id]);
+        blockKeys.add(key);
+        const button = this.button(this.blockButtons, key, this.groups[group].body);
+        button.dataset.catalogType = definition.type;
+        button.dataset.catalogKind = "block";
         button.disabled = !slot || !owner;
         setText(button, slot ? `${definition.label} → ${slot.label}` : definition.label);
-        blockOrder.push(button);
+        orders[group].push(button);
         button.title = slot ? definition.description ?? definition.type : "Select a compatible node or connection.";
         if (slot && owner) {
           const destination = owner;
@@ -91,27 +119,54 @@ export class GraphCatalog {
       }
     }
     this.prune(this.blockButtons, blockKeys);
-    orderChildren(this.blocks, blockOrder);
-    const showGroupTitles = filter.nodes === undefined && filter.blocks === undefined || nodeOrder.length > 0 && blockOrder.length > 0;
-    this.nodeTitle.hidden = !showGroupTitles || nodeOrder.length === 0;
-    this.blockTitle.hidden = !showGroupTitles || blockOrder.length === 0;
+    const showGroupTitles = filter.nodes === undefined && filter.blocks === undefined
+      || Object.values(orders).filter(order => order.length > 0).length > 1;
+    for (const key of ["nodes", "actions", "effects"] as const) {
+      const group = this.groups[key];
+      orderChildren(group.body, orders[key]);
+      group.section.hidden = orders[key].length === 0;
+      group.title.hidden = !showGroupTitles || group.section.hidden;
+    }
   }
 
   /** Removes only the owned catalog content and listeners. */
-  dispose(): void { this.root.removeEventListener("click", this.listener); this.root.remove(); this.nodeButtons.clear(); this.blockButtons.clear(); }
+  dispose(): void {
+    this.root.removeEventListener("click", this.listener);
+    this.root.remove();
+    this.nodeButtons.clear();
+    this.blockButtons.clear();
+  }
+
+  private createGroup(key: CatalogGroupKey, label: string): CatalogGroup {
+    const document = this.container.ownerDocument;
+    const section = document.createElement("section");
+    section.dataset.catalogGroup = key;
+    const title = document.createElement("h3");
+    title.textContent = label;
+    const body = document.createElement("div");
+    section.append(title, body);
+    return { section, title, body };
+  }
 
   private button(buttons: Map<string, HTMLButtonElement>, key: string, parent: HTMLElement): HTMLButtonElement {
     let button = buttons.get(key);
     if (!button) {
-      button = this.container.ownerDocument.createElement("button"); button.type = "button";
+      button = this.container.ownerDocument.createElement("button");
+      button.type = "button";
       button.style.cssText = "display:block;width:100%;text-align:left;margin:4px 0;overflow-wrap:anywhere";
-      buttons.set(key, button); parent.append(button);
+      buttons.set(key, button);
+      parent.append(button);
     }
     return button;
   }
 
   private prune(buttons: Map<string, HTMLButtonElement>, retained: ReadonlySet<string>): void {
-    for (const [key, button] of buttons) if (!retained.has(key)) { button.remove(); buttons.delete(key); }
+    for (const [key, button] of buttons) {
+      if (!retained.has(key)) {
+        button.remove();
+        buttons.delete(key);
+      }
+    }
   }
 }
 

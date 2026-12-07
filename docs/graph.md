@@ -2,6 +2,8 @@
 
 A built-in `graph` panel mounts the graph view inside the [workbench](workbench.md). Nodes, ports, blocks, connections and creation catalogs come from the current schema/document. A built-in `catalog` panel exposes the same node and selection-compatible block creation commands.
 
+The component library uses **Nodes**, **Actions**, and **Effects** headings. Block definitions with `allowAsEffect: true` appear under Effects; other blocks appear under Actions. Effect-capable blocks can also attach to node slots that accept them. Adding an effect requires a compatible selected connection and an accepting slot. Schema categories do not grant effect eligibility.
+
 ## Presentation and identity
 
 - Explicit node labels take precedence over `NodeSchema.appearance.title`; empty or nontext titles fall back to the definition label and type key. Optional `appearance.identity` supplies the displayed identifier, falling back to the exact document node ID. Presentation bindings use exact entity-relative own-property paths. Static badge options compare raw JSON values without coercion.

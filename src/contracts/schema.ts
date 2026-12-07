@@ -60,8 +60,11 @@ export interface NodeSchema extends ElementSchema {
   readonly appearance?: GraphPresentation;
 }
 
-/** A block definition, available only in slots that name its type. */
-export interface BlockSchema extends ElementSchema {}
+/** A block definition, available in node slots that name its type and optionally in connection-owned slots. */
+export interface BlockSchema extends ElementSchema {
+  /** Enables new connection-owned attachments when exactly true; omission defaults to false. Node slot use is unaffected. */
+  readonly allowAsEffect?: boolean;
+}
 
 /** Connection values and edge-owned block slots, including ordered edge components. */
 export interface ConnectionSchema extends ElementSchema {

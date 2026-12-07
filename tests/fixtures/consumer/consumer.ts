@@ -1,6 +1,6 @@
 import {
   DocumentModel, mountWorkbench, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
-  type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget,
+  type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget, type BlockSchema,
   type DataOptionsProvider, type OperationProvider, type PersistenceProvider,
   type ValidationProvider, type ActionProvider, type ObservationProvider,
   type EditPolicy, type OperationSchema, type OperationBinding, type PanelState, type Workbench, type GraphViewSnapshot
@@ -9,6 +9,14 @@ import { schema, document } from "./workspace.mjs";
 
 const schemaContract: EditorSchema = schema;
 const documentContract: EditorDocument = document;
+const effectBlockContract: BlockSchema = {
+  type: "transition-record", label: "Record transition", allowAsEffect: true, fields: []
+};
+const invalidEffectBlock: BlockSchema = {
+  type: "invalid-effect", label: "Invalid effect", fields: [],
+  // @ts-expect-error Effect opt-in accepts a boolean, not a string.
+  allowAsEffect: "true"
+};
 const rawContract = parseContract(serializeContract(documentContract));
 const supported: boolean = isSupportedWireVersion(WIRE_FORMAT_VERSION);
 const options: DataOptionsProvider = { load: async call => call.request };
@@ -75,7 +83,8 @@ const invalidOperation: OperationSchema = {
 void [
   schemaContract, rawContract, supported, options, operations, persistence,
   validation, actions, observations, panelState, policy, selectionBinding,
-  invalidJson, invalidTarget, invalidOperation, currentDocument, changed, createShell
+  invalidJson, invalidTarget, invalidOperation, currentDocument, changed, createShell,
+  effectBlockContract, invalidEffectBlock
 ];
 
 import { DocumentModel as ServerDocumentModel, type DocumentDraft } from "@flowgraph/editor/model";

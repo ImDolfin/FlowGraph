@@ -30,7 +30,7 @@ export function graphFixture() {
     blocks: [
       { type: "note", label: "Note", category: "Content", fields: [{ id: "message", label: "Message", binding: ["values", "message"], control: "text", value: { type: "string" }, defaultValue: "Default note" }] },
       { type: "check", label: "Check", category: "Content", fields: [] },
-      { type: "audit", label: "Audit", category: "Effects", fields: [] }
+      { type: "audit", label: "Audit", category: "Effects", allowAsEffect: true, fields: [] }
     ],
     connections: [{ type: "link", label: "Link", fields: [], blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["audit"], maxItems: 3 }] }],
     instanceRules: { documentId: "graph-document", nodes: { a: { ports: [

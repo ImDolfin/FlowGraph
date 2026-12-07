@@ -8,6 +8,7 @@ import { cloneJson } from "../contracts/serialization.js";
 import { equalJson } from "../bindings/json-path.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import type { DocumentModel } from "../editing/document-model.js";
+import { canCreateBlock } from "../editing/permissions.js";
 import type { DocumentSnapshot } from "../editing/types.js";
 import { getDocumentIndex, rulesFor } from "../core/indexes.js";
 import { EditorServices } from "../services/editor-services.js";
@@ -213,12 +214,19 @@ export class InspectorController {
       const header = this.element("div", "fg-inspector-slot-header"), heading = this.element("h4"); heading.textContent = slot.label;
       const picker = this.element("div", "fg-inspector-block-picker"); picker.hidden = true;
       const add = this.button(`Add ${slot.label}`, () => { picker.hidden = !picker.hidden; }); add.dataset.inspectorAddBlock = slot.id;
-      add.disabled = slot.maxItems !== undefined && blocks.length >= slot.maxItems;
-      header.append(heading, add); section.append(header, picker);
-      for (const type of slot.allowedTypes) {
+      const availableDefinitions = slot.allowedTypes.flatMap(type => {
         const definition = snapshot.schema.blocks.find(block => block.type === type);
-        if (!definition) continue;
-        picker.append(this.button(definition.label, () => edit(`Add ${definition.label}`, draft => { draft.createBlock(owner, slot.id, type); }, () => this.options.onBlockCreated?.(type))));
+        if (!definition || !canCreateBlock(snapshot.schema, snapshot.document, owner, slot.id, type)) {
+          return [];
+        }
+        return [definition];
+      });
+      add.disabled = availableDefinitions.length === 0;
+      header.append(heading, add); section.append(header, picker);
+      for (const definition of availableDefinitions) {
+        picker.append(this.button(definition.label, () => edit(`Add ${definition.label}`, draft => {
+          draft.createBlock(owner, slot.id, definition.type);
+        }, () => this.options.onBlockCreated?.(definition.type))));
       }
       if (!blocks.length) { const empty = this.element("p", "fg-inspector-empty"); empty.textContent = `No ${slot.label.toLowerCase()} configured.`; section.append(empty); }
       for (const [index, block] of blocks.entries()) {

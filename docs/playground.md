@@ -15,6 +15,8 @@ On Linux/macOS, use `npm`. Open http://127.0.0.1:5173. `start` compiles the libr
 
 Choose **Content review**, **Data pipeline**, or **Support triage**. Each sample has an editable schema-driven graph, named ports and routes, checklists, a selection inspector, and workflow fields. Try adding nodes, changing properties, connecting ports, docking panels, and undoing edits. The quick guide explains the gestures and keyboard shortcuts.
 
+Open **Component library** to browse **Nodes**, **Actions**, and **Effects**. Select a node or connection to enable blocks it accepts. Each sample includes an **Effects** slot on its connections, with **Record transition** and **Send notification** blocks explicitly opting in through `allowAsEffect: true`. Select a link to inspect its existing effects or add another from the library. Effects are authored data; these examples do not execute them.
+
 The Explore navigation stays available across the [control gallery](gallery.md), the [panels and callbacks example](panels.md), and the independent two-workbench example. The gallery separates its example list, live controls, and metadata instead of covering the preview. The panels example lets you pick a station, assign a matching asset, and submit a review note. Multiple workspaces provides separate edit/undo controls and status for each instance. These examples use local providers and do not execute the sample workflows.
 
 ## Drafts and JSON

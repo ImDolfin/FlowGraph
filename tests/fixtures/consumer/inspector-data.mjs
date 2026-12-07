@@ -36,7 +36,7 @@ export function inspectorFixture() {
     nodes: [{ type: "item", label: "Item", fields, rules: { ports: [
       { id: "in", direction: "input", label: "Input" }, { id: "out", direction: "output", label: "Output" }
     ], blockSlots: [{ id: "parts", label: "Parts", allowedTypes: ["detail"] }] } }],
-    blocks: [{ type: "detail", label: "Detail", fields: [field("message")] }],
+    blocks: [{ type: "detail", label: "Detail", allowAsEffect: true, fields: [field("message")] }],
     connections: [{ type: "link", label: "Link", fields: [field("caption")], blockSlots: [{ id: "parts", label: "Parts", allowedTypes: ["detail"] }] }]
   };
   const values = { Title: "Initial", title: "lowercase", "literal.dot": "literal key", enabled: true, count: 4, choice: 1, tags: ["1"], entries: ["A"], object: { nested: [9] }, secret: "retained", conditional: "shown", delayed: "Before" };

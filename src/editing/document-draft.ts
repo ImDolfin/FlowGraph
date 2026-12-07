@@ -19,6 +19,7 @@ export class DocumentDraft {
   private active = true;
   private requestedIdentity: string | undefined;
   private readonly reserved = new Set<string>();
+  // Owner kind is part of the baseline identity; opaque authored members cannot change that identity.
   private readonly preserved = new Map<string, NodeDocument | ConnectionDocument>();
   private index: DocumentIndex | undefined;
 
@@ -187,7 +188,7 @@ export class DocumentDraft {
         node.position.y += options.offset.y;
       }
       this.remapBlocks(node);
-      this.preserved.set(node.id, clone(node));
+      this.preserved.set(`node:${node.id}`, clone(node));
       this.document.nodes.push(node);
       this.index = undefined;
       targets.push({ kind: "node", id: node.id });
@@ -199,7 +200,7 @@ export class DocumentDraft {
       connection.source.nodeId = remap.get(connection.source.nodeId)!;
       connection.target.nodeId = remap.get(connection.target.nodeId)!;
       this.remapBlocks(connection);
-      this.preserved.set(connection.id, clone(connection));
+      this.preserved.set(`connection:${connection.id}`, clone(connection));
       this.document.connections.push(connection);
       this.index = undefined;
       targets.push({ kind: "connection", id: connection.id });
