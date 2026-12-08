@@ -10,13 +10,21 @@ import type { PanelContentFactory, PanelContext, PanelView, WorkbenchOptions, Wo
 import { EditorServices } from "../services/editor-services.js";
 import { restoreViewport, saveViewport } from "./viewport-storage.js";
 
-interface FactoryHost {
+/** Callbacks built-in views use to read or notify their mounted workbench. */
+export interface BuiltinPanelCallbacks {
+  /** Reads the current graph preferences. */
+  preferences(): WorkbenchPreferences;
+  /** Resolves the mounted navigation body, when present. */
+  navigationBody(): HTMLElement | undefined;
+  /** Queues publication of a graph change. */
+  graphChanged(): void;
+  /** Publishes an accepted graph viewport. */
+  viewportChanged(viewport: { x: number; y: number; scale: number }): void;
+}
+
+interface FactoryHost extends BuiltinPanelCallbacks {
   readonly options: WorkbenchOptions;
   readonly services: EditorServices;
-  preferences(): WorkbenchPreferences;
-  navigationBody(): HTMLElement | undefined;
-  graphChanged(): void;
-  viewportChanged(viewport: { x: number; y: number; scale: number }): void;
 }
 
 /** Built-in adapters share the same content registry as host renderers. */

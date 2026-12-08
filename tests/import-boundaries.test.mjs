@@ -38,3 +38,50 @@ test("source imports respect editor layer boundaries, including type-only and re
     }
   }
 });
+
+test("source files stay within the 400-line limit", async () => {
+  for (const file of await files(source)) {
+    const text = await readFile(file, "utf8");
+    const lines = text.split(/\r?\n/).length - Number(text.endsWith("\n"));
+    assert.ok(lines <= 400, `${path.relative(source, file)} has ${lines} lines`);
+  }
+});
+
+test("compiled implementation dependencies remain acyclic", async () => {
+  const distribution = fileURLToPath(new URL("../dist/", import.meta.url));
+  // Emitted imports identify runtime dependencies after TypeScript erases type-only references.
+  const modules = new Set((await files(source)).map(file =>
+    path.resolve(distribution, path.relative(source, file).replace(/\.ts$/, ".js"))));
+  const edges = new Map();
+  for (const file of modules) {
+    const text = await readFile(file, "utf8");
+    const dependencies = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)["']([^"']+)["']/g)]
+      .map(([, specifier]) => path.resolve(path.dirname(file), specifier))
+      .filter(target => modules.has(target));
+    edges.set(file, dependencies);
+  }
+
+  const complete = new Set();
+  const visiting = new Set();
+  const trail = [];
+  const visit = file => {
+    assert.ok(!visiting.has(file), `Dependency cycle: ${[...trail, file]
+      .map(entry => path.relative(distribution, entry)).join(" -> ")}`);
+    if (complete.has(file)) {
+      return;
+    }
+
+    visiting.add(file);
+    trail.push(file);
+    for (const dependency of edges.get(file)) {
+      visit(dependency);
+    }
+    trail.pop();
+    visiting.delete(file);
+    complete.add(file);
+  };
+
+  for (const file of modules) {
+    visit(file);
+  }
+});

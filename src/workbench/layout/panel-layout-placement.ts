@@ -1,13 +1,5 @@
 import { DOCK_SIDE } from "../../contracts/panels.js";
-import {
-  CORNER_RESIZE_EDGE,
-  PANEL_GEOMETRY_FIELD,
-  isVerticalDock,
-  type DockEdge,
-  type PanelLayoutState,
-  type PanelResizeState,
-  type ResizeEdge,
-} from "./types.js";
+import { PANEL_GEOMETRY_FIELD, isVerticalDock, type DockEdge } from "./types.js";
 import { PANEL_EDGE_MARGIN, assertFiniteGeometry } from "./numbers.js";
 
 const PANEL_LAYOUT_GAP = 8;
@@ -47,83 +39,7 @@ const BLOCKING_BAND_MODE = {
 
 type BlockingBandMode = (typeof BLOCKING_BAND_MODE)[keyof typeof BLOCKING_BAND_MODE];
 
-/** Builds the layout changes for an in-progress panel resize. */
-export function buildPanelResizeChanges(
-  layout: Pick<PanelLayoutState, "dockTo">,
-  edge: ResizeEdge,
-  deltaX: number,
-  deltaY: number,
-  resizeState: Pick<PanelResizeState, "startLeft" | "startTop" | "startWidth" | "startHeight">,
-): Partial<Pick<PanelLayoutState, "left" | "top" | "width" | "height">> {
-  assertFiniteGeometry(
-    deltaX,
-    deltaY,
-    resizeState.startLeft,
-    resizeState.startTop,
-    resizeState.startWidth,
-    resizeState.startHeight,
-  );
-
-  const dockTo = layout.dockTo ?? null;
-  return {
-    ...horizontalResizeChanges(dockTo, edge, deltaX, resizeState),
-    ...verticalResizeChanges(dockTo, edge, deltaY, resizeState),
-  };
-}
-
-function horizontalResizeChanges(
-  dockTo: DockEdge | null,
-  edge: ResizeEdge,
-  deltaX: number,
-  resizeState: Pick<PanelResizeState, "startLeft" | "startWidth">,
-): Partial<Pick<PanelLayoutState, "left" | "width">> {
-  const changes: { left?: number; width?: number } = {};
-  const isFloating = !dockTo;
-  const isTopOrBottomDocked = dockTo !== null && !isVerticalDock(dockTo);
-
-  if (edge === DOCK_SIDE.left) {
-    if (dockTo === DOCK_SIDE.right) {
-      changes.width = resizeState.startWidth - deltaX;
-    } else if (isFloating || isTopOrBottomDocked) {
-      changes.width = resizeState.startWidth - deltaX;
-      changes.left = resizeState.startLeft + deltaX;
-    }
-  } else if (edge === DOCK_SIDE.right || edge === CORNER_RESIZE_EDGE) {
-    if (dockTo === DOCK_SIDE.left) {
-      changes.width = resizeState.startWidth + deltaX;
-    } else if (isFloating || isTopOrBottomDocked) {
-      changes.width = resizeState.startWidth + deltaX;
-    }
-  }
-
-  return changes;
-}
-
-function verticalResizeChanges(
-  dockTo: DockEdge | null,
-  edge: ResizeEdge,
-  deltaY: number,
-  resizeState: Pick<PanelResizeState, "startTop" | "startHeight">,
-): Partial<Pick<PanelLayoutState, "top" | "height">> {
-  const changes: { top?: number; height?: number } = {};
-  const isFloating = !dockTo;
-  const isLeftOrRightDocked = dockTo !== null && isVerticalDock(dockTo);
-
-  if (edge === DOCK_SIDE.top) {
-    if (dockTo === DOCK_SIDE.bottom) {
-      changes.height = resizeState.startHeight - deltaY;
-    } else if (isFloating || isLeftOrRightDocked) {
-      changes.height = resizeState.startHeight - deltaY;
-      changes.top = resizeState.startTop + deltaY;
-    }
-  } else if (edge === DOCK_SIDE.bottom || edge === CORNER_RESIZE_EDGE) {
-    if (dockTo === DOCK_SIDE.top || isFloating || isLeftOrRightDocked) {
-      changes.height = resizeState.startHeight + deltaY;
-    }
-  }
-
-  return changes;
-}
+export { buildPanelResizeChanges } from "./panel-resize.js";
 
 /** Resolves a shown-panel placement from viewport size and existing occupied rects. */
 export function resolveShownPanelPlacement(
@@ -175,13 +91,7 @@ function resolveVerticalDockPlacement(
   const mode = dockTo === DOCK_SIDE.left ? BLOCKING_BAND_MODE.maxRight : BLOCKING_BAND_MODE.minLeft;
   const extent = findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, mode);
   const left = dockTo === DOCK_SIDE.left ? extent + PANEL_LAYOUT_GAP : extent - size.width - PANEL_LAYOUT_GAP;
-  return resolveDockFallbackFloatingPlacement(
-    size,
-    viewportSize,
-    occupiedRects,
-    { left, top: PANEL_EDGE_MARGIN },
-    dockTo,
-  );
+  return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, { left, top: PANEL_EDGE_MARGIN }, dockTo);
 }
 
 function resolveHorizontalDockPlacement(
@@ -303,13 +213,7 @@ function findFirstAvailableDockOffset(
   return findSegmentGap(sortedSegments, size, PANEL_EDGE_MARGIN, maxOffset, gap);
 }
 
-function findSegmentGap(
-  segments: Segment[],
-  size: number,
-  startOffset: number,
-  maxOffset: number,
-  gap: number,
-): number | null {
+function findSegmentGap(segments: Segment[], size: number, startOffset: number, maxOffset: number, gap: number): number | null {
   // Segments are sorted: skip covered positions and advance past blockers until the requested span fits, or the axis is
   // exhausted.
   let candidate = startOffset;
@@ -406,9 +310,7 @@ function dockFallbackCandidates(start: PanelPosition, maximum: PanelPosition, do
 
   for (let across = 0; across <= maximum[acrossAxis] - PANEL_EDGE_MARGIN; across += FLOATING_PLACEMENT_STEP) {
     const fixed =
-      across === 0
-        ? start[acrossAxis]
-        : clamp(start[acrossAxis] + direction * across, PANEL_EDGE_MARGIN, maximum[acrossAxis]);
+      across === 0 ? start[acrossAxis] : clamp(start[acrossAxis] + direction * across, PANEL_EDGE_MARGIN, maximum[acrossAxis]);
     for (let along = 0; along <= maximum[alongAxis] - PANEL_EDGE_MARGIN; along += FLOATING_PLACEMENT_STEP) {
       const offsets = along === 0 ? [0] : [along, -along];
       for (const offset of offsets) {
@@ -421,13 +323,7 @@ function dockFallbackCandidates(start: PanelPosition, maximum: PanelPosition, do
   return candidates;
 }
 
-function findOverlappingRect(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-  occupiedRects: Rect[],
-): Rect | null {
+function findOverlappingRect(left: number, top: number, width: number, height: number, occupiedRects: Rect[]): Rect | null {
   return occupiedRects.find((other) => rectanglesIntersect({ left, top, width, height }, other)) ?? null;
 }
 

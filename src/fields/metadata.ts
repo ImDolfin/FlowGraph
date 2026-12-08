@@ -5,7 +5,10 @@ import type { Condition, ValueBinding } from "../contracts/bindings.js";
 import { equalJson, readPath } from "../bindings/json-path.js";
 import { matchesCondition, resolveBinding, type BindingContext } from "../bindings/evaluate.js";
 import {
-  METADATA_HINT_CHECK, METADATA_RULE_VALUE_KEY, defaultMetadataHints, type MetadataHintRegistry,
+  METADATA_HINT_CHECK,
+  METADATA_RULE_VALUE_KEY,
+  defaultMetadataHints,
+  type MetadataHintRegistry,
 } from "./metadata-registry.js";
 
 const MULTILINE_ROWS = { minimumDefault: 3, maximumDefault: 8, limit: 100 } as const;
@@ -15,10 +18,7 @@ const RGB_CHANNEL_MAX = 255;
 type MetadataTarget = { readonly metadata?: readonly MetadataEntry[] };
 
 /** Reads authored data for display while retaining incompatible container shapes for raw inspection. */
-export function readInspectorPath(
-  root: unknown,
-  path: JsonPath,
-): { found: boolean; value?: JsonValue; error?: string } {
+export function readInspectorPath(root: unknown, path: JsonPath): { found: boolean; value?: JsonValue; error?: string } {
   try {
     return readPath(root, path);
   } catch (failure) {
@@ -27,10 +27,7 @@ export function readInspectorPath(
 }
 
 /** Treats incompatible authored paths as unavailable inputs without weakening strict binding helpers. */
-export function resolveInspectorBinding(
-  binding: ValueBinding,
-  context: BindingContext,
-): { found: boolean; value?: JsonValue } {
+export function resolveInspectorBinding(binding: ValueBinding, context: BindingContext): { found: boolean; value?: JsonValue } {
   try {
     return resolveBinding(binding, context);
   } catch {
@@ -137,28 +134,15 @@ export function normalizeNumber(field: FieldSchema, value: number): number {
   const wrap = getFirstMetadataEntry(field, METADATA_NAMES.Wrap);
   const minimum = wrap?.values.minimum,
     maximum = wrap?.values.maximum;
-  if (
-    typeof minimum === "number" &&
-    typeof maximum === "number" &&
-    maximum > minimum &&
-    (value < minimum || value > maximum)
-  ) {
+  if (typeof minimum === "number" && typeof maximum === "number" && maximum > minimum && (value < minimum || value > maximum)) {
     value = ((((value - minimum) % (maximum - minimum)) + maximum - minimum) % (maximum - minimum)) + minimum;
   }
 
   if (field.value.type === VALUE_TYPE.number) {
     const minimum =
-      field.value.minimum === undefined
-        ? -Infinity
-        : field.value.integer
-          ? Math.ceil(field.value.minimum)
-          : field.value.minimum;
+      field.value.minimum === undefined ? -Infinity : field.value.integer ? Math.ceil(field.value.minimum) : field.value.minimum;
     const maximum =
-      field.value.maximum === undefined
-        ? Infinity
-        : field.value.integer
-          ? Math.floor(field.value.maximum)
-          : field.value.maximum;
+      field.value.maximum === undefined ? Infinity : field.value.integer ? Math.floor(field.value.maximum) : field.value.maximum;
     if (minimum > maximum) {
       throw new RangeError(
         field.value.integer ? "Numeric bounds contain no integer value." : "Numeric minimum exceeds maximum.",
@@ -176,9 +160,7 @@ export function normalizeNumber(field: FieldSchema, value: number): number {
 }
 
 /** Computes multiline row limits with normalized multiline taking precedence. */
-export function multilineOptions(
-  field: FieldSchema,
-): { minimumRows: number; maximumRows: number; expands: boolean } | null {
+export function multilineOptions(field: FieldSchema): { minimumRows: number; maximumRows: number; expands: boolean } | null {
   if (field.multiline === false) {
     return null;
   }

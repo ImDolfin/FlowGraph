@@ -9,8 +9,12 @@ import { hasMetadata } from "./metadata.js";
 const ELEMENT_NODE_TYPE = 1;
 const TEXT_NODE_TYPE = 3;
 const RETAINED_CONTROLS: readonly FieldControl[] = [
-  FIELD_CONTROL.text, FIELD_CONTROL.boolean, FIELD_CONTROL.number,
-  FIELD_CONTROL.range, FIELD_CONTROL.json, FIELD_CONTROL.select,
+  FIELD_CONTROL.text,
+  FIELD_CONTROL.boolean,
+  FIELD_CONTROL.number,
+  FIELD_CONTROL.range,
+  FIELD_CONTROL.json,
+  FIELD_CONTROL.select,
 ];
 
 /** Pure inputs to a retained schema control. Context-sensitive callbacks are replaced on every update. */
@@ -178,17 +182,7 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
     current.replaceChildren(...next.childNodes);
   }
 
-  for (const attribute of [...current.attributes]) {
-    if (!next.hasAttribute(attribute.name)) {
-      current.removeAttribute(attribute.name);
-    }
-  }
-
-  for (const attribute of [...next.attributes]) {
-    if (current.getAttribute(attribute.name) !== attribute.value) {
-      current.setAttribute(attribute.name, attribute.value);
-    }
-  }
+  syncAttributes(current, next);
 
   if (VALUE_CONTROL_TAG_NAMES.includes(current.tagName)) {
     const input = current as HTMLInputElement;
@@ -219,6 +213,20 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
       node.textContent !== replacement.textContent
     ) {
       node.textContent = replacement.textContent;
+    }
+  }
+}
+
+function syncAttributes(current: HTMLElement, next: HTMLElement): void {
+  for (const attribute of [...current.attributes]) {
+    if (!next.hasAttribute(attribute.name)) {
+      current.removeAttribute(attribute.name);
+    }
+  }
+
+  for (const attribute of [...next.attributes]) {
+    if (current.getAttribute(attribute.name) !== attribute.value) {
+      current.setAttribute(attribute.name, attribute.value);
     }
   }
 }

@@ -1,43 +1,35 @@
+import { combineGalleryPreset, type EditableGalleryField } from "./metadata-import.js";
+import { fieldValidationError, metadataValidationError } from "./metadata-validation.js";
 import { GALLERY_CLASS, GALLERY_CONTROL_ATTRIBUTES } from "./dom-hooks.js";
 import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE, DOM_EVENT } from "../ui/runtime-values.js";
-import { AUTHORED_PROPERTY, ELEMENT_KIND } from "../contracts/document.js";
-import { METADATA_GROUP_PATH_SEPARATOR, METADATA_NAMES } from "../contracts/metadata.js";
-import { FIELD_CONTROL, FIELD_PROPERTY, OPTION_SOURCE_KIND, type FieldControl, type FieldSchema } from "../contracts/fields.js";
-import { VALUE_TYPE, type JsonObject, type JsonPath, type JsonValue, type MetadataEntry } from "../contracts/json.js";
-import { BINDING_SOURCE, type ValueBinding } from "../contracts/bindings.js";
+import { AUTHORED_PROPERTY } from "../contracts/document.js";
+import { FIELD_CONTROL, FIELD_PROPERTY, type FieldControl, type FieldSchema } from "../contracts/fields.js";
+import { VALUE_TYPE, type JsonObject, type JsonValue, type MetadataEntry } from "../contracts/json.js";
 import type { ElementSchema } from "../contracts/schema.js";
 import { GALLERY_PARAMETER, type GalleryCatalog, type GalleryContext, type GalleryPreset } from "./types.js";
-import {
-  compileGalleryField,
-  createGalleryFieldDraft,
-  GALLERY_SCHEMA_MEMBER,
-  getUniqueGalleryFieldName,
-  INITIAL_DUPLICATE_SUFFIX,
-  remapGalleryMetadata,
-  getGalleryPath,
-} from "./model.js";
+import { compileGalleryField, createGalleryFieldDraft, getUniqueGalleryFieldName, remapGalleryMetadata } from "./model.js";
 import { button, createGalleryValueEditor, humanize } from "./value-editor.js";
 
+export { getContextEntity } from "./context.js";
+
 const BASE_FIELD_IDENTITY_KEYS = new Set<string>([
-  FIELD_PROPERTY.id, FIELD_PROPERTY.label, FIELD_PROPERTY.control, FIELD_PROPERTY.binding, FIELD_PROPERTY.metadata,
+  FIELD_PROPERTY.id,
+  FIELD_PROPERTY.label,
+  FIELD_PROPERTY.control,
+  FIELD_PROPERTY.binding,
+  FIELD_PROPERTY.metadata,
 ]);
 const GALLERY_ATTRIBUTE_SCOPE = { field: "field", component: "component" } as const;
 const COPIED_FIELD_LABEL_SUFFIX = " copy";
-const METADATA_BOUNDS = [["minimum", "maximum"], ["minimumLines", "maximumLines"]] as const;
 const COMPONENT_TARGET_TOKEN = "@component";
 const COMPONENT_TOKEN_SUFFIX = ":";
 const NEW_FIELD_ID = "NewField";
 const METADATA_EDITOR_LABEL = "Metadata editor";
-const OPTION_OPERATION_MEMBER = "operation";
-const METADATA_GROUP_ID_MEMBER = "groupId";
-const MINIMUM_EXCEEDS_MAXIMUM_MESSAGE = "minimum must not exceed maximum.";
-
-type Draft = { base: FieldSchema; metadata: MetadataEntry[] };
 
 /** Edits detached field metadata; the gallery remounts the real workbench for each accepted schema. */
 export class GalleryMetadataEditor {
   readonly element = document.createElement(HTML_TAG.section);
-  private readonly fields: Draft[];
+  private readonly fields: EditableGalleryField[];
   private readonly metadata: MetadataEntry[];
   private selected: string | null;
   private readonly error = document.createElement(HTML_TAG.p);
@@ -54,7 +46,10 @@ export class GalleryMetadataEditor {
     this.element.setAttribute(GALLERY_CONTROL_ATTRIBUTES.metadata, "");
     this.fields = target.fields.map(
       (field) =>
-        createGalleryFieldDraft(field, context.baseFields?.find((base) => base.id === field.id) ?? field) as Draft,
+        createGalleryFieldDraft(
+          field,
+          context.baseFields?.find((base) => base.id === field.id) ?? field,
+        ) as EditableGalleryField,
     );
     this.metadata = structuredClone(target.metadata ?? []) as MetadataEntry[];
     this.selected = this.fields[0]?.base.id ?? null;
@@ -63,12 +58,16 @@ export class GalleryMetadataEditor {
 
   private commit(): void {
     const entries = [...this.metadata, ...this.fields.flatMap((field) => field.metadata)];
-    if (!this.validateEntries(entries)) {
+    const metadataError = metadataValidationError(entries, this.catalog.attributes);
+    if (metadataError !== undefined) {
+      this.error.textContent = metadataError;
       return;
     }
 
     const fields = this.fields.map((field) => compileGalleryField(field, this.catalog.attributes));
-    if (!this.validateFields(fields)) {
+    const fieldError = fieldValidationError(fields);
+    if (fieldError !== undefined) {
+      this.error.textContent = fieldError;
       return;
     }
 
@@ -99,7 +98,7 @@ export class GalleryMetadataEditor {
     }
   }
 
-  private renderAttributes(entries: MetadataEntry[], field?: Draft): void {
+  private renderAttributes(entries: MetadataEntry[], field?: EditableGalleryField): void {
     for (const entry of entries) {
       this.appendAttribute(entries, entry);
     }
@@ -136,106 +135,19 @@ export class GalleryMetadataEditor {
   }
 
   private combine(preset: GalleryPreset): void {
-    const context = preset.contexts.find((item) => item.id === this.context.id)!;
-    const targetId = context.target.kind === ELEMENT_KIND.document ? "" : context.target.id;
-    const target =
-      context.target.kind === ELEMENT_KIND.node
-        ? context.schema.nodes.find(
-            (item) => item.type === context.document.nodes.find((node) => node.id === targetId)?.type,
-          )
-        : context.target.kind === ELEMENT_KIND.connection
-          ? context.schema.connections.find(
-              (item) => item.type === context.document.connections.find((edge) => edge.id === targetId)?.type,
-            )
-          : context.schema.blocks.find((item) => item.type === findBlockType(context));
-    if (!target) {
+    const combined = combineGalleryPreset(preset, this.context, this.fields, this.metadata, (field, value) =>
+      this.changeValue(field, value),
+    );
+    if (!combined) {
       return;
     }
 
-    const incoming = target.fields.map(
-      (field) =>
-        createGalleryFieldDraft(field, context.baseFields?.find((base) => base.id === field.id) ?? field) as Draft,
-    );
-    const bindings = new Map(incoming.map((field) => [field, structuredClone(field.base.binding)]));
-    const names = new Map<string, string>();
-
-    for (const field of incoming) {
-      const id = getUniqueGalleryFieldName(field.base.id, this.fields);
-      names.set(field.base.id, id);
-      Reflect.set(field.base, FIELD_PROPERTY.id, id);
-      Reflect.set(field.base, FIELD_PROPERTY.binding, [AUTHORED_PROPERTY.values, id]);
-      this.fields.push(field);
-    }
-
-    const remapGroup = this.groupRemapper(incoming);
-    for (const field of incoming) {
-      this.importField(field, incoming, bindings, names, remapGroup, target, context);
-    }
-
-    this.mergeOperations(context);
-    this.metadata.push(
-      ...remapGalleryMetadata(target.metadata ?? [], names).filter((entry) => entry.name !== METADATA_NAMES.GraphDisplay),
-    );
-    this.selected = incoming[0]?.base.id ?? null;
+    this.selected = combined.selected;
     this.commit();
     this.render();
   }
 
-  private validateEntries(entries: MetadataEntry[]): boolean {
-    for (const entry of entries) {
-      const definition = this.catalog.attributes.find((item) => item.name === entry.name);
-      for (const [key, parameter] of Object.entries(definition?.parameters ?? {})) {
-        const value = entry.values[key];
-        if (
-          parameter.format === GALLERY_PARAMETER.colorFormat &&
-          value != null &&
-          value !== "" &&
-          (typeof value !== "string" || !CSS.supports("color", value))
-        ) {
-          this.error.textContent = `${entry.name}: enter a valid color.`;
-          return false;
-        }
-      }
-
-      for (const [min, max] of METADATA_BOUNDS) {
-        const lower = entry.values[min!],
-          upper = entry.values[max!];
-        if (typeof lower === "number" && typeof upper === "number" && lower > upper) {
-          this.error.textContent = `${entry.name}: ${MINIMUM_EXCEEDS_MAXIMUM_MESSAGE}`;
-          return false;
-        }
-      }
-    }
-
-    return true;
-  }
-
-  private validateFields(fields: readonly FieldSchema[]): boolean {
-    for (const field of fields) {
-      const shape = field.value;
-      if (
-        (shape.type === VALUE_TYPE.number &&
-          shape.minimum !== undefined &&
-          shape.maximum !== undefined &&
-          shape.minimum > shape.maximum) ||
-        (shape.type === VALUE_TYPE.string &&
-          shape.minLength !== undefined &&
-          shape.maxLength !== undefined &&
-          shape.minLength > shape.maxLength) ||
-        (shape.type === VALUE_TYPE.array &&
-          shape.minItems !== undefined &&
-          shape.maxItems !== undefined &&
-          shape.minItems > shape.maxItems)
-      ) {
-        this.error.textContent = `${field.label}: ${MINIMUM_EXCEEDS_MAXIMUM_MESSAGE}`;
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private renderFieldDraft(field: Draft): void {
+  private renderFieldDraft(field: EditableGalleryField): void {
     this.element.append(
       createGalleryValueEditor("Field label", field.base.label, (value) => {
         Reflect.set(field.base, FIELD_PROPERTY.label, String(value));
@@ -272,7 +184,7 @@ export class GalleryMetadataEditor {
     );
   }
 
-  private appendControlEditor(field: Draft): void {
+  private appendControlEditor(field: EditableGalleryField): void {
     this.element.append(
       createGalleryValueEditor(
         "Control",
@@ -283,9 +195,9 @@ export class GalleryMetadataEditor {
           const type =
             control === FIELD_CONTROL.boolean
               ? VALUE_TYPE.boolean
-              : (control === FIELD_CONTROL.number || control === FIELD_CONTROL.range)
+              : control === FIELD_CONTROL.number || control === FIELD_CONTROL.range
                 ? VALUE_TYPE.number
-                : (control === FIELD_CONTROL.stringList || control === FIELD_CONTROL.multiselect)
+                : control === FIELD_CONTROL.stringList || control === FIELD_CONTROL.multiselect
                   ? VALUE_TYPE.array
                   : VALUE_TYPE.string;
           const valueShape = type === VALUE_TYPE.array ? { type, items: { type: VALUE_TYPE.string } } : { type };
@@ -301,15 +213,21 @@ export class GalleryMetadataEditor {
           label: "Control",
           type: VALUE_TYPE.string,
           options: [
-            FIELD_CONTROL.text, FIELD_CONTROL.number, FIELD_CONTROL.range, FIELD_CONTROL.boolean,
-            FIELD_CONTROL.select, FIELD_CONTROL.multiselect, FIELD_CONTROL.stringList, FIELD_CONTROL.json,
+            FIELD_CONTROL.text,
+            FIELD_CONTROL.number,
+            FIELD_CONTROL.range,
+            FIELD_CONTROL.boolean,
+            FIELD_CONTROL.select,
+            FIELD_CONTROL.multiselect,
+            FIELD_CONTROL.stringList,
+            FIELD_CONTROL.json,
           ],
         },
       ),
     );
   }
 
-  private appendBaseSettings(field: Draft): void {
+  private appendBaseSettings(field: EditableGalleryField): void {
     const settings = document.createElement(HTML_TAG.details),
       summary = document.createElement(HTML_TAG.summary);
     summary.textContent = "Base field settings";
@@ -451,182 +369,4 @@ export class GalleryMetadataEditor {
     );
     this.element.append(panel);
   }
-
-  private groupRemapper(incoming: readonly Draft[]): (path: string) => string {
-    const groups = new Map<string, string>(),
-      occupied = new Set(
-        this.fields
-          .filter((field) => !incoming.includes(field))
-          .flatMap((field) => [
-            field.base.group ?? "",
-            ...field.metadata.map((entry) => String(entry.values.groupId ?? "")),
-          ])
-      .map((value) => value.split(METADATA_GROUP_PATH_SEPARATOR)[0])
-          .filter(Boolean),
-      );
-    const remapGroup = (path: string): string => {
-      const [root, ...tail] = path.split(METADATA_GROUP_PATH_SEPARATOR);
-      if (!root) {
-        return path;
-      }
-
-      if (!groups.has(root)) {
-        let name = root,
-          suffix = INITIAL_DUPLICATE_SUFFIX;
-        while (occupied.has(name)) {
-          name = `${root} ${suffix++}`;
-        }
-
-        groups.set(root, name);
-        occupied.add(name);
-      }
-
-      return [groups.get(root), ...tail].join(METADATA_GROUP_PATH_SEPARATOR);
-    };
-
-    return remapGroup;
-  }
-
-  private importField(
-    field: Draft,
-    incoming: readonly Draft[],
-    bindings: ReadonlyMap<Draft, JsonPath>,
-    names: Map<string, string>,
-    remapGroup: (path: string) => string,
-    target: ElementSchema,
-    context: GalleryContext,
-  ): void {
-    const oldId = [...names].find(([, value]) => value === field.base.id)![0];
-    field.metadata = remapGalleryMetadata(field.metadata, names) as MetadataEntry[];
-    if (field.base.options?.kind === OPTION_SOURCE_KIND.operation) {
-      const options = structuredClone(field.base.options);
-      Reflect.set(options, OPTION_OPERATION_MEMBER, {
-        ...options.operation,
-        request: remapRequest(options.operation.request, incoming, bindings),
-      });
-      Reflect.set(field.base, FIELD_PROPERTY.options, options);
-    }
-
-    if (field.base.group) {
-      Reflect.set(field.base, FIELD_PROPERTY.group, remapGroup(field.base.group));
-    }
-
-    for (const entry of field.metadata) {
-      if (typeof entry.values.groupId === "string") {
-        Reflect.set(entry.values, METADATA_GROUP_ID_MEMBER, remapGroup(entry.values.groupId));
-      }
-    }
-
-    if (field.base.dependsOn) {
-      Reflect.set(
-        field.base,
-        FIELD_PROPERTY.dependsOn,
-        field.base.dependsOn.map((id) => names.get(id) ?? id),
-      );
-    }
-
-    const source = target.fields.find((source) => source.id === oldId)!;
-    const entity = getContextEntity(context);
-    this.changeValue(field.base, getGalleryPath(entity, source.binding) ?? null);
-  }
-
-  private mergeOperations(context: GalleryContext): void {
-    const operations = new Map(this.context.schema.operations.map((operation) => [operation.id, operation]));
-    for (const operation of context.schema.operations) {
-      const previous = operations.get(operation.id);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(operation)) {
-        throw new Error(`Operation '${operation.id}' has a conflicting declaration.`);
-      }
-
-      operations.set(operation.id, operation);
-    }
-
-    Reflect.set(this.context.schema, GALLERY_SCHEMA_MEMBER.operations, [...operations.values()]);
-  }
-}
-
-/** Locates the selected entity in a detached gallery context. */
-export function getContextEntity(context: GalleryContext): unknown {
-  const targetId = context.target.kind === ELEMENT_KIND.document ? "" : context.target.id;
-  if (context.target.kind === ELEMENT_KIND.node) {
-    return context.document.nodes.find((node) => node.id === targetId);
-  }
-
-  if (context.target.kind === ELEMENT_KIND.connection) {
-    return context.document.connections.find((edge) => edge.id === targetId);
-  }
-
-  if (context.target.kind === ELEMENT_KIND.document) {
-    return context.document;
-  }
-
-  return [...context.document.nodes, ...context.document.connections]
-    .flatMap((owner) => Object.values(owner.blocks).flat())
-    .find((block) => block.id === targetId);
-}
-
-function findBlockType(context: GalleryContext): string | undefined {
-  return (getContextEntity(context) as { type?: string } | undefined)?.type;
-}
-
-function remapRequest(
-  binding: ValueBinding,
-  fields: readonly Draft[],
-  original: ReadonlyMap<Draft, JsonPath>,
-): ValueBinding {
-  if (binding.source === BINDING_SOURCE.literal) {
-    return structuredClone(binding);
-  }
-
-  if (binding.source === BINDING_SOURCE.object) {
-    return {
-      source: BINDING_SOURCE.object,
-      properties: Object.fromEntries(
-        Object.entries(binding.properties).map(([key, value]) => [key, remapRequest(value, fields, original)]),
-      ),
-    };
-  }
-
-  if (binding.source === BINDING_SOURCE.array) {
-    return { source: BINDING_SOURCE.array, items: binding.items.map((value) => remapRequest(value, fields, original)) };
-  }
-
-  if (binding.source !== BINDING_SOURCE.target) {
-    return structuredClone(binding);
-  }
-
-  return remapTargetRequest(binding, fields, original);
-}
-
-function remapTargetRequest(
-  binding: Extract<ValueBinding, { path: JsonPath }>,
-  fields: readonly Draft[],
-  original: ReadonlyMap<Draft, JsonPath>,
-): ValueBinding {
-  const equal = (a: JsonPath, b: JsonPath): boolean =>
-    a.length === b.length && a.every((value, index) => value === b[index]);
-  for (const field of fields) {
-    const path = original.get(field)!;
-    if (binding.path.length >= path.length && equal(binding.path.slice(0, path.length), path)) {
-      return { source: BINDING_SOURCE.target, path: [...field.base.binding, ...binding.path.slice(path.length)] };
-    }
-  }
-
-  const children = fields.filter((field) => {
-    const path = original.get(field)!;
-    return path.length === binding.path.length + 1 && equal(path.slice(0, -1), binding.path);
-  });
-  if (children.length) {
-    return {
-      source: BINDING_SOURCE.object,
-      properties: Object.fromEntries(
-        children.map((field) => [
-          String(original.get(field)!.at(-1)),
-          { source: BINDING_SOURCE.target, path: field.base.binding },
-        ]),
-      ),
-    };
-  }
-
-  return structuredClone(binding);
 }

@@ -1,15 +1,10 @@
 import { RUNTIME_EVENT } from "../contracts/runtime-values.js";
-import {
-  AUTHORED_PROPERTY,
-  ELEMENT_KIND,
-  type EditorDocument,
-  type EditorSelection,
-  type IdentifiedElementKind,
-} from "../contracts/document.js";
+import { type EditorDocument, type EditorSelection, type IdentifiedElementKind } from "../contracts/document.js";
 import { EDIT_POLICY_DECISION } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import { checkState, clone, equal, selectionFor } from "./data.js";
 import { checkEdits } from "./constraints.js";
+import { copyGraphSelection } from "./clipboard.js";
 import { DocumentDraft } from "./document-draft.js";
 import { copyOwned, shareFrozen } from "../core/immutable.js";
 import { FLOW_GRAPH_ERROR_CODES, FlowGraphError } from "../contracts/error.js";
@@ -302,44 +297,7 @@ export class DocumentModel {
 
   /** Copies selected nodes and their internal connections, plus independently selected blocks. */
   copy(selection: EditorSelection = this.state.selection): GraphClipboard {
-    const normalized = selectionFor(this.state.document, clone(selection));
-    const nodeIds = new Set(
-      normalized.targets
-        .filter((target) => target.kind === ELEMENT_KIND.node)
-        .map((target) => (AUTHORED_PROPERTY.id in target ? target.id : "")),
-    );
-    const nodes = this.state.document.nodes.filter((node) => nodeIds.has(node.id));
-    for (const target of normalized.targets) {
-      if (target.kind !== ELEMENT_KIND.connection) {
-        continue;
-      }
-
-      const connection = this.state.document.connections.find((item) => item.id === target.id)!;
-      if (!nodeIds.has(connection.source.nodeId) || !nodeIds.has(connection.target.nodeId)) {
-        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Copy connections together with both endpoint nodes.");
-      }
-    }
-
-    const connections = this.state.document.connections.filter(
-      (connection) => nodeIds.has(connection.source.nodeId) && nodeIds.has(connection.target.nodeId),
-    );
-    const owned = new Set(
-      [...nodes, ...connections].flatMap((owner) =>
-        Object.values(owner.blocks)
-          .flat()
-          .map((block) => block.id),
-      ),
-    );
-    const blockIds = new Set(
-      normalized.targets
-        .filter((target) => target.kind === ELEMENT_KIND.block && !owned.has(target.id))
-        .map((target) => (AUTHORED_PROPERTY.id in target ? target.id : "")),
-    );
-    const blocks = [...this.state.document.nodes, ...this.state.document.connections]
-      .flatMap((owner) => Object.values(owner.blocks).flat())
-      .filter((block) => blockIds.has(block.id));
-
-    return clone({ nodes, connections, blocks });
+    return copyGraphSelection(this.state.document, selection);
   }
 
   private outcome(kind: EditOutcome["kind"]): EditOutcome {

@@ -18,23 +18,14 @@ import type { EditorSchema } from "../contracts/schema.js";
 import { getDocumentIndex, getSchemaIndex, rulesFor, type DocumentIndex } from "../core/indexes.js";
 import { EDIT_ERROR_MESSAGE, FLOW_GRAPH_ERROR_CODES, FlowGraphError } from "../contracts/error.js";
 import { copyOwned, isOwnedFrozen } from "../core/immutable.js";
-import { allElements, clone, elementIdentityKey, isElementKind, lookup, selectionFor, write, type Mutable } from "./data.js";
+import { allElements, clone, isElementKind, selectionFor, write, type Mutable } from "./data.js";
+import { pasteGraphClipboard } from "./clipboard.js";
+import { applyDraftDefaults, checkBlockIndex, checkEditableFieldPath } from "./draft-values.js";
+import { createDraftConnection, createDraftNode } from "./draft-values.js";
 import type { BlockCreationOptions, GraphClipboard, NodeCreationOptions, PasteOptions } from "./types.js";
 
 type OwnerTarget = { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string };
 type Entity = EditorDocument | NodeDocument | ConnectionDocument | BlockDocument;
-const STRUCTURAL_PROPERTIES = new Set<string>([
-  AUTHORED_PROPERTY.id,
-  AUTHORED_PROPERTY.kind,
-  AUTHORED_PROPERTY.formatVersion,
-  AUTHORED_PROPERTY.schemaId,
-  AUTHORED_PROPERTY.nodes,
-  AUTHORED_PROPERTY.connections,
-  AUTHORED_PROPERTY.blocks,
-  AUTHORED_PROPERTY.source,
-  AUTHORED_PROPERTY.target,
-  AUTHORED_PROPERTY.type,
-]);
 
 /** A transaction-scoped editing capability. References expire when its transaction finishes. */
 export class DocumentDraft {
@@ -73,28 +64,11 @@ export class DocumentDraft {
       throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownDefinition, "Unknown node definition.");
     }
 
-    const node: Mutable<Partial<NodeDocument>> = { id: this.id(ELEMENT_KIND.node, options.id), type, blocks: {} };
-    if (Object.hasOwn(options, AUTHORED_PROPERTY.position)) {
-      node.position = clone(options.position!);
-    }
-
-    if (Object.hasOwn(options, AUTHORED_PROPERTY.label)) {
-      node.label = options.label;
-    }
-
-    this.defaults(node, definition.fields);
-    if (!Object.hasOwn(node, AUTHORED_PROPERTY.values)) {
-      node.values = {};
-    }
-
-    if (!Object.hasOwn(node, AUTHORED_PROPERTY.position)) {
-      node.position = null;
-    }
-
-    this.document.nodes.push(node as Mutable<NodeDocument>);
+    const node = createDraftNode(this.id(ELEMENT_KIND.node, options.id), type, options, definition);
+    this.document.nodes.push(node);
     this.index = undefined;
 
-    return node.id!;
+    return node.id;
   }
 
   /** Creates a stable connection; explicit position overrides schema defaults and omission stays automatic unless defaulted.
@@ -119,26 +93,18 @@ export class DocumentDraft {
       throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownDefinition, EDIT_ERROR_MESSAGE.unknownConnectionDefinition);
     }
 
-    const connection: Mutable<Partial<ConnectionDocument>> = {
-      id: this.id(ELEMENT_KIND.connection, options.id),
+    const connection = createDraftConnection(
+      this.id(ELEMENT_KIND.connection, options.id),
       type,
-      source: clone(source),
-      target: clone(target),
-      blocks: {},
-    };
-    if (Object.hasOwn(options, AUTHORED_PROPERTY.position)) {
-      connection.position = clone(options.position!);
-    }
-
-    this.defaults(connection, definition.fields);
-    if (!Object.hasOwn(connection, AUTHORED_PROPERTY.values)) {
-      connection.values = {};
-    }
-
-    this.document.connections.push(connection as Mutable<ConnectionDocument>);
+      source,
+      target,
+      options,
+      definition,
+    );
+    this.document.connections.push(connection);
     this.index = undefined;
 
-    return connection.id!;
+    return connection.id;
   }
 
   /** Adds a schema-defined block to an owner slot. Order is its position in that slot. */
@@ -159,14 +125,14 @@ export class DocumentDraft {
     }
 
     const block: Mutable<Partial<BlockDocument>> = { id: this.id(ELEMENT_KIND.block, options.id), type };
-    this.defaults(block, definition.fields);
+    applyDraftDefaults(block, definition.fields);
     if (!Object.hasOwn(block, AUTHORED_PROPERTY.values)) {
       block.values = {};
     }
 
     const blocks = this.slot(entity, slot);
     const index = options.index ?? blocks.length;
-    checkIndex(index, blocks.length);
+    checkBlockIndex(index, blocks.length);
     blocks.splice(index, 0, block as Mutable<BlockDocument>);
     this.index = undefined;
 
@@ -239,7 +205,7 @@ export class DocumentDraft {
 
     const entity = this.entity(target) as Mutable<NodeDocument | BlockDocument | ConnectionDocument>;
     entity.type = type;
-    this.defaults(entity, definition.fields);
+    applyDraftDefaults(entity, definition.fields);
   }
 
   /** Changes both endpoints without replacing the connection or its unknown content. */
@@ -275,7 +241,7 @@ export class DocumentDraft {
   moveBlock(id: string, index: number): void {
     this.checkActive();
     const location = this.blockLocation(id);
-    checkIndex(index, location.blocks.length - 1);
+    checkBlockIndex(index, location.blocks.length - 1);
     const [block] = location.blocks.splice(location.index, 1);
     location.blocks.splice(index, 0, block!);
     this.index = undefined;
@@ -290,95 +256,35 @@ export class DocumentDraft {
   /** Pastes a detached fragment with fresh element IDs; only structural connection endpoints are remapped. */
   paste(clipboard: GraphClipboard, options: PasteOptions = {}): EditorSelection {
     this.checkActive();
-    const content = clone(clipboard);
-    const remap = new Map<string, string>();
-    const targets: ElementTarget[] = [];
-    this.pasteNodes(content, options, targets, remap);
-    this.pasteConnections(content, options, targets, remap);
-    this.pasteBlocks(content, options, targets);
-    const selection: EditorSelection = targets.length ? { targets, primary: targets[0]! } : { targets };
+    const selection = pasteGraphClipboard(clipboard, options, {
+      document: () => this.document,
+      id: (kind) => this.id(kind),
+      invalidateIndex: () => {
+        this.index = undefined;
+      },
+      blockSlot: (destination) => this.pasteBlockSlot(destination),
+      preserved: this.preserved,
+    });
     this.select(selection);
 
     return clone(selection);
   }
 
-  private pasteNodes(
-    content: Mutable<GraphClipboard>,
-    options: PasteOptions,
-    targets: ElementTarget[],
-    remap: Map<string, string>,
-  ): void {
-    for (const node of content.nodes) {
-      const oldId = node.id;
-      node.id = this.id(ELEMENT_KIND.node);
-      remap.set(oldId, node.id);
-      if (node.position && options.offset) {
-        node.position.x += options.offset.x;
-        node.position.y += options.offset.y;
-      }
-
-      this.remapBlocks(node);
-      this.preserved.set(elementIdentityKey(ELEMENT_KIND.node, node.id), clone(node));
-      this.document.nodes.push(node);
-      this.index = undefined;
-      targets.push({ kind: ELEMENT_KIND.node, id: node.id });
+  private pasteBlockSlot(options: PasteOptions): Mutable<BlockDocument>[] {
+    if (!options.owner || options.slot === undefined) {
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, "Standalone blocks need a node/connection owner and slot.");
     }
-  }
 
-  private pasteConnections(
-    content: Mutable<GraphClipboard>,
-    options: PasteOptions,
-    targets: ElementTarget[],
-    remap: Map<string, string>,
-  ): void {
-    for (const connection of content.connections) {
-      // Subgraphs never acquire references to nodes outside the copied fragment.
-      if (!remap.has(connection.source.nodeId) || !remap.has(connection.target.nodeId)) {
-        throw new FlowGraphError(
-          FLOW_GRAPH_ERROR_CODES.invalidState,
-          "Clipboard connections require both endpoints in its node subgraph.",
-        );
-      }
-
-      connection.id = this.id(ELEMENT_KIND.connection);
-      connection.source.nodeId = remap.get(connection.source.nodeId)!;
-      connection.target.nodeId = remap.get(connection.target.nodeId)!;
-      if (connection.position && options.offset) {
-        connection.position.x += options.offset.x;
-        connection.position.y += options.offset.y;
-      }
-
-      this.remapBlocks(connection);
-      this.preserved.set(elementIdentityKey(ELEMENT_KIND.connection, connection.id), clone(connection));
-      this.document.connections.push(connection);
-      this.index = undefined;
-      targets.push({ kind: ELEMENT_KIND.connection, id: connection.id });
+    const owner = this.owner(options.owner);
+    const slots =
+      options.owner.kind === ELEMENT_KIND.node
+        ? rulesFor(this.schema, this.document, owner as NodeDocument)?.blockSlots
+        : getSchemaIndex(this.schema).connection(owner.type)?.blockSlots;
+    if (!slots?.some((item) => item.id === options.slot)) {
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, EDIT_ERROR_MESSAGE.unknownDestinationSlot);
     }
-  }
 
-  private pasteBlocks(content: Mutable<GraphClipboard>, options: PasteOptions, targets: ElementTarget[]): void {
-    if (content.blocks.length) {
-      if (!options.owner || options.slot === undefined) {
-        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, "Standalone blocks need a node/connection owner and slot.");
-      }
-
-      const owner = this.owner(options.owner);
-      const slots =
-        options.owner.kind === ELEMENT_KIND.node
-          ? rulesFor(this.schema, this.document, owner as NodeDocument)?.blockSlots
-          : getSchemaIndex(this.schema).connection(owner.type)?.blockSlots;
-      if (!slots?.some((item) => item.id === options.slot)) {
-        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, EDIT_ERROR_MESSAGE.unknownDestinationSlot);
-      }
-
-      const blocks = this.slot(owner, options.slot);
-      for (const block of content.blocks) {
-        block.id = this.id(ELEMENT_KIND.block);
-        blocks.push(block);
-        this.index = undefined;
-        targets.push({ kind: ELEMENT_KIND.block, id: block.id });
-      }
-    }
+    return this.slot(owner, options.slot);
   }
 
   /** Replaces the candidate with a detached document; policy/history still govern publication. */
@@ -487,64 +393,6 @@ export class DocumentDraft {
   }
 
   private checkEditable(target: ElementTarget, path: JsonPath, identityEdit = false): void {
-    if (!path.length || (STRUCTURAL_PROPERTIES.has(String(path[0])) && !identityEdit)) {
-      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.structuralEdit, "Use structural editing methods for this property.");
-    }
-
-    for (const field of this.fields(target)) {
-      if (field.readOnly && (isPrefix(path, field.binding) || isPrefix(field.binding, path))) {
-        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.readOnlyField, "Field is read-only.");
-      }
-    }
-  }
-
-  private defaults(entity: object, fields: readonly FieldSchema[]): void {
-    // Parent defaults establish containers before child defaults fill their missing authored values.
-    for (const field of [...fields].sort((left, right) => left.binding.length - right.binding.length)) {
-      if (
-        Object.hasOwn(field, FIELD_PROPERTY.defaultValue) &&
-        hasTraversableAncestors(entity, field.binding) &&
-        !lookup(entity, field.binding).found
-      ) {
-        if (!field.binding.length || STRUCTURAL_PROPERTIES.has(String(field.binding[0]))) {
-          throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.structuralEdit, "Defaults cannot replace structural properties.");
-        }
-
-        write(entity, field.binding, field.defaultValue!);
-      }
-    }
-  }
-
-  private remapBlocks(owner: Mutable<NodeDocument | ConnectionDocument>): void {
-    for (const blocks of Object.values(owner.blocks)) {
-      for (const block of blocks) {
-        block.id = this.id(ELEMENT_KIND.block);
-      }
-    }
-  }
-}
-
-function hasTraversableAncestors(entity: object, path: JsonPath): boolean {
-  for (let length = 1; length < path.length; length++) {
-    const ancestor = lookup(entity, path.slice(0, length));
-    if (!ancestor.found) {
-      return true;
-    }
-
-    if (ancestor.value === null || typeof ancestor.value !== "object") {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function isPrefix(left: JsonPath, right: JsonPath): boolean {
-  return left.length <= right.length && left.every((part, index) => part === right[index]);
-}
-
-function checkIndex(index: number, maximum: number): void {
-  if (!Number.isSafeInteger(index) || index < 0 || index > maximum) {
-    throw new RangeError("Invalid block index.");
+    checkEditableFieldPath(path, () => this.fields(target), identityEdit);
   }
 }

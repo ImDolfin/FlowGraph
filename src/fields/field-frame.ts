@@ -20,11 +20,7 @@ function elementFactory(document: Document) {
 }
 
 /** Appends static schema message hints without interpreting application data. */
-export function appendFieldMessages(
-  container: HTMLElement,
-  metadata: readonly MetadataEntry[] | undefined,
-  name: string,
-): void {
+export function appendFieldMessages(container: HTMLElement, metadata: readonly MetadataEntry[] | undefined, name: string): void {
   const element = elementFactory(container.ownerDocument);
   for (const entry of getMetadataEntries({ metadata }, name)) {
     const message = element(HTML_TAG.div, FIELD_CLASSES.message);
@@ -44,8 +40,7 @@ export function decorateField(
   const space = getFirstMetadataEntry(field, METADATA_NAMES.PropertySpace);
   if (space) {
     wrapper.style.marginTop = `${Math.min(MAX_PROPERTY_SPACE_PIXELS, Math.max(0, Number(space.values.spaceBefore) || 0))}px`;
-    wrapper.style.marginBottom =
-      `${Math.min(MAX_PROPERTY_SPACE_PIXELS, Math.max(0, Number(space.values.spaceAfter) || 0))}px`;
+    wrapper.style.marginBottom = `${Math.min(MAX_PROPERTY_SPACE_PIXELS, Math.max(0, Number(space.values.spaceAfter) || 0))}px`;
   }
 
   const indent = getFirstMetadataEntry(field, METADATA_NAMES.Indent);
@@ -94,11 +89,7 @@ export function appendFieldHelp(wrapper: HTMLElement, field: FieldSchema): void 
     const help = element(HTML_TAG.span, FIELD_CLASSES.help);
     help.textContent = "?";
     help.tabIndex = TAB_INDEX.inOrder;
-    help.title = [
-      field.description,
-      field.required ? field.requiredMessage || "Required." : undefined,
-      field.placeholder,
-    ]
+    help.title = [field.description, field.required ? field.requiredMessage || "Required." : undefined, field.placeholder]
       .filter(Boolean)
       .join(" ");
     help.setAttribute(ARIA_ATTRIBUTE.label, help.title);
