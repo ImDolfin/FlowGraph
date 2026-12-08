@@ -35,6 +35,19 @@ export function createWorkbenchToolbar(document: Document) {
     option.value = String(size); option.textContent = String(size); grid.append(option);
   }
   gridLabel.append(grid); graphOptions.append(gridLabel);
+  const connectionStyleLabel = element("label");
+  connectionStyleLabel.textContent = "Connection style";
+  const connectionStyle = element("select");
+  connectionStyle.setAttribute("aria-label", "Connection style");
+  connectionStyle.dataset.preference = "connection-style";
+  for (const [value, label] of [["curved", "Curved"], ["orthogonal", "Orthogonal"]] as const) {
+    const option = element("option");
+    option.value = value;
+    option.textContent = label;
+    connectionStyle.append(option);
+  }
+  connectionStyleLabel.append(connectionStyle);
+  graphOptions.append(connectionStyleLabel);
   const timelineLabel = element("label"); timelineLabel.textContent = "List rows visible";
   const timelineRows = element("select");
   for (const size of LIST_VISIBLE_ROW_OPTIONS) { const option = element("option"); option.value = String(size); option.textContent = `${size} rows`; timelineRows.append(option); }
@@ -49,5 +62,5 @@ export function createWorkbenchToolbar(document: Document) {
   const toolbarStart = element("div", "toolbar-start");
   const applicationSlot = element("slot"); applicationSlot.name = "toolbar-start"; toolbarStart.append(applicationSlot);
   toolbar.append(toolbarStart, toolbarControls, iconButton("−", "Collapse toolbar", "collapse-toolbar"), observationStatus);
-  return { toolbar, toolbarControls, undoButton, redoButton, toggles, snap, grid, timelineRows, motion, observationStatus };
+  return { toolbar, toolbarControls, undoButton, redoButton, toggles, snap, grid, connectionStyle, timelineRows, motion, observationStatus };
 }

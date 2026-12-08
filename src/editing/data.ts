@@ -75,5 +75,15 @@ export function checkState(schema: EditorSchema, document: EditorDocument, valid
   }
   if (document.values === null || typeof document.values !== "object" || Array.isArray(document.values)) throw new FlowGraphError("invalid-state", "Document values must be an object.");
   for (const node of document.nodes) if (node.position !== null && (typeof node.position !== "object" || typeof node.position.x !== "number" || typeof node.position.y !== "number")) throw new FlowGraphError("invalid-state", "Node positions must be null or numeric points.");
+  for (const connection of document.connections) {
+    if (!Object.hasOwn(connection, "position") || connection.position === null) {
+      continue;
+    }
+    const position = connection.position;
+    if (typeof position !== "object" || Array.isArray(position) || !Object.hasOwn(position, "x") || !Object.hasOwn(position, "y")
+      || typeof position.x !== "number" || !Number.isFinite(position.x) || typeof position.y !== "number" || !Number.isFinite(position.y)) {
+      throw new FlowGraphError("invalid-state", "Connection positions must be absent, null or finite numeric points.");
+    }
+  }
   for (const connection of document.connections) for (const endpoint of [connection.source, connection.target]) if (!endpoint || typeof endpoint.nodeId !== "string" || typeof endpoint.portId !== "string") throw new FlowGraphError("invalid-state", "Connections need node and port references.");
 }

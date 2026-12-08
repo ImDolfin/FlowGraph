@@ -2,7 +2,21 @@ import type { Point } from "../contracts/document.js";
 import { element } from "../ui/dom.js";
 import { menuPosition } from "./interactions/menus.js";
 
-export interface MenuEntry { readonly label: string; readonly detail: string; readonly kind: "node" | "block"; readonly inputPortId?: string; readonly run: () => void; }
+/** One definition addition or contextual command in the graph menu. */
+export interface MenuEntry {
+  /** Visible action name. */
+  readonly label: string;
+  /** Supporting definition key or command explanation. */
+  readonly detail: string;
+  /** Distinguishes catalog definitions from view commands. */
+  readonly kind: "node" | "block" | "command";
+  /** Optional input chosen when creating a connected node. */
+  readonly inputPortId?: string;
+  /** Whether the action is currently unavailable. */
+  readonly disabled?: boolean;
+  /** Executes the action after this menu retires. */
+  readonly run: () => void;
+}
 export interface MenuGroup { readonly title: string; readonly entries: readonly MenuEntry[]; }
 
 /** Owns one transient definition menu and retires all of its callbacks together. */
@@ -24,6 +38,10 @@ export class GraphContextMenu {
       for (const entry of group.entries) {
         count++;
         const button = element(this.document, "button"); button.type = "button"; button.setAttribute("role", "menuitem");
+        button.disabled = entry.disabled ?? false;
+        if (entry.kind === "command") {
+          button.setAttribute("aria-label", entry.label);
+        }
         button.dataset.definitionType = entry.detail; button.dataset.definitionKind = entry.kind;
         if (entry.inputPortId !== undefined) button.dataset.inputPortId = entry.inputPortId;
         const title = element(this.document, "span"); title.textContent = entry.label;

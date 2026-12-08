@@ -26,8 +26,10 @@ export class GraphNavigationToolbar {
     this.filter = element(document, "input"); this.filter.type = "search"; this.filter.placeholder = "Find node"; this.filter.setAttribute("aria-label", "Find node");
     this.picker = element(document, "select"); this.picker.setAttribute("aria-label", "Graph node");
     this.connectionType = element(document, "select"); this.connectionType.setAttribute("aria-label", "Connection type");
-    this.element.append(this.filter, this.picker, button("Jump", "jump"), this.connectionType, button("Reconnect", "reconnect"), button("Delete", "delete-selection"));
+    this.element.append(this.filter, this.picker, button("Jump", "jump"), this.connectionType, button("Reconnect", "reconnect"), button("↺", "reset-connection-position"), button("Delete", "delete-selection"));
     this.buttons.get("reconnect")!.setAttribute("aria-label", "Reconnect selected connection");
+    this.buttons.get("reset-connection-position")!.setAttribute("aria-label", "Reset link position");
+    this.buttons.get("reset-connection-position")!.title = "Reset link position";
   }
 
   update(snapshot: DocumentSnapshot, enabled: (action: string) => boolean): void {

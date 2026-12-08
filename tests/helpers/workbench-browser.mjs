@@ -336,6 +336,35 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
       assert.equal(await options.evaluate(element => element.open), false);
     });
 
+    await scenario("connection style changes persist per workspace without authoring document edits", async page => {
+      const readPaths = host => page.locator(`#${host} [data-edge-path]`).evaluateAll(paths => paths.map(path => path.getAttribute("d")));
+      const originalDocument = await page.evaluate(() => structuredClone(first.model.document));
+      const siblingPaths = await readPaths("two");
+      assert.ok(siblingPaths.length > 0, "the fixture contains a rendered connection");
+      const options = page.locator("#one details").filter({ has: page.locator('summary[aria-label="Workspace Options"]') });
+      await options.locator("summary").click();
+      const style = options.getByLabel("Connection style", { exact: true });
+      await expect(style).toHaveValue("curved");
+      await style.selectOption("orthogonal");
+      await expect.poll(async () => (await readPaths("one")).every(path => !/[CQ]/.test(path))).toBe(true);
+      assert.equal((await readPaths("one")).length, siblingPaths.length);
+      assert.deepEqual(await readPaths("two"), siblingPaths, "the second workspace keeps its own style");
+      assert.deepEqual(await page.evaluate(() => first.model.document), originalDocument);
+      assert.equal(await page.evaluate(() => first.model.canUndo), false);
+      await page.reload();
+      await page.waitForFunction(() => window.workbenchReady && first.graphSnapshot !== null);
+      await options.locator("summary").click();
+      await expect(style).toHaveValue("orthogonal");
+      assert.equal(await page.evaluate(() => second.uiSnapshot.preferences.connectionStyle), "curved");
+      await style.selectOption("curved");
+      await expect(style).toHaveValue("curved");
+      assert.equal(await page.evaluate(() => first.uiSnapshot.preferences.connectionStyle), "curved");
+      for (const path of await readPaths("one")) {
+        assert.ok(!path.includes("L") || !path.includes("C"), "curved paths cannot mix straight stems with curves");
+      }
+      assert.deepEqual(await page.evaluate(() => first.model.document), originalDocument);
+    });
+
     await scenario("Escape rolls back an active panel drag without changing sibling state", async page => {
       const initial = await page.evaluate(() => first.uiSnapshot);
       const box = await hostPanel(page, "properties").locator("[data-panel-header]").boundingBox();

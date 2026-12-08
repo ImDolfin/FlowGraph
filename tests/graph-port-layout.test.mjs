@@ -100,7 +100,8 @@ test("side rails retain content space, external port labels disclose without mov
   await toggle.click();
   await page.evaluate(() => model.transact("Remove node", draft => draft.remove({ kind: "node", id: "a" })));
   await expect(card).toHaveCount(0);
-  await expect(page.locator('.fg-connection-hits [data-connection-id]')).toHaveCount(0);
+  await expect(page.locator('.fg-connection-hits .fg-connection-hit')).toHaveCount(0);
+  await expect(page.locator('.fg-connection-marker-hit')).toHaveCount(0);
   await page.evaluate(() => model.undo());
   await expect(card).toHaveAttribute("data-ports-expanded", "true");
   assert.equal(await routesMeetPorts(page), true);
@@ -120,12 +121,15 @@ test("side rails retain content space, external port labels disclose without mov
   assert.deepEqual(await page.evaluate(() => model.selection.primary), { kind: "connection", id: "ab" });
   await page.evaluate(() => model.transact("Remove route", draft => draft.remove({ kind: "connection", id: "ab" })));
   await expect(page.locator('[data-graph-connection]')).toHaveCount(0);
-  await expect(page.locator('.fg-connection-hits [data-connection-id]')).toHaveCount(0);
+  await expect(page.locator('.fg-connection-hits .fg-connection-hit')).toHaveCount(0);
+  await expect(page.locator('.fg-connection-marker-hit')).toHaveCount(0);
   await page.evaluate(() => model.undo());
   await expect(page.locator('[data-graph-connection]')).toHaveCount(1);
-  await expect(page.locator('.fg-connection-hits [data-connection-id]')).toHaveCount(1);
+  await expect(page.locator('.fg-connection-hits .fg-connection-hit')).toHaveCount(1);
+  await expect(page.locator('.fg-connection-marker-hit')).toHaveCount(1);
   await page.evaluate(() => graph.dispose());
   await expect(page.locator('.fg-connection-hits')).toHaveCount(0);
+  await expect(page.locator('.fg-connection-marker-hit')).toHaveCount(0);
   assert.deepEqual(errors, []);
 }));
 

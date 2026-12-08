@@ -78,6 +78,12 @@ export const GRAPH_CSS = `
 .fg-node .fg-block-feedback{display:none}.fg-block-row[data-tone=info]::before{background:var(--graph-node-execution-ring,rgba(117,255,167,.48))}.fg-block-row[data-tone=success]::before{background:var(--graph-node-execution-completed-ring,rgba(97,243,255,.34))}
 .fg-block-overflow{display:block;font-size:8.64px;line-height:12px;min-height:13px;margin-top:.48px;padding-left:9.28px;font-weight:700;color:var(--text,#ecf8ff)}
 .fg-connection-path{fill:none;stroke:var(--graph-edge-stroke,rgba(97,243,255,.86));stroke-width:2.5;pointer-events:none}.fg-connection-hit{fill:none;stroke:transparent;stroke-width:28;pointer-events:stroke}
+.fg-connection-marker-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+  cursor: grab;
+}
 .fg-connection-ring{fill:var(--graph-edge-marker-fill,rgba(14,20,28,.94));stroke:var(--graph-edge-marker-stroke,#8ceeff);stroke-width:var(--graph-edge-marker-stroke-width,1.6);pointer-events:none}
 .fg-connection-marker-icon{fill:var(--graph-edge-marker-command-icon-fill,#d9f9ff);stroke:none;pointer-events:none}.fg-connection.is-selected .fg-connection-path{stroke:var(--accent-strong,#ff4ecd);stroke-width:4;filter:drop-shadow(0 0 8px var(--graph-edge-selected-glow,rgba(255,78,205,.35)))}
 .fg-connection.is-selected .fg-connection-ring{stroke:var(--accent-strong,#ff4ecd);fill:var(--graph-edge-marker-active-fill,rgba(21,31,40,.98))}

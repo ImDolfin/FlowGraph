@@ -55,7 +55,7 @@ export interface GraphClipboard {
   readonly blocks: readonly BlockDocument[];
 }
 
-/** Node offset and destination for standalone blocks when pasting a fragment. */
+/** Authored node/connection position offset and destination for standalone blocks when pasting a fragment. */
 export interface PasteOptions {
   readonly offset?: Point;
   readonly owner?: { readonly kind: "node" | "connection"; readonly id: string };

@@ -1,14 +1,26 @@
 import {
   DocumentModel, mountWorkbench, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract,
-  type EditorSchema, type EditorDocument, type JsonValue, type ElementTarget, type BlockSchema,
+  type EditorSchema, type EditorDocument, type ConnectionDocument, type JsonValue, type ElementTarget, type BlockSchema,
   type DataOptionsProvider, type OperationProvider, type PersistenceProvider,
   type ValidationProvider, type ActionProvider, type ObservationProvider,
-  type EditPolicy, type OperationSchema, type OperationBinding, type PanelState, type Workbench, type GraphViewSnapshot
+  type EditPolicy, type OperationSchema, type OperationBinding, type PanelState, type Workbench, type GraphViewSnapshot, type GraphConnectionStyle
 } from "@flowgraph/editor";
 import { schema, document } from "./workspace.mjs";
 
 const schemaContract: EditorSchema = schema;
 const documentContract: EditorDocument = document;
+const connectionStyle: GraphConnectionStyle = "orthogonal";
+const positionedConnection: ConnectionDocument = { ...documentContract.connections[0]!, position: { x: 120, y: 80 } };
+const automaticConnection: ConnectionDocument = { ...positionedConnection, position: null };
+const invalidConnection: ConnectionDocument = {
+  ...positionedConnection,
+  // @ts-expect-error Authored connection coordinates must be numeric.
+  position: { x: "120", y: 80 }
+};
+
+function createPositionedConnection(draft: DocumentDraft): string {
+  return draft.createConnection("link", { nodeId: "a", portId: "ok" }, { nodeId: "b", portId: "in" }, { position: { x: 120, y: 80 } });
+}
 const effectBlockContract: BlockSchema = {
   type: "transition-record", label: "Record transition", allowAsEffect: true, fields: []
 };
@@ -46,7 +58,7 @@ function createShell(container: HTMLElement): Workbench {
   });
   shell.setPanelVisible("assets", true);
   shell.dockPanel("assets", "left", "types", "before");
-  shell.setPreferences({ graphGridSize: 28 });
+  shell.setPreferences({ graphGridSize: 28, connectionStyle });
   shell.refresh();
   shell.panelBody("assets").textContent = "";
   const graph: GraphViewSnapshot | null = shell.graphSnapshot;
@@ -84,7 +96,7 @@ void [
   schemaContract, rawContract, supported, options, operations, persistence,
   validation, actions, observations, panelState, policy, selectionBinding,
   invalidJson, invalidTarget, invalidOperation, currentDocument, changed, createShell,
-  effectBlockContract, invalidEffectBlock
+  effectBlockContract, invalidEffectBlock, positionedConnection, automaticConnection, invalidConnection, createPositionedConnection
 ];
 
 import { DocumentModel as ServerDocumentModel, type DocumentDraft } from "@flowgraph/editor/model";

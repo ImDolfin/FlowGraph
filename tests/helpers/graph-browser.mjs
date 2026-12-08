@@ -458,10 +458,18 @@ export async function verifyGraphBrowser(parent, consumer) {
       await expect(page.locator('#one [data-graph-block][data-block-id="note-a"]')).toHaveAttribute("data-tone", "neutral");
     });
 
-    await scenario("selected connections do not cause arrow keys to author endpoint-node positions", async page => {
+    await scenario("arrow keys move a selected link nodule while keeping endpoint nodes unchanged", async page => {
       const before = await page.evaluate(() => first.model.snapshot.document);
       await clickEdgeMarker(page, "edge-1");
+      const marker = await edge(page, "edge-1").locator(".fg-connection-ring").evaluate(ring => ({
+        x: Number(ring.getAttribute("cx")), y: Number(ring.getAttribute("cy"))
+      }));
       await page.keyboard.press("ArrowRight");
+      const expected = structuredClone(before);
+      expected.connections.find(connection => connection.id === "edge-1").position = { x: marker.x + 8, y: marker.y };
+      assert.deepEqual(await page.evaluate(() => first.model.snapshot.document), expected);
+      assert.equal(await page.evaluate(() => first.model.canUndo), true);
+      await page.evaluate(() => first.model.undo());
       assert.deepEqual(await page.evaluate(() => first.model.snapshot.document), before);
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
     });

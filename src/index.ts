@@ -13,7 +13,7 @@ export { DocumentModel } from "./editing/document-model.js";
 export { canCreateBlock, canCreateConnection, canPasteBlocks, getNodeRules, hasElementTarget, getCompatibleNodeInputs } from "./editing/permissions.js";
 export { mountWorkbench } from "./workbench/mount-workbench.js";
 export type { Workbench, WorkbenchOptions, WorkbenchStorage, WorkbenchPreferences, WorkbenchPanelState, WorkbenchUiSnapshot } from "./workbench/types.js";
-export type { GraphViewport, GraphViewSnapshot } from "./graph/types.js";
+export type { GraphConnectionStyle, GraphViewport, GraphViewSnapshot } from "./graph/types.js";
 export { parseGraphViewport } from "./graph/interactions/geometry.js";
 export type { CustomPanelSnapshot, PanelOperationStatus } from "./panels/types.js";
 export * from "./gallery/types.js";

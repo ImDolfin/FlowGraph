@@ -38,6 +38,8 @@ export interface ConnectionDocument {
   readonly type: string;
   readonly source: PortReference;
   readonly target: PortReference;
+  /** Authored world-space nodule center; omitted or null keeps automatic placement. */
+  readonly position?: Point | null;
   readonly values: JsonObject;
   readonly blocks: Readonly<Record<string, readonly BlockDocument[]>>;
   readonly extensions?: JsonObject;

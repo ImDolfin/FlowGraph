@@ -48,6 +48,7 @@ export class BuiltinPanelFactories {
         });
         this.graph = graph;
         let annotations = context.annotations, diagnostics = context.diagnostics;
+        let connectionStyle = context.preferences.connectionStyle ?? "curved";
         graph.setAnnotations(annotations); graph.setDiagnostics(diagnostics);
         return {
           update: ctx => {
@@ -57,6 +58,11 @@ export class BuiltinPanelFactories {
             graph.setToolbar(this.host.navigationBody());
             if (annotations !== ctx.annotations) { annotations = ctx.annotations; graph.setAnnotations(annotations); }
             if (diagnostics !== ctx.diagnostics) { diagnostics = ctx.diagnostics; graph.setDiagnostics(diagnostics); }
+            const nextStyle = ctx.preferences.connectionStyle ?? "curved";
+            if (nextStyle !== connectionStyle) {
+              connectionStyle = nextStyle;
+              graph.refresh();
+            }
           },
           setVisible() {}, layout: () => graph.resize(),
           dispose: () => { graph.dispose(); if (this.graph === graph) { this.graph = null; this.graphDocumentId = null; } }

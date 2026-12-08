@@ -49,6 +49,7 @@ class MountedWorkbench implements Workbench {
   private readonly toggles: HTMLElement;
   private readonly snap: HTMLInputElement;
   private readonly grid: HTMLSelectElement;
+  private readonly connectionStyle: HTMLSelectElement;
   private readonly motion: HTMLInputElement;
   private readonly timelineRows: HTMLSelectElement;
   private readonly undoButton: HTMLButtonElement;
@@ -108,7 +109,7 @@ class MountedWorkbench implements Workbench {
     const style = this.element("style");
     style.textContent = WORKBENCH_CSS + INSPECTOR_CSS + CUSTOM_PANEL_CSS;
     this.frame = this.element("div", "frame");
-    ({ toolbar: this.toolbar, toolbarControls: this.toolbarControls, undoButton: this.undoButton, redoButton: this.redoButton, toggles: this.toggles, snap: this.snap, grid: this.grid, timelineRows: this.timelineRows, motion: this.motion, observationStatus: this.observationStatus } = createWorkbenchToolbar(this.document));
+    ({ toolbar: this.toolbar, toolbarControls: this.toolbarControls, undoButton: this.undoButton, redoButton: this.redoButton, toggles: this.toggles, snap: this.snap, grid: this.grid, connectionStyle: this.connectionStyle, timelineRows: this.timelineRows, motion: this.motion, observationStatus: this.observationStatus } = createWorkbenchToolbar(this.document));
     this.workspace = this.element("div", "workspace");
     this.compass = this.element("div", "compass");
     this.compass.hidden = true;
@@ -379,6 +380,9 @@ class MountedWorkbench implements Workbench {
     const preference = control.dataset?.preference;
     if (preference === "snap-grid") this.setPreferences({ snapNodesToGrid: this.snap.checked });
     if (preference === "grid-size") this.setPreferences({ graphGridSize: Number(this.grid.value) });
+    if (preference === "connection-style") {
+      this.setPreferences({ connectionStyle: this.connectionStyle.value as WorkbenchPreferences["connectionStyle"] });
+    }
     if (preference === "reduce-motion") this.setPreferences({ reduceMotion: this.motion.checked });
     if (preference === "timeline-rows") this.setPreferences({ listVisibleRows: Number(this.timelineRows.value) });
   }
@@ -418,6 +422,7 @@ class MountedWorkbench implements Workbench {
     this.toolbar.querySelector<HTMLElement>(".toolbar-start")!.hidden = this.ui.toolbarCollapsed;
     this.snap.checked = this.ui.preferences.snapNodesToGrid;
     this.grid.value = String(this.ui.preferences.graphGridSize); this.grid.disabled = !this.snap.checked;
+    this.connectionStyle.value = this.ui.preferences.connectionStyle ?? "curved";
     this.motion.checked = this.ui.preferences.reduceMotion;
     this.timelineRows.value = String(this.ui.preferences.executionTimelineRows);
     for (const button of this.toolbar.querySelectorAll<HTMLButtonElement>("button[data-action]")) {

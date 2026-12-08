@@ -12,13 +12,31 @@ The component library uses **Nodes**, **Actions**, and **Effects** headings. Blo
 - Unknown definitions and slot content remain visible. A referenced missing port is a disabled display anchor. Missing definitions never authorize deleting or normalizing authored content.
 - Null node positions use deterministic display-only placement. Rendering does not apply defaults, author coordinates or create history entries.
 
-Cards, ports, block rows and connection groups reconcile by stable identity. Unchanged elements remain attached so refreshing selection or feedback preserves focused controls. Port edges are measured after cards enter the DOM; initial connections and later schema/position updates meet the right edge of each output and the left edge of each input at its vertical center. Visible routes render above the cards while keeping external labels readable and node/port controls interactive. Default label backgrounds are slightly translucent; connectors remain faintly visible beneath them with softened transitions. Fit all and Fit selection include the visible external labels.
+Cards, ports, block rows and connection groups reconcile by stable identity. Unchanged elements remain attached so refreshing selection or feedback preserves focused controls. Port edges are measured after cards enter the DOM; initial connections and later schema/position updates meet the right edge of each output and the left edge of each input at its vertical center.
+
+**Connection style** in Workspace Options chooses the geometry for this view. **Orthogonal** uses straight horizontal/vertical segments and right-angle bends. **Curved**, the default, uses the same continuous spline construction for automatic and saved nodule placement.
+It has no straight entry/exit stems; an unobstructed connection wholly on one axis can remain straight. Both styles avoid measured cards where space permits and keep exact port attachments. The short approach inside each port rail belongs to its endpoint card.
+
+Neighboring routes prefer separate lanes where space permits. Point crossings can remain. Curves use current port spacing rather than keeping oversized handles after a long connection is compressed. Retained corridors rebuild their bends as endpoints move; large relative moves can select a new corridor.
+
+Orthogonal connections use the same bend-aware planner with automatic or saved nodule placement.
+They retain a clear corridor during small movements only while it remains efficient; reversing a drag removes
+unnecessary excursions. Curved routes retain a clear corridor during small node movements instead of repeatedly
+switching to the cheapest path. Canceling a drag restores its original routes; a committed move keeps the preview routes. Moving or resizing an unrelated card still reroutes connections it obstructs. Panning and zooming reuse cached geometry. Routing changes only the view, preserving authored positions and history.
+
+The search is bounded. Touching or overlapping cards, corridors too narrow for the line, or an exhausted search can require a fallback route. Separating crowded cards provides room for a clear route.
+
+Visible routes keep external labels readable and node/port controls interactive. Default label backgrounds are slightly translucent; connectors remain faintly visible beneath them with softened transitions. Fit all includes route detours, and Fit all and Fit selection include the visible external labels.
 
 ## Gestures and commands
 
 Select a card, block or connection directly. Primary selection controls the inspector; node marks form an independent group for movement, copying, deletion and fitting. A normal node click selects and marks that node. Ctrl/Meta-click toggles its mark, while dragging a marked node retains its group. Background left drag marks intersecting cards, with Ctrl/Meta adding to the group. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the pointer; scrolling a block list retains native scrolling. Zoom is bounded between 0.45 and 1.8.
 
-Node movement previews stay outside the authored document until pointer release. A completed group move, its snapped anchor delta and all adapter effects form one transaction. Escape, pointer cancellation, refresh or disposal retires the preview. Pan, zoom, fitting and navigation remain instance UI state outside authored history.
+Drag and wheel input update the view once per animation frame using the latest input. Pointer release applies its final coordinates before committing. Node movement previews stay outside the authored document until release. A completed group move, its snapped anchor delta and all adapter effects form one transaction. Escape, pointer cancellation, refresh or disposal retires the preview and queued input. Pan, zoom, fitting and navigation remain instance UI state outside authored history.
+
+Drag a connection's circular nodule to steer its path. In curved mode its center is an interior guide on one continuous output-to-input curve; the line's direction and bend through the guide follow the overall route. Orthogonal mode passes through the exact center and chooses a clear route using length and bend cost across the entire connection. The line can traverse the nodule vertically or horizontally without fixed input or output sides. The route passes through the center throughout a drag.
+
+A click still selects the connection and reveals its effects. Movement previews are temporary; releasing outside node cards saves the nodule center in `ConnectionDocument.position` as one undoable edit. An inside-card drop restores the previous route. Escape cancels a drag. Arrow keys move the selected connection's nodule by 8 canvas pixels, or 32 with Shift. **Reset link position** in the graph toolbar or connection context menu restores automatic placement. Fit all and Fit selection include saved nodules and their route detours. Imported points inside cards remain authored data and can be reset.
 
 Drag a named output to a compatible input to create a connection. The selected connection type and effective schema rules determine availability. A saturated port cannot silently replace another route. **Reconnect** changes the selected connection's endpoints while retaining its identity, values and owned blocks. Escape, refresh or changing selection cancels armed reconnection. Dropping an output onto empty canvas opens a compatible node/input catalog; choosing an entry creates the node and route in one transaction. Dropping on an incompatible existing element shows an error.
 

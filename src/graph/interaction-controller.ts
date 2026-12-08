@@ -22,7 +22,7 @@ import { GRAPH_NODE_WIDTH, nodePosition, worldPoint, intersects } from "./geomet
 import { dragDelta, fitBounds, parseGraphViewport, zoomAt } from "./interactions/geometry.js";
 import { definitionGroups, recentDefinitions } from "./interactions/menus.js";
 import { selectedNodeIds } from "./interactions/selection.js";
-import type { GraphViewport, GraphViewSnapshot } from "./types.js";
+import type { GraphConnectionStyle, GraphViewport, GraphViewSnapshot } from "./types.js";
 
 type Owner = { readonly kind: "node" | "connection"; readonly id: string };
 interface Location { owner: Owner; slot: string; blocks: readonly BlockDocument[]; index: number; }
@@ -31,6 +31,8 @@ interface Location { owner: Owner; slot: string; blocks: readonly BlockDocument[
 export interface GraphViewOptions {
   readonly snapNodesToGrid: boolean;
   readonly graphGridSize: number;
+  /** Route presentation for this workspace; omitted values use curved connections. */
+  readonly connectionStyle?: GraphConnectionStyle;
 }
 
 /** Focused dependencies of one graph view; storage contains only recent definition keys. */
@@ -79,7 +81,11 @@ export class GraphController {
   private readonly recentStore: RecentDefinitions;
   private get recents() { return this.recentStore.value; }
   private gesture: Gesture | null = null;
+  private projectionFrame = 0;
+  private pendingPointer: PointerEvent | null = null;
+  private pointerOrigin: Point | null = null;
   private previewPositions = new Map<string, Point>();
+  private readonly previewConnectionPositions = new Map<string, Point>();
   private readonly marquee: HTMLElement;
   private reconnectId: string | undefined;
   private postGestureClick: number | null = null;
@@ -153,6 +159,15 @@ export class GraphController {
       { id: "clear-marks", label: "Clear marks", shortcut: ["Shift+M"], run: () => this.clearMarks() },
       { id: "layout", label: "Grid layout", enabled: () => this.model.document.nodes.length > 0, run: () => this.layoutGraph() },
       { id: "clear-recent", label: "Clear recent additions", run: () => this.clearRecentAdditions() },
+      { id: "reset-connection-position", label: "Reset link position", enabled: () => {
+        const primary = this.model.selection.primary;
+        return primary?.kind === "connection" && this.model.document.connections.some(connection => connection.id === primary.id && connection.position != null);
+      }, run: () => {
+        const primary = this.model.selection.primary;
+        if (primary?.kind === "connection") {
+          this.resetConnectionPosition(primary.id);
+        }
+      } },
       { id: "reconnect", label: "Reconnect", enabled: () => this.model.selection.primary?.kind === "connection", run: () => {
         const primary = this.model.selection.primary;
         this.reconnectId = primary?.kind === "connection" ? primary.id : undefined;
@@ -225,7 +240,13 @@ export class GraphController {
   recordBlockAddition(type: string): void { this.checkActive(); this.recentStore.record("blocks", type); }
 
   /** Restores a finite canvas transform without changing authored coordinates or history. */
-  setViewport(viewport: GraphViewport): void { this.checkActive(); this.viewport = this.validViewport(viewport); this.render(); }
+  setViewport(viewport: GraphViewport): void {
+    this.checkActive();
+    const next = this.validViewport(viewport);
+    this.cancelGesture();
+    this.viewport = next;
+    this.render();
+  }
 
   /** Moves the owned navigation controls without resetting graph state or replacing their elements. */
   setToolbar(destination?: HTMLElement): void {
@@ -280,7 +301,11 @@ export class GraphController {
       const scrollingBlocks = event.composedPath().some(target => target instanceof this.window.HTMLElement
         && target.hasAttribute("data-graph-block-scroll") && target.scrollHeight > target.clientHeight);
       if (scrollingBlocks) return;
-      event.preventDefault(); this.cancelGesture(); this.hideMenu(); this.viewport = zoomAt(this.viewport, this.surfacePoint(event.clientX, event.clientY), event.deltaY); this.render();
+      event.preventDefault();
+      this.cancelGesture();
+      this.hideMenu();
+      this.viewport = zoomAt(this.viewport, this.surfacePoint(event.clientX, event.clientY), event.deltaY);
+      this.scheduleProjection();
     }, { passive: false, signal });
     this.root.addEventListener("keydown", event => { if (!event.composedPath().includes(this.controls)) this.keyDown(event); }, { signal });
     this.filter.addEventListener("input", () => this.updateToolbar(), { signal });
@@ -291,17 +316,27 @@ export class GraphController {
     }, { capture: true, signal });
   }
 
-  private render(): void {
+  private render(viewOnly = false): void {
     if (this.disposed) return;
     const snapshot = this.model.snapshot;
     this.selectionController.synchronize(snapshot.selection, snapshot.document);
     const gesture = this.gesture;
+    const reconnecting = gesture?.kind === "connection" && gesture.connectionId
+      ? snapshot.document.connections.find(connection => connection.id === gesture.connectionId) : undefined;
     this.renderer.render(snapshot, {
       viewport: this.viewport, markedNodeIds: [...this.marks], positions: this.previewPositions, annotations: this.annotations, diagnostics: this.diagnostics,
-      pendingConnection: gesture?.kind === "connection" && gesture.source ? { source: gesture.source, current: worldPoint(gesture.current, this.viewport), target: gesture.target, valid: gesture.valid } : undefined
+      connectionPositions: this.previewConnectionPositions,
+      connectionStyle: this.options.getPreferences().connectionStyle ?? "curved",
+      pendingConnection: gesture?.kind === "connection" && gesture.source ? {
+        source: gesture.source, current: worldPoint(gesture.current, this.viewport), target: gesture.target, valid: gesture.valid,
+        position: reconnecting?.position ?? undefined,
+        connectionId: reconnecting?.id
+      } : undefined
     });
-    this.updateToolbar(snapshot);
-    this.commands.invalidate();
+    if (!viewOnly) {
+      this.updateToolbar(snapshot);
+      this.commands.invalidate();
+    }
     if (this.viewport.x !== this.lastPublishedViewport.x || this.viewport.y !== this.lastPublishedViewport.y || this.viewport.scale !== this.lastPublishedViewport.scale) {
       this.lastPublishedViewport = { ...this.viewport };
       this.options.onViewportChange?.({ ...this.viewport });
@@ -362,6 +397,13 @@ export class GraphController {
     } else if (event.button === 1 || event.shiftKey && !target.closest("[data-node-id],[data-block-id],[data-connection-id]")) {
       this.retireReconnect();
       gesture = this.newGesture("pan", event, point);
+    } else if (target.closest(".fg-connection-marker-hit") && event.button === 0) {
+      const id = target.closest<SVGElement>("[data-connection-id]")?.dataset.connectionId;
+      const position = id ? this.renderer.connectionPosition(id) : null;
+      if (id && position) {
+        this.select({ targets: [{ kind: "connection", id }], primary: { kind: "connection", id } });
+        gesture = { ...this.newGesture("connection-marker", event, point), anchor: id, positions: new Map([[id, position]]) };
+      }
     } else if (target.closest("[data-block-id],[data-connection-id]") && !target.closest("[data-node-id]")) {
       this.selectTarget(target, false); this.render();
     } else if (target.closest("[data-block-id]")) {
@@ -391,12 +433,33 @@ export class GraphController {
 
   private pointerMove(event: PointerEvent): void {
     const gesture = this.gesture;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    if (gesture.changeId !== this.model.snapshot.changeId) { this.cancelGesture(); this.render(); return; }
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+    if (this.pointerOrigin && (Math.abs(event.clientX - this.pointerOrigin.x) > 4 || Math.abs(event.clientY - this.pointerOrigin.y) > 4)) {
+      gesture.moved = true;
+    }
+    this.pendingPointer = event;
+    this.scheduleProjection();
+  }
+
+  /** Applies only the latest input before painting; pointer release uses this synchronously. */
+  private applyPointer(event: PointerEvent): void {
+    const gesture = this.gesture;
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+    if (gesture.changeId !== this.model.snapshot.changeId) {
+      this.cancelGesture();
+      return;
+    }
     let point = this.surfacePoint(event.clientX, event.clientY);
     if (gesture.kind === "marquee") point = { x: Math.max(0, Math.min(this.renderer.surface.clientWidth, point.x)), y: Math.max(0, Math.min(this.renderer.surface.clientHeight, point.y)) };
     const next = reduceGesture(gesture, { type: "move", pointerId: event.pointerId, point, changeId: this.model.changeId });
-    if (!next) { this.cancelGesture(); this.render(); return; }
+    if (!next) {
+      this.cancelGesture();
+      return;
+    }
     gesture.current = next.current; gesture.moved = next.moved;
     const delta = { x: point.x - gesture.start.x, y: point.y - gesture.start.y };
     if (gesture.kind === "pan") {
@@ -406,6 +469,11 @@ export class GraphController {
       const preferences = this.options.getPreferences();
       const movement = dragDelta(start, { x: delta.x / this.viewport.scale, y: delta.y / this.viewport.scale }, preferences.snapNodesToGrid, preferences.graphGridSize);
       this.previewPositions = new Map([...gesture.positions].map(([id, position]) => [id, { x: position.x + movement.x, y: position.y + movement.y }]));
+    } else if (gesture.kind === "connection-marker" && gesture.anchor && gesture.moved) {
+      const start = gesture.positions.get(gesture.anchor)!;
+      const preferences = this.options.getPreferences();
+      const movement = dragDelta(start, { x: delta.x / this.viewport.scale, y: delta.y / this.viewport.scale }, preferences.snapNodesToGrid, preferences.graphGridSize);
+      this.previewConnectionPositions.set(gesture.anchor, { x: start.x + movement.x, y: start.y + movement.y });
     } else if (gesture.kind === "marquee") {
       this.marquee.hidden = !gesture.moved;
       Object.assign(this.marquee.style, { left: `${Math.min(point.x, gesture.start.x)}px`, top: `${Math.min(point.y, gesture.start.y)}px`, width: `${Math.abs(delta.x)}px`, height: `${Math.abs(delta.y)}px` });
@@ -417,19 +485,54 @@ export class GraphController {
       gesture.valid = permission?.ok ?? false;
       gesture.invalidReason = permission && !permission.ok ? permission.message : undefined;
     }
-    this.render();
+  }
+
+  /** Coalesces pointer and wheel projection without delaying native scroll suppression. */
+  private scheduleProjection(): void {
+    if (this.disposed || this.projectionFrame) {
+      return;
+    }
+    this.projectionFrame = this.window.requestAnimationFrame(() => {
+      this.projectionFrame = 0;
+      const pointer = this.pendingPointer;
+      this.pendingPointer = null;
+      if (pointer) {
+        this.applyPointer(pointer);
+      }
+      this.render(true);
+    });
+  }
+
+  /** Retires queued input so cancellation or disposal cannot revive a preview. */
+  private cancelProjection(): void {
+    if (this.projectionFrame) {
+      this.window.cancelAnimationFrame(this.projectionFrame);
+      this.projectionFrame = 0;
+    }
+    this.pendingPointer = null;
   }
 
   private pointerUp(event: PointerEvent): void {
     const gesture = this.gesture;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
-    this.pointerMove(event);
+    this.cancelProjection();
+    this.applyPointer(event);
     if (this.gesture !== gesture) return;
+    this.render(true);
     if (gesture.moved) this.postGestureClick = gesture.pointerId;
-    this.release(gesture.pointerId); this.gesture = null; this.marquee.hidden = true;
+    this.release(gesture.pointerId); this.gesture = null; this.pointerOrigin = null; this.marquee.hidden = true;
     if (gesture.kind === "nodes" && gesture.moved) {
       const positions = new Map(this.previewPositions); this.previewPositions.clear();
       this.perform(positions.size > 1 ? "Move nodes" : "Move node", draft => { for (const [id, position] of positions) draft.set({ kind: "node", id }, ["position"], { x: position.x, y: position.y }); });
+    } else if (gesture.kind === "connection-marker" && gesture.moved && gesture.anchor) {
+      const id = gesture.anchor;
+      const position = this.previewConnectionPositions.get(id);
+      this.previewConnectionPositions.clear();
+      if (position && this.canPositionConnection(position)) {
+        this.perform("Move link marker", draft => this.setConnectionPosition(draft, id, position));
+      } else {
+        this.status.textContent = "Place the link marker outside node cards.";
+      }
     } else if (gesture.kind === "nodes" && gesture.anchor) {
       this.selectNode(gesture.anchor, false);
     } else if (gesture.kind === "marquee") {
@@ -459,19 +562,21 @@ export class GraphController {
         } else this.status.textContent = gesture.invalidReason ?? "Choose a compatible input port.";
       }
     }
-    this.previewPositions.clear(); this.render();
+    this.previewPositions.clear(); this.previewConnectionPositions.clear(); this.render();
   }
 
   private newGesture(kind: Gesture["kind"], event: PointerEvent, point: Point): Gesture {
     const snapshot = this.model.snapshot;
+    this.pointerOrigin = { x: event.clientX, y: event.clientY };
     return { kind, pointerId: event.pointerId, start: point, current: point, viewport: { ...this.viewport }, selection: snapshot.selection, marks: [...this.marks], changeId: snapshot.changeId, positions: new Map(), moved: false, valid: false };
   }
 
   private cancelGesture(): void {
+    this.cancelProjection();
     this.retireReconnect();
     const gesture = this.gesture;
     if (!gesture) return;
-    this.gesture = null; this.release(gesture.pointerId); this.previewPositions.clear(); this.marquee.hidden = true;
+    this.gesture = null; this.pointerOrigin = null; this.release(gesture.pointerId); this.previewPositions.clear(); this.previewConnectionPositions.clear(); this.marquee.hidden = true;
     if (gesture.kind === "pan") this.viewport = { ...gesture.viewport };
   }
 
@@ -503,6 +608,13 @@ export class GraphController {
     if (modifier && !event.shiftKey && key === "a") { const targets = this.model.snapshot.document.nodes.map(node => ({ kind: "node" as const, id: node.id })); this.marks.clear(); for (const target of targets) this.marks.add(target.id); this.select({ targets, ...(targets.length ? { primary: targets[0] } : {}) }); this.render(); }
     else if (!modifier && (event.key === "Enter" || event.key === " ") && target && this.renderer.surface.contains(target) && !target.closest("button")) { this.selectTarget(target, event.ctrlKey || event.metaKey); this.render(); }
     else if (!modifier && event.key === "Escape") { this.select({ targets: [] }); this.render(); }
+    else if (!modifier && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && this.model.selection.primary?.kind === "connection") {
+      const step = event.shiftKey ? 32 : 8;
+      this.nudgeConnection(this.model.selection.primary.id, {
+        x: event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0,
+        y: event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0
+      });
+    }
     else if (!modifier && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && this.authoringNodeIds().length) {
       const step = event.shiftKey ? 32 : 8;
       const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
@@ -546,7 +658,51 @@ export class GraphController {
       const definitions = recent ? recentDefinitions(available, this.recents.blocks, block => block.type) : available;
       return { title: `${recent ? "Recently used blocks — " : ""}${slot.label}`, entries: definitions.map(block => ({ label: block.label, detail: block.type, kind: "block" as const, run: () => this.createBlock(owner, slot.id, block.type) })) };
     });
+    if (owner.kind === "connection") {
+      const connection = snapshot.document.connections.find(item => item.id === owner.id);
+      groups.push({ title: "Link position", entries: [{
+        label: "Reset link position", detail: "Automatic routing", kind: "command",
+        disabled: connection?.position == null, run: () => this.resetConnectionPosition(owner.id)
+      }] });
+    }
     this.showMenu(point, groups, recent ? "No compatible recent blocks." : "No compatible block definitions.");
+  }
+
+  /** Keeps newly placed marker circles outside measured card bodies; imported data remains untouched. */
+  private canPositionConnection(point: Point): boolean {
+    return this.model.document.nodes.every(node => {
+      const bounds = this.renderer.nodeBounds(node.id);
+      return !bounds || point.x < bounds.left - 10 || point.x > bounds.left + bounds.width + 10
+        || point.y < bounds.top - 10 || point.y > bounds.top + bounds.height + 10;
+    });
+  }
+
+  private resetConnectionPosition(id: string): void {
+    this.perform("Reset link position", draft => draft.unset({ kind: "connection", id }, ["position"]));
+  }
+
+  private nudgeConnection(id: string, delta: Point): void {
+    const current = this.renderer.connectionPosition(id);
+    if (!current) {
+      return;
+    }
+    const position = { x: current.x + delta.x, y: current.y + delta.y };
+    if (!this.canPositionConnection(position)) {
+      this.status.textContent = "Place the link marker outside node cards.";
+      return;
+    }
+    this.perform("Nudge link marker", draft => this.setConnectionPosition(draft, id, position));
+  }
+
+  /** Changes declared coordinates while retaining unsupported members of an existing point. */
+  private setConnectionPosition(draft: DocumentDraft, id: string, position: Point): void {
+    const target = { kind: "connection" as const, id };
+    if (draft.snapshot.document.connections.find(connection => connection.id === id)?.position != null) {
+      draft.set(target, ["position", "x"], position.x);
+      draft.set(target, ["position", "y"], position.y);
+    } else {
+      draft.set(target, ["position"], { x: position.x, y: position.y });
+    }
   }
 
   private connectedNodeMenu(source: PortReference, point: Point): void {
@@ -664,8 +820,18 @@ export class GraphController {
   }
 
   private fitInternal(selectionOnly: boolean): void {
+    const connectionIds = new Set(this.model.selection.targets.flatMap(target => {
+      if (target.kind === "connection") {
+        return [target.id];
+      }
+      if (target.kind === "block") {
+        const owner = this.blockLocation(target.id)?.owner;
+        return owner?.kind === "connection" ? [owner.id] : [];
+      }
+      return [];
+    }));
     const bounds = selectionOnly
-      ? this.renderer.contentBounds(new Set(this.selectedNodeIds()))
+      ? this.renderer.contentBounds(new Set(this.selectedNodeIds()), connectionIds)
       : this.renderer.contentBounds();
     if (!bounds.length) return;
     const left = Math.min(...bounds.map(rect => rect.left)), top = Math.min(...bounds.map(rect => rect.top));

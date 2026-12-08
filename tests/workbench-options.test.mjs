@@ -6,17 +6,28 @@ import { createKeyboardShortcutHandler, isTextEditingTarget } from "../dist/work
 test("preference defaults are detached and restoration retains only supported own values", () => {
   const first = createWorkbenchPreferences();
   first.reduceMotion = true;
-  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, reduceMotion: false, listVisibleRows: 5, executionTimelineRows: 5 });
+  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, connectionStyle: "curved", reduceMotion: false, listVisibleRows: 5, executionTimelineRows: 5 });
   assert.deepEqual(restoreWorkbenchPreferences({ snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true }), {
-    snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true, listVisibleRows: 5, executionTimelineRows: 5
+    snapNodesToGrid: true, graphGridSize: 40, connectionStyle: "curved", reduceMotion: true, listVisibleRows: 5, executionTimelineRows: 5
   });
   for (const input of [null, [], "invalid", { graphGridSize: 17, snapNodesToGrid: "true", reduceMotion: 1 }, Object.create({ reduceMotion: true })]) {
     assert.deepEqual(restoreWorkbenchPreferences(input), createWorkbenchPreferences());
   }
-  const fallback = { snapNodesToGrid: true, graphGridSize: 32, reduceMotion: true, listVisibleRows: 8, executionTimelineRows: 8 };
+  const fallback = { snapNodesToGrid: true, graphGridSize: 32, connectionStyle: "orthogonal", reduceMotion: true, listVisibleRows: 8, executionTimelineRows: 8 };
   assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize: NaN }, fallback), fallback);
   for (const rows of [3, 5, 8, 12]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }).executionTimelineRows, rows);
   for (const rows of [4, 0, "8", NaN]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }, fallback).executionTimelineRows, 8);
+});
+
+test("connection styles restore independently and reject unsupported or inherited values", () => {
+  const orthogonal = restoreWorkbenchPreferences({ connectionStyle: "orthogonal" });
+  assert.equal(orthogonal.connectionStyle, "orthogonal");
+  assert.equal(restoreWorkbenchPreferences({ connectionStyle: "curved" }, orthogonal).connectionStyle, "curved");
+  for (const input of [{ connectionStyle: "diagonal" }, { connectionStyle: null }, Object.create({ connectionStyle: "curved" })]) {
+    assert.equal(restoreWorkbenchPreferences(input, orthogonal).connectionStyle, "orthogonal");
+  }
+  const legacy = { snapNodesToGrid: false, graphGridSize: 28, reduceMotion: false, listVisibleRows: 5, executionTimelineRows: 5 };
+  assert.equal(restoreWorkbenchPreferences({}, legacy).connectionStyle, "curved");
 });
 
 test("text editing detection works across realms and recognizes contenteditable descendants", () => {

@@ -1,4 +1,4 @@
-import type { BlockDocument, ConnectionDocument, EditorDocument, EditorSelection, ElementTarget, NodeDocument, PortReference } from "../contracts/document.js";
+import type { BlockDocument, ConnectionDocument, EditorDocument, EditorSelection, ElementTarget, NodeDocument, Point, PortReference } from "../contracts/document.js";
 import type { FieldSchema } from "../contracts/fields.js";
 import type { JsonPath, JsonValue } from "../contracts/json.js";
 import type { EditorSchema } from "../contracts/schema.js";
@@ -51,12 +51,22 @@ export class DocumentDraft {
     return node.id!;
   }
 
-  /** Creates a stable connection. Endpoint compatibility is checked on the accepted transaction. */
-  createConnection(type: string, source: PortReference, target: PortReference, options: { readonly id?: string } = {}): string {
+  /** Creates a stable connection; explicit position overrides schema defaults and omission stays automatic unless defaulted.
+   * Endpoint compatibility and position shape are checked at transaction commit.
+   * @param type Known connection definition key.
+   * @param source Detached output node/port reference.
+   * @param target Detached input node/port reference.
+   * @param options Optional explicit identity and authored world-space position; null selects automatic placement.
+   * @returns The new connection's stable authored identity.
+   * @throws {Error} If this transaction-scoped draft has expired.
+   * @throws {TypeError} If the definition or identity is invalid, or supplied data is not strict JSON.
+   */
+  createConnection(type: string, source: PortReference, target: PortReference, options: { readonly id?: string; readonly position?: Point | null } = {}): string {
     this.checkActive();
     const definition = getSchemaIndex(this.schema).connection(type);
     if (!definition) throw new FlowGraphError("unknown-definition", "Unknown connection definition.");
     const connection: Mutable<Partial<ConnectionDocument>> = { id: this.id("connection", options.id), type, source: clone(source), target: clone(target), blocks: {} };
+    if (Object.hasOwn(options, "position")) connection.position = clone(options.position!);
     this.defaults(connection, definition.fields);
     if (!Object.hasOwn(connection, "values")) connection.values = {};
     this.document.connections.push(connection as Mutable<ConnectionDocument>);
@@ -199,6 +209,10 @@ export class DocumentDraft {
       connection.id = this.id("connection");
       connection.source.nodeId = remap.get(connection.source.nodeId)!;
       connection.target.nodeId = remap.get(connection.target.nodeId)!;
+      if (connection.position && options.offset) {
+        connection.position.x += options.offset.x;
+        connection.position.y += options.offset.y;
+      }
       this.remapBlocks(connection);
       this.preserved.set(`connection:${connection.id}`, clone(connection));
       this.document.connections.push(connection);

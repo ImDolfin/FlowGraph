@@ -12,6 +12,8 @@
 
 ## Identity, rules and preservation
 
+`ConnectionDocument.position` optionally stores the link nodule's world-space center as a finite `{ x, y }` point. Omission or `null` keeps automatic placement. Both curved and orthogonal connections pass through that center. The saved center is independent of viewport and connection style. The editor preserves extra JSON members in position objects. Existing documents do not acquire positions until an explicit edit or creation default supplies them.
+
 Node, connection and block IDs are unique across one document. Connection identity stays stable when its endpoints change. Port IDs are node-local; block slot IDs are local to their owning node or connection definition. A block belongs to one named slot, and its array position preserves authored order. Slot `allowedTypes` lists accepted block types; an empty list accepts none. Unknown loaded content remains intact even when it does not satisfy current rules.
 
 `BlockSchema.allowAsEffect` optionally permits new attachments to connection slots. It defaults to `false`; only `true` enables transition effects, and the destination slot must still accept the block type. Node slots continue to use their `allowedTypes` rules. Existing connection-owned blocks remain editable and preserved when the flag is absent or false, including when copied with their owning subgraph. Standalone block pastes and new attachments require the opt-in. The flag describes authoring eligibility, not execution.

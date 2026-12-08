@@ -6,7 +6,7 @@ import type { DocumentModelOptions } from "../editing/types.js";
 import type { PanelLayoutState } from "./layout/types.js";
 import type { ActionProvider, Annotation, DataOptionsProvider, Diagnostic, ObservationProvider, OperationProvider } from "../contracts/providers.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
-import type { GraphViewSnapshot, GraphViewport } from "../graph/types.js";
+import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "../graph/types.js";
 import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
 import type { KeyValueStorage } from "../ui/dom.js";
 import type { CommandRegistry } from "../ui/commands.js";
@@ -16,6 +16,8 @@ import type { ModelChange } from "../editing/types.js";
 export interface WorkbenchPreferences {
   readonly snapNodesToGrid: boolean;
   readonly graphGridSize: number;
+  /** Connection shape for this view; omitted values use curved connections. */
+  readonly connectionStyle?: GraphConnectionStyle;
   readonly reduceMotion: boolean;
   /** Maximum visible rows in generated panel lists. */
   readonly listVisibleRows: number;

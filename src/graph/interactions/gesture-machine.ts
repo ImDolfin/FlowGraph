@@ -12,7 +12,7 @@ export interface PointerGesture {
 
 /** Explicit active graph gesture; null represents idle. */
 export interface Gesture extends PointerGesture {
-  readonly kind: "nodes" | "marquee" | "pan" | "connection";
+  readonly kind: "nodes" | "marquee" | "pan" | "connection" | "connection-marker";
   readonly viewport: GraphViewport;
   readonly selection: EditorSelection;
   readonly marks: readonly string[];

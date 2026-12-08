@@ -1,3 +1,6 @@
+/** Connection geometry used by one graph view. */
+export type GraphConnectionStyle = "orthogonal" | "curved";
+
 /** Instance canvas transform; authored coordinates remain independent of pan and zoom. */
 export interface GraphViewport {
   readonly x: number;

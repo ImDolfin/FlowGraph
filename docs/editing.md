@@ -46,6 +46,8 @@ Creation looks up definitions in the schema and applies their explicit field def
 
 IDs are unique across nodes, blocks and connections. Supply an optional `idFactory` when an integration needs its own identity convention. `setEndpoints` changes connection endpoints while retaining identity and content. `changeType` selects a known definition, preserving existing content and applying missing declared defaults; policy owns resulting route effects. Node deletion removes its incident connections and their owned blocks; deleting a connection removes its owned blocks. Block array order is authored data, and `moveBlock` changes only that order.
 
+Connection nodule positions use `set({ kind: "connection", id }, ["position"], { x, y })` and `unset({ kind: "connection", id }, ["position"])` for manual and automatic placement. These edits use the same policy and undo/redo boundary as node moves. `createConnection` accepts an optional `{ position }`; an explicit point or `null` takes precedence over schema defaults. Copying a subgraph retains its link positions, and paste offsets explicit link coordinates alongside node coordinates.
+
 Use `draft.renameDocument(id)` to change the document's persistence identity in an undoable transaction. A schema field bound to `["id"]` uses the same operation. Renaming trims surrounding whitespace, rejects an empty identity, preserves content and retargets document-scoped rules. Policy can reject the edit; unsolicited identity changes from action results or policy remain rejected. Renaming does not delete or move previously persisted data; the application owns saving under the new identity.
 
 ## Clipboard
