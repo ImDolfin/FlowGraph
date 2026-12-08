@@ -1,3 +1,5 @@
+import { assetPanelOperations } from "./operations.mjs";
+
 /** Example transport adapter; rendering only sees the declared OperationProvider interface. */
 export function createTransport(endpoints) {
   return { async invoke(call, signal) {
@@ -14,7 +16,9 @@ export function createTransport(endpoints) {
 export function createActions(operations) {
   return { async execute(request, signal) {
     const value = await operations.invoke(request, signal);
-    if (request.operationId !== "assets.assign") return { value };
+    if (request.operationId !== assetPanelOperations.assign) {
+      return { value };
+    }
     const document = structuredClone(request.document);
     const node = document.nodes.find(node => node.id === request.request.nodeId);
     if (!node) throw Error("The selected station is unavailable.");

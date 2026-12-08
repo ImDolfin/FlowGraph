@@ -1,57 +1,67 @@
+import { GALLERY_COLUMNS_SCOPE } from "../ui/gallery-preview.js";
+import {
+  FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_LINE_HEIGHT, FIELD_SELECTORS, FIELD_STYLE_PROPERTY,
+} from "../fields/dom-hooks.js";
+import { PANEL_ROLE } from "../contracts/panels.js";
+import { FEEDBACK_TONE } from "../contracts/providers.js";
+import { ARIA_ATTRIBUTE, DOM_BOOLEAN, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
+
+const TEXT_INPUT_SELECTOR = `${HTML_TAG.input}:not([type="${INPUT_TYPE.checkbox}"]):not([type="${INPUT_TYPE.range}"])`;
+
 /** Root-scoped inspector presentation included by the workbench's shadow style. */
 export const INSPECTOR_CSS = `
-.fg-inspector {
+.${FIELD_CLASSES.root} {
   color: var(--fg-text, #e8edf4);
   font:
-    13px/1.45 system-ui,
+    13px/${FIELD_LINE_HEIGHT} system-ui,
     sans-serif;
   overflow: auto;
   min-width: 0;
 }
-.fg-inspector h3 {
+.${FIELD_CLASSES.root} h3 {
   margin: 0 0 12px;
   font-size: 15px;
 }
-.fg-inspector [hidden] {
+.${FIELD_CLASSES.root} [hidden] {
   display: none !important;
 }
-.fg-inspector-fields,
-.fg-inspector-group,
-.fg-inspector-field {
+.${FIELD_CLASSES.fields},
+.${FIELD_CLASSES.group},
+.${FIELD_CLASSES.field} {
   min-width: 0;
 }
-.fg-inspector-field {
+.${FIELD_CLASSES.field} {
   display: flex;
   flex-direction: column;
   gap: 5px;
   margin: 0 0 13px;
   text-align: left;
 }
-.fg-inspector-label {
-  color: var(--fg-inspector-color, inherit);
+.${FIELD_CLASSES.label} {
+  color: var(${FIELD_STYLE_PROPERTY.color}, inherit);
   font-weight: 600;
 }
-.fg-inspector-control input:not([type="checkbox"]):not([type="range"]),
-.fg-inspector-control select,
-.fg-inspector-control textarea {
+.${FIELD_CLASSES.control} ${TEXT_INPUT_SELECTOR},
+.${FIELD_CLASSES.control} select,
+.${FIELD_CLASSES.control} textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--fg-inspector-color, #526277);
+  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
   background: #172332;
   color: inherit;
   border-radius: 4px;
   padding: 6px 8px;
   font: inherit;
 }
-.fg-inspector-control input[type="checkbox"] {
+.${FIELD_CLASSES.control} ${FIELD_SELECTORS.checkbox} {
   margin: 0 6px 0 0;
   accent-color: #76b8f4;
 }
-.fg-inspector-control input[type="range"] {
+.${FIELD_CLASSES.control} ${HTML_TAG.input}[type="${INPUT_TYPE.range}"] {
   width: 100%;
 }
-.fg-inspector button {
+.${FIELD_CLASSES.root} button {
   border: 1px solid #526277;
   background: #22334a;
   color: inherit;
@@ -60,144 +70,144 @@ export const INSPECTOR_CSS = `
   cursor: pointer;
   font: inherit;
 }
-.fg-inspector button:disabled,
-.fg-inspector input:disabled,
-.fg-inspector select:disabled,
-.fg-inspector textarea:disabled {
+.${FIELD_CLASSES.root} button:disabled,
+.${FIELD_CLASSES.root} input:disabled,
+.${FIELD_CLASSES.root} select:disabled,
+.${FIELD_CLASSES.root} textarea:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.fg-inspector :focus-visible {
+.${FIELD_CLASSES.root} :focus-visible {
   outline: 2px solid #88c3ff;
   outline-offset: 2px;
 }
-.fg-inspector small {
+.${FIELD_CLASSES.root} small {
   display: block;
   color: #adbaca;
   font-size: 11px;
 }
-.fg-inspector-group {
+.${FIELD_CLASSES.group} {
   margin: 0 0 12px;
 }
-.fg-inspector-box,
-.fg-inspector-foldout,
-.fg-inspector-toggle {
+.${FIELD_CLASSES.box},
+.${FIELD_CLASSES.foldout},
+.${FIELD_CLASSES.toggle} {
   border: 1px solid #43536a;
   border-radius: 5px;
   padding: 9px;
 }
-.fg-inspector-group-title,
-.fg-inspector summary {
+.${FIELD_CLASSES.groupTitle},
+.${FIELD_CLASSES.root} summary {
   margin-bottom: 8px;
   font-weight: 600;
 }
-.fg-inspector summary {
+.${FIELD_CLASSES.root} summary {
   cursor: pointer;
 }
-.fg-inspector-horizontal {
+.${FIELD_CLASSES.horizontal} {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
 }
-.fg-inspector-horizontal > .fg-inspector-group-title {
+.${FIELD_CLASSES.horizontal} > .${FIELD_CLASSES.groupTitle} {
   flex-basis: 100%;
 }
-.fg-inspector-title-line {
+.${FIELD_CLASSES.titleLine} {
   border-top: 1px solid #526277;
   padding-top: 7px;
 }
-.fg-inspector-title-indent {
+.${FIELD_CLASSES.titleIndent} {
   padding-left: 12px;
 }
-.fg-inspector-tabbar {
+.${FIELD_CLASSES.tabBar} {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   padding-bottom: 8px;
 }
-.fg-inspector-tabbar [aria-selected="true"],
-.fg-inspector-enum [aria-pressed="true"] {
+.${FIELD_CLASSES.tabBar} [${ARIA_ATTRIBUTE.selected}="${DOM_BOOLEAN.true}"],
+.${FIELD_CLASSES.enumControl} [${ARIA_ATTRIBUTE.pressed}="${DOM_BOOLEAN.true}"] {
   background: #315574;
   border-color: #88c3ff;
 }
-.fg-inspector-tabpage {
+.${FIELD_CLASSES.tabPage} {
   padding: 8px;
   border: 1px solid #43536a;
   border-radius: 4px;
 }
-.fg-inspector-tabs-fixed > .fg-inspector-pages {
+.${FIELD_CLASSES.tabsFixed} > .${FIELD_CLASSES.pages} {
   display: grid;
 }
-.fg-inspector-tabs-fixed > .fg-inspector-pages > .fg-inspector-tabpage {
+.${FIELD_CLASSES.tabsFixed} > .${FIELD_CLASSES.pages} > .${FIELD_CLASSES.tabPage} {
   grid-area: 1 / 1;
 }
-.fg-inspector-tabs-paddingless > .fg-inspector-pages > .fg-inspector-tabpage {
+.${FIELD_CLASSES.tabsPaddingless} > .${FIELD_CLASSES.pages} > .${FIELD_CLASSES.tabPage} {
   padding: 0;
 }
-.fg-inspector-choices {
+.${FIELD_CLASSES.choices} {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.fg-inspector-choices label {
+.${FIELD_CLASSES.choices} label {
   display: flex;
   align-items: center;
   cursor: pointer;
 }
-.fg-inspector-list-row,
-.fg-inspector-enum,
-.fg-inspector-field-actions {
+.${FIELD_CLASSES.listRow},
+.${FIELD_CLASSES.enumControl},
+.${FIELD_CLASSES.actions} {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
 }
-.fg-inspector-list-row {
+.${FIELD_CLASSES.listRow} {
   margin-bottom: 5px;
   flex-wrap: nowrap;
 }
-.fg-inspector-list-row button {
+.${FIELD_CLASSES.listRow} button {
   flex-shrink: 0;
 }
-.fg-inspector-string-list > button {
+.${FIELD_CLASSES.stringList} > button {
   margin-top: 3px;
 }
-.fg-inspector-suffix {
+.${FIELD_CLASSES.suffix} {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.fg-inspector-suffix > :first-child {
+.${FIELD_CLASSES.suffix} > :first-child {
   min-width: 0;
 }
-.fg-inspector-suffix > span {
+.${FIELD_CLASSES.suffix} > span {
   overflow-wrap: anywhere;
 }
-.fg-inspector-suffix-overlay {
+.${FIELD_CLASSES.suffixOverlay} {
   gap: 0;
-  border: 1px solid var(--fg-inspector-color, #526277);
+  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
   border-radius: 4px;
   background: #172332;
 }
-.fg-inspector-suffix-overlay input,
-.fg-inspector-suffix-overlay select,
-.fg-inspector-suffix-overlay textarea {
+.${FIELD_CLASSES.suffixOverlay} input,
+.${FIELD_CLASSES.suffixOverlay} select,
+.${FIELD_CLASSES.suffixOverlay} textarea {
   border: 0 !important;
   background: transparent !important;
   border-radius: 0 !important;
 }
-.fg-inspector-suffix-overlay > span {
+.${FIELD_CLASSES.suffixOverlay} > span {
   align-self: stretch;
   display: flex;
   align-items: center;
-  border-left: 1px solid var(--fg-inspector-color, #526277);
+  border-left: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
   padding: 0 8px;
   pointer-events: none;
 }
-.fg-inspector-message,
-.fg-inspector-status {
+.${FIELD_CLASSES.message},
+.${FIELD_CLASSES.status} {
   margin: 5px 0 9px;
   padding: 7px 9px;
   border-left: 3px solid #6eaee0;
@@ -205,88 +215,88 @@ export const INSPECTOR_CSS = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.fg-inspector-message[data-tone="warning"] {
+.${FIELD_CLASSES.message}[${FIELD_ATTRIBUTES.tone}="${FEEDBACK_TONE.warning}"] {
   border-color: #e8b654;
 }
-.fg-inspector-message[data-tone="error"],
-.fg-inspector-error {
+.${FIELD_CLASSES.message}[${FIELD_ATTRIBUTES.tone}="${FEEDBACK_TONE.error}"],
+.${FIELD_CLASSES.error} {
   border-color: #ed8c88;
   color: #ffb3ad;
 }
-.fg-inspector-error {
+.${FIELD_CLASSES.error} {
   font-size: 12px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.fg-inspector-raw {
+.${FIELD_CLASSES.raw} {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font:
     11px/1.5 ui-monospace,
     monospace;
 }
-.fg-inspector-authored {
+.${FIELD_CLASSES.authored} {
   border-top: 1px solid #43536a;
   padding-top: 8px;
 }
-.fg-inspector-toggle-left {
+.${FIELD_CLASSES.toggleLeft} {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
 }
-.fg-inspector-toggle-left > .fg-inspector-label {
+.${FIELD_CLASSES.toggleLeft} > .${FIELD_CLASSES.label} {
   grid-column: 2;
   grid-row: 1;
 }
-.fg-inspector-toggle-left > .fg-inspector-control {
+.${FIELD_CLASSES.toggleLeft} > .${FIELD_CLASSES.control} {
   grid-column: 1;
   grid-row: 1;
 }
-.fg-inspector-progress {
+.${FIELD_CLASSES.progress} {
   position: relative;
   margin-top: 6px;
   background: #132131;
   border-radius: 3px;
   overflow: hidden;
 }
-.fg-inspector-progress-fill {
+.${FIELD_CLASSES.progressFill} {
   height: 100%;
   background: #447db3;
 }
-.fg-inspector-progress > span {
+.${FIELD_CLASSES.progress} > span {
   position: absolute;
   inset: 0;
   text-align: center;
   font-size: 11px;
   z-index: 1;
 }
-.fg-inspector-progress-segmented::after {
+.${FIELD_CLASSES.progressSegmented}::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   background-image: repeating-linear-gradient(
     90deg,
-    transparent 0 calc(var(--fg-progress-segment-size) - 1px),
-    #172332 calc(var(--fg-progress-segment-size) - 1px) var(--fg-progress-segment-size)
+    transparent 0 calc(var(${FIELD_STYLE_PROPERTY.progressSegmentSize}) - 1px),
+    #172332 calc(var(${FIELD_STYLE_PROPERTY.progressSegmentSize}) - 1px) var(${FIELD_STYLE_PROPERTY.progressSegmentSize})
   );
 }
-.fg-inspector {
+.${FIELD_CLASSES.root} {
   color: var(--text);
   font: inherit;
   line-height: normal;
 }
-.fg-inspector h3 {
+.${FIELD_CLASSES.root} h3 {
   margin: 0 0 0.6rem;
   font-size: 0.8rem;
 }
-.panel[data-panel-role="inspector"] > .fg-inspector > h3,
-.panel[data-panel-role="document"] > .fg-inspector > h3,
-.fg-inspector-block-content > h3 {
+.panel[data-panel-role="${PANEL_ROLE.inspector}"] > .${FIELD_CLASSES.root} > h3,
+.panel[data-panel-role="${PANEL_ROLE.document}"] > .${FIELD_CLASSES.root} > h3,
+.${FIELD_CLASSES.blockContent} > h3 {
   display: none;
 }
-.fg-inspector-card,
-.fg-inspector-blocks {
+.${FIELD_CLASSES.card},
+.${FIELD_CLASSES.blocks} {
   display: grid;
   gap: 0.6rem;
   min-width: 0;
@@ -297,21 +307,21 @@ export const INSPECTOR_CSS = `
   background: var(--panel-card-bg-dense);
   box-shadow: var(--shadow-md);
 }
-.fg-inspector-fields {
+.${FIELD_CLASSES.fields} {
   display: grid;
   gap: 0.6rem;
 }
-.fg-inspector-identity {
+.${FIELD_CLASSES.identity} {
   color: var(--muted);
   font-size: 0.6rem;
   line-height: 1.4;
 }
-.fg-inspector-field {
+.${FIELD_CLASSES.field} {
   position: relative;
   gap: 0.24rem;
   margin: 0;
 }
-.fg-inspector-label {
+.${FIELD_CLASSES.label} {
   display: flex;
   align-items: center;
   gap: 0.2rem;
@@ -319,7 +329,7 @@ export const INSPECTOR_CSS = `
   font-weight: 400;
   padding-inline-start: 0.34rem;
 }
-.fg-inspector-help {
+.${FIELD_CLASSES.help} {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -331,23 +341,23 @@ export const INSPECTOR_CSS = `
   color: var(--muted);
   cursor: help;
 }
-.fg-inspector-control input:not([type="checkbox"]):not([type="range"]),
-.fg-inspector-control select,
-.fg-inspector-control textarea {
-  border-color: var(--fg-inspector-color, var(--field-border));
+.${FIELD_CLASSES.control} ${TEXT_INPUT_SELECTOR},
+.${FIELD_CLASSES.control} select,
+.${FIELD_CLASSES.control} textarea {
+  border-color: var(${FIELD_STYLE_PROPERTY.color}, var(--field-border));
   background: var(--field-bg);
   padding: 0.56rem 0.68rem;
   border-radius: var(--radius-sm);
   min-height: 2rem;
   box-shadow: inset 0 0 0 1px var(--field-inset-ring);
 }
-.fg-inspector-control input[type="checkbox"] {
+.${FIELD_CLASSES.control} ${FIELD_SELECTORS.checkbox} {
   accent-color: var(--accent-strong);
 }
-.fg-inspector-control textarea {
-  line-height: 1.45;
+.${FIELD_CLASSES.control} textarea {
+  line-height: ${FIELD_LINE_HEIGHT};
 }
-.fg-inspector button {
+.${FIELD_CLASSES.root} button {
   background: var(--panel-secondary-button-bg);
   border-color: var(--panel-card-border);
   border-radius: var(--radius-sm);
@@ -355,92 +365,92 @@ export const INSPECTOR_CSS = `
   padding: 0.2rem 0.35rem;
   font-size: 0.68rem;
 }
-.fg-inspector button:hover {
+.${FIELD_CLASSES.root} button:hover {
   background: var(--panel-secondary-button-hover-bg);
 }
-.fg-inspector-field-actions:has(> [data-inspector-reset]:only-child) {
+.${FIELD_CLASSES.actions}:has(> [${FIELD_ATTRIBUTES.reset}]:only-child) {
   position: absolute;
   inset: 0 0 auto auto;
   opacity: 0;
 }
-.fg-inspector-field:hover > .fg-inspector-field-actions,
-.fg-inspector-field:focus-within > .fg-inspector-field-actions {
+.${FIELD_CLASSES.field}:hover > .${FIELD_CLASSES.actions},
+.${FIELD_CLASSES.field}:focus-within > .${FIELD_CLASSES.actions} {
   opacity: 1;
 }
-.fg-inspector small,
+.${FIELD_CLASSES.root} small,
 .fg-panel-empty {
   color: var(--muted);
 }
-.fg-inspector-box,
-.fg-inspector-foldout,
-.fg-inspector-toggle,
-.fg-inspector-tabpage {
+.${FIELD_CLASSES.box},
+.${FIELD_CLASSES.foldout},
+.${FIELD_CLASSES.toggle},
+.${FIELD_CLASSES.tabPage} {
   border-color: var(--panel-card-border);
 }
-.fg-inspector-tabbar [aria-selected="true"],
-.fg-inspector-enum [aria-pressed="true"] {
+.${FIELD_CLASSES.tabBar} [${ARIA_ATTRIBUTE.selected}="${DOM_BOOLEAN.true}"],
+.${FIELD_CLASSES.enumControl} [${ARIA_ATTRIBUTE.pressed}="${DOM_BOOLEAN.true}"] {
   background: var(--panel-active-bg);
   border-color: var(--panel-active-border);
 }
-.fg-inspector-message,
-.fg-inspector-status {
+.${FIELD_CLASSES.message},
+.${FIELD_CLASSES.status} {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
-.fg-inspector-message[data-tone="warning"] {
+.${FIELD_CLASSES.message}[${FIELD_ATTRIBUTES.tone}="${FEEDBACK_TONE.warning}"] {
   border-color: var(--warning);
 }
-.fg-inspector-message[data-tone="error"],
-.fg-inspector-error {
+.${FIELD_CLASSES.message}[${FIELD_ATTRIBUTES.tone}="${FEEDBACK_TONE.error}"],
+.${FIELD_CLASSES.error} {
   color: var(--danger);
   border-color: var(--danger);
 }
-.fg-inspector-suffix-overlay {
+.${FIELD_CLASSES.suffixOverlay} {
   background: var(--field-bg);
   border-color: var(--field-border);
 }
-.fg-inspector-suffix-overlay > span {
+.${FIELD_CLASSES.suffixOverlay} > span {
   border-color: var(--field-border);
 }
-.fg-inspector-raw {
+.${FIELD_CLASSES.raw} {
   background: var(--code-bg);
   border: 1px solid var(--code-border);
   border-radius: var(--radius-sm);
   color: var(--code-text);
   padding: 0.6rem;
 }
-.fg-inspector-map-row {
+.${FIELD_CLASSES.mapRow} {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 0.35rem;
   margin-bottom: 0.35rem;
 }
-.fg-inspector-map-row > input {
+.${FIELD_CLASSES.mapRow} > input {
   min-width: 0;
 }
-.fg-inspector-slot-header,
-.fg-inspector-block > summary {
+.${FIELD_CLASSES.slotHeader},
+.${FIELD_CLASSES.block} > summary {
   display: flex;
   align-items: center;
   gap: 0.35rem;
 }
-.fg-inspector-slot-header {
+.${FIELD_CLASSES.slotHeader} {
   justify-content: space-between;
   border-bottom: 1px solid var(--panel-header-border);
   padding-bottom: 0.25rem;
 }
-.fg-inspector-slot-header h4 {
+.${FIELD_CLASSES.slotHeader} h4 {
   margin: 0;
   font-size: 0.72rem;
 }
-.fg-inspector-block-picker {
+.${FIELD_CLASSES.blockPicker} {
   display: grid;
   gap: 0.25rem;
 }
-.fg-inspector-block-picker > button {
+.${FIELD_CLASSES.blockPicker} > button {
   text-align: left;
 }
-.fg-inspector-empty {
+.${FIELD_CLASSES.empty} {
   margin: 0;
   padding: 0.75rem;
   border: 1px dashed var(--panel-card-border);
@@ -448,53 +458,53 @@ export const INSPECTOR_CSS = `
   color: var(--muted);
   font-size: 0.72rem;
 }
-.fg-inspector-block {
+.${FIELD_CLASSES.block} {
   min-width: 0;
   border: 1px solid var(--panel-card-border);
   border-radius: var(--radius-sm);
   padding: 0.35rem;
 }
-.fg-inspector-block > summary > span {
+.${FIELD_CLASSES.block} > summary > span {
   margin-right: auto;
 }
-.fg-inspector-block-content > .fg-inspector-card {
+.${FIELD_CLASSES.blockContent} > .${FIELD_CLASSES.card} {
   padding: 0.35rem 0 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
-:host([data-gallery-preview]) .fg-inspector-identity {
+:host([data-gallery-preview]) .${FIELD_CLASSES.identity} {
   display: none;
 }
-:host([data-gallery-preview]) .fg-inspector-label,
-:host([data-gallery-preview]) .fg-inspector-control textarea {
+:host([data-gallery-preview]) .${FIELD_CLASSES.label},
+:host([data-gallery-preview]) .${FIELD_CLASSES.control} textarea {
   font-size: 0.68rem;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector {
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.root} {
   font-size: 0.875rem;
   line-height: 1.5;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-label,
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-control textarea {
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.label},
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.control} textarea {
   font-size: 0.875rem;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-fields {
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.fields} {
   gap: 16px;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-card,
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-blocks {
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.card},
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.blocks} {
   padding: 14px;
   box-shadow: none;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector button {
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.root} button {
   font-size: 0.8125rem;
   min-height: 30px;
   padding: 5px 9px;
 }
-:host([data-gallery-preview][data-gallery-layout="columns"])
-  .fg-inspector-control
-  input:not([type="checkbox"]):not([type="range"]),
-:host([data-gallery-preview][data-gallery-layout="columns"]) .fg-inspector-control select {
+${GALLERY_COLUMNS_SCOPE}
+  .${FIELD_CLASSES.control}
+  ${TEXT_INPUT_SELECTOR},
+${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.control} select {
   min-height: 38px;
 }
 `;

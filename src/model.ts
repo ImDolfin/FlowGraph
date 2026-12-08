@@ -15,5 +15,6 @@ export {
 export { SchemaIndex, DocumentIndex, getSchemaIndex, getDocumentIndex, rulesFor } from "./core/indexes.js";
 export type { BlockLocation, DocumentEntity, OwnerTarget } from "./core/indexes.js";
 export { canConnect } from "./core/connection.js";
-export { FlowGraphError } from "./contracts/error.js";
+export { FlowGraphError, FLOW_GRAPH_ERROR_CODES } from "./contracts/error.js";
+export { ELEMENT_KIND } from "./contracts/document.js";
 export type { FlowGraphErrorCode, PermissionResult } from "./contracts/error.js";

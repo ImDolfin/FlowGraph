@@ -1,9 +1,41 @@
 import type { Condition, OperationBinding } from "./bindings.js";
 import type { JsonPath, JsonValue, MetadataEntry, ValueShape } from "./json.js";
 
-/** Controls implemented by the schema-driven inspector; metadata supplies presentation hints. */
-export type FieldControl =
-  "text" | "number" | "boolean" | "select" | "multiselect" | "string-list" | "string-map" | "range" | "json";
+/** Controls implemented by the schema-driven inspector. */
+export const FIELD_CONTROL = Object.freeze({
+  text: "text",
+  number: "number",
+  boolean: "boolean",
+  select: "select",
+  multiselect: "multiselect",
+  stringList: "string-list",
+  stringMap: "string-map",
+  range: "range",
+  json: "json",
+} as const);
+
+/** Exact control identifier on a field schema. */
+export type FieldControl = (typeof FIELD_CONTROL)[keyof typeof FIELD_CONTROL];
+
+/** Sources supported by the field option resolver. */
+export const OPTION_SOURCE_KIND = Object.freeze({
+  static: "static",
+  operation: "operation",
+} as const);
+
+/** Schema member names used in dynamic paths and own-property checks. */
+export const FIELD_PROPERTY = Object.freeze({
+  id: "id",
+  label: "label",
+  control: "control",
+  binding: "binding",
+  value: "value",
+  metadata: "metadata",
+  defaultValue: "defaultValue",
+  options: "options",
+  group: "group",
+  dependsOn: "dependsOn",
+} as const);
 
 /** A selectable value; selection stores value rather than label. */
 export interface OptionItem {
@@ -13,9 +45,9 @@ export interface OptionItem {
 
 /** Static options or a read operation whose raw response is projected for this field. */
 export type OptionSource =
-  | { readonly kind: "static"; readonly items: readonly OptionItem[] }
+  | { readonly kind: typeof OPTION_SOURCE_KIND.static; readonly items: readonly OptionItem[] }
   | {
-      readonly kind: "operation";
+      readonly kind: typeof OPTION_SOURCE_KIND.operation;
       readonly operation: OperationBinding;
       readonly items: JsonPath;
       readonly value: JsonPath;

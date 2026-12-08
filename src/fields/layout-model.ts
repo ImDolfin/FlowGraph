@@ -1,12 +1,28 @@
+import { TEXT_ALIGNMENT, type TextAlignment } from "../ui/dom.js";
+import { METADATA_FIELD_KEYS, METADATA_GROUP_PATH_SEPARATOR, METADATA_NAMES } from "../contracts/metadata.js";
 import { getFirstMetadataEntry, getMetadataEntries } from "./metadata.js";
 import type { FieldSchema as EditorFieldSchema } from "../contracts/fields.js";
 import type { MetadataEntry as EditorMetadata } from "../contracts/json.js";
 import { defaultMetadataHints, type MetadataHintRegistry } from "./metadata-registry.js";
 
+/** Field and group kinds used by the normalized layout and its renderer. */
+export const FIELD_LAYOUT_KIND = Object.freeze({
+  field: "field",
+  box: "box",
+  conditional: "conditional",
+  foldout: "foldout",
+  horizontal: "horizontal",
+  title: "title",
+  tab: "tab",
+  tabs: "tabs",
+  toggle: "toggle",
+  vertical: "vertical",
+} as const);
+
 export interface SchemaFieldLayoutField {
   field: EditorFieldSchema;
   horizontalLayout?: SchemaFieldHorizontalLayout;
-  kind: "field";
+  kind: typeof FIELD_LAYOUT_KIND.field;
 }
 
 export interface SchemaFieldHorizontalLayout {
@@ -26,54 +42,54 @@ interface SchemaFieldLayoutGroupBase {
 
 export interface SchemaFieldLayoutBox extends SchemaFieldLayoutGroupBase {
   centerLabel: boolean;
-  kind: "box";
+  kind: typeof FIELD_LAYOUT_KIND.box;
   showLabel: boolean;
 }
 
 export interface SchemaFieldLayoutConditional extends SchemaFieldLayoutGroupBase {
-  kind: "conditional";
+  kind: typeof FIELD_LAYOUT_KIND.conditional;
 }
 
 export interface SchemaFieldLayoutFoldout extends SchemaFieldLayoutGroupBase {
   expanded: boolean;
-  kind: "foldout";
+  kind: typeof FIELD_LAYOUT_KIND.foldout;
 }
 
 export interface SchemaFieldLayoutHorizontal extends SchemaFieldLayoutGroupBase {
   gap: number;
-  kind: "horizontal";
+  kind: typeof FIELD_LAYOUT_KIND.horizontal;
   title: string;
 }
 
 export interface SchemaFieldLayoutTitle extends SchemaFieldLayoutGroupBase {
-  alignment: "left" | "center" | "right";
+  alignment: TextAlignment;
   boldTitle: boolean;
   horizontalLine: boolean;
   indent: boolean;
-  kind: "title";
+  kind: typeof FIELD_LAYOUT_KIND.title;
   subtitle: string;
 }
 
 export interface SchemaFieldLayoutTab extends SchemaFieldLayoutGroupBase {
-  kind: "tab";
+  kind: typeof FIELD_LAYOUT_KIND.tab;
   textColor: string;
 }
 
 export interface SchemaFieldLayoutTabs extends SchemaFieldLayoutGroupBase {
   hideSingleTab: boolean;
-  kind: "tabs";
+  kind: typeof FIELD_LAYOUT_KIND.tabs;
   paddingless: boolean;
   useFixedHeight: boolean;
 }
 
 export interface SchemaFieldLayoutToggle extends SchemaFieldLayoutGroupBase {
-  kind: "toggle";
+  kind: typeof FIELD_LAYOUT_KIND.toggle;
   title: string;
   toggleMember: string;
 }
 
 export interface SchemaFieldLayoutVertical extends SchemaFieldLayoutGroupBase {
-  kind: "vertical";
+  kind: typeof FIELD_LAYOUT_KIND.vertical;
 }
 
 export type SchemaFieldLayoutGroup =
@@ -91,7 +107,7 @@ export type SchemaFieldLayoutItem = SchemaFieldLayoutField | SchemaFieldLayoutGr
 type GroupKind = SchemaFieldLayoutGroup["kind"];
 
 interface GroupDefinition {
-  alignment?: "left" | "center" | "right";
+  alignment?: TextAlignment;
   boldTitle?: boolean;
   centerLabel: boolean;
   expanded: boolean;
@@ -155,21 +171,26 @@ function getFieldGroupDefinitions(field: EditorFieldSchema): GroupDefinition[] {
 
   appendTitledGroupDefinitions(definitions, field);
 
-  const vertical = getFirstMetadataEntry(field, "VerticalGroup");
+  const vertical = getFirstMetadataEntry(field, METADATA_NAMES.VerticalGroup);
   if (vertical) {
-    definitions.push(createGroupDefinition("vertical", vertical, {}));
+    definitions.push(createGroupDefinition(FIELD_LAYOUT_KIND.vertical, vertical, {}));
   }
 
-  for (const metadata of [...getMetadataEntries(field, "HideIfGroup"), ...getMetadataEntries(field, "ShowIfGroup")]) {
+  for (const metadata of [
+    ...getMetadataEntries(field, METADATA_NAMES.HideIfGroup),
+    ...getMetadataEntries(field, METADATA_NAMES.ShowIfGroup),
+  ]) {
     definitions.push(
-      createGroupDefinition("conditional", metadata, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.conditional, metadata, {
         visibilityMetadata: [metadata],
       }),
     );
   }
 
   if (definitions.length === 0 && field.group?.trim()) {
-    definitions.push(createGroupDefinition("box", { name: "Field", values: { groupId: field.group.trim() } }, {}));
+    definitions.push(
+      createGroupDefinition(FIELD_LAYOUT_KIND.box, { name: "Field", values: { groupId: field.group.trim() } }, {}),
+    );
   }
 
   return definitions;
@@ -193,7 +214,7 @@ function createGroupDefinition(
 }
 
 function mergeGroupDefinitions(current: GroupDefinition, next: GroupDefinition): GroupDefinition {
-  const visual = current.kind === "conditional" && next.kind !== "conditional" ? next : current;
+  const visual = current.kind === FIELD_LAYOUT_KIND.conditional && next.kind !== FIELD_LAYOUT_KIND.conditional ? next : current;
 
   return {
     ...visual,
@@ -238,42 +259,42 @@ function createLayoutGroup(definition: GroupDefinition, label: string): SchemaFi
     return visual;
   }
 
-  if (definition.kind === "tab") {
+  if (definition.kind === FIELD_LAYOUT_KIND.tab) {
     return {
       ...common,
-      kind: "tab",
+      kind: FIELD_LAYOUT_KIND.tab,
       label: definition.tabName ?? label,
       textColor: definition.textColor ?? "",
     };
   }
 
-  if (definition.kind === "conditional") {
-    return { ...common, kind: "conditional" };
+  if (definition.kind === FIELD_LAYOUT_KIND.conditional) {
+    return { ...common, kind: FIELD_LAYOUT_KIND.conditional };
   }
 
-  if (definition.kind === "toggle") {
+  if (definition.kind === FIELD_LAYOUT_KIND.toggle) {
     return {
       ...common,
-      kind: "toggle",
+      kind: FIELD_LAYOUT_KIND.toggle,
       title: definition.title ?? "",
       toggleMember: definition.toggleMember ?? "",
     };
   }
 
-  if (definition.kind === "vertical") {
-    return { ...common, kind: "vertical" };
+  if (definition.kind === FIELD_LAYOUT_KIND.vertical) {
+    return { ...common, kind: FIELD_LAYOUT_KIND.vertical };
   }
 
   return {
     ...common,
-    kind: "box",
+    kind: FIELD_LAYOUT_KIND.box,
     showLabel: definition.showLabel,
     centerLabel: definition.centerLabel,
   };
 }
 
 function getHorizontalLayout(field: EditorFieldSchema, groupId: string): SchemaFieldHorizontalLayout {
-  const metadata = getMetadataEntries(field, "HorizontalGroup").find(
+  const metadata = getMetadataEntries(field, METADATA_NAMES.HorizontalGroup).find(
     (entry) => String(entry.values.groupId ?? "").trim() === groupId,
   );
 
@@ -296,7 +317,7 @@ function readFiniteNumber(value: unknown): number {
 
 function sortLayoutItems(items: SchemaFieldLayoutItem[]): void {
   for (const item of items) {
-    if (item.kind !== "field") {
+    if (item.kind !== FIELD_LAYOUT_KIND.field) {
       sortLayoutItems(item.items);
     }
   }
@@ -305,8 +326,8 @@ function sortLayoutItems(items: SchemaFieldLayoutItem[]): void {
 }
 
 function getLayoutOrder(item: SchemaFieldLayoutItem): number {
-  if (item.kind === "field") {
-    return item.field.order ?? Number(getFirstMetadataEntry(item.field, "PropertyOrder")?.values.order ?? 0);
+  if (item.kind === FIELD_LAYOUT_KIND.field) {
+    return item.field.order ?? Number(getFirstMetadataEntry(item.field, METADATA_NAMES.PropertyOrder)?.values.order ?? 0);
   }
 
   // Explicit group order wins; otherwise anchor a group to the earliest ordered descendant without changing schema field order.
@@ -317,20 +338,20 @@ function getLayoutOrder(item: SchemaFieldLayoutItem): number {
   return item.items.length > 0 ? Math.min(...item.items.map(getLayoutOrder)) : 0;
 }
 
-function normalizeTitleAlignment(value: unknown): "left" | "center" | "right" {
+function normalizeTitleAlignment(value: unknown): TextAlignment {
   switch (String(value ?? "").toLowerCase()) {
     case "centered":
-    case "center":
-      return "center";
-    case "right":
-      return "right";
+    case TEXT_ALIGNMENT.center:
+      return TEXT_ALIGNMENT.center;
+    case TEXT_ALIGNMENT.right:
+      return TEXT_ALIGNMENT.right;
     default:
-      return "left";
+      return TEXT_ALIGNMENT.left;
   }
 }
 
 function getPathDepth(groupId: string): number {
-  return groupId.length === 0 ? 0 : groupId.split("/").filter(Boolean).length;
+  return groupId.length === 0 ? 0 : groupId.split(METADATA_GROUP_PATH_SEPARATOR).filter(Boolean).length;
 }
 
 function appendLayoutField(
@@ -343,7 +364,7 @@ function appendLayoutField(
     (left, right) => getPathDepth(right.groupId) - getPathDepth(left.groupId),
   )[0];
   if (!membership) {
-    root.push({ kind: "field", field });
+    root.push({ kind: FIELD_LAYOUT_KIND.field, field });
     return;
   }
 
@@ -352,13 +373,15 @@ function appendLayoutField(
   let parentGroup: SchemaFieldLayoutGroup | null = null;
 
   for (const [index, segment] of segments.entries()) {
-    const groupId = segments.slice(0, index + 1).join("/");
+    const groupId = segments.slice(0, index + 1).join(METADATA_GROUP_PATH_SEPARATOR);
     const definition = definitions.get(groupId) ?? createAncestorDefinition(membership, groupId, segment);
 
-    let group = items.find((item): item is SchemaFieldLayoutGroup => item.kind !== "field" && item.groupId === groupId);
+    let group = items.find(
+      (item): item is SchemaFieldLayoutGroup => item.kind !== FIELD_LAYOUT_KIND.field && item.groupId === groupId,
+    );
     if (!group) {
       group = createLayoutGroup(definition, segment);
-      if (parentGroup?.kind === "horizontal") {
+      if (parentGroup?.kind === FIELD_LAYOUT_KIND.horizontal) {
         group.horizontalLayout = getHorizontalLayout(field, parentGroup.groupId);
       }
 
@@ -369,9 +392,9 @@ function appendLayoutField(
     items = group.items;
   }
 
-  const fieldItem: SchemaFieldLayoutField = { kind: "field", field };
+  const fieldItem: SchemaFieldLayoutField = { kind: FIELD_LAYOUT_KIND.field, field };
 
-  if (parentGroup?.kind === "horizontal") {
+  if (parentGroup?.kind === FIELD_LAYOUT_KIND.horizontal) {
     fieldItem.horizontalLayout = getHorizontalLayout(field, parentGroup.groupId);
   }
 
@@ -383,7 +406,7 @@ function createAncestorDefinition(membership: GroupDefinition, groupId: string, 
   return {
     ...membership,
     groupId,
-    kind: membership.kind === "tab" ? "vertical" : membership.kind,
+    kind: membership.kind === FIELD_LAYOUT_KIND.tab ? FIELD_LAYOUT_KIND.vertical : membership.kind,
     centerLabel: false,
     showLabel: segment.length > 0,
     visibilityMetadata: [],
@@ -391,7 +414,7 @@ function createAncestorDefinition(membership: GroupDefinition, groupId: string, 
 }
 
 function appendTabDefinitions(definitions: GroupDefinition[], field: EditorFieldSchema): void {
-  for (const tabs of getMetadataEntries(field, "TabGroup")) {
+  for (const tabs of getMetadataEntries(field, METADATA_NAMES.TabGroup)) {
     const groupId = String(tabs.values.groupId ?? "").trim();
     const tabName = String(tabs.values.tabName ?? "").trim();
     if (!groupId || !tabName) {
@@ -399,7 +422,7 @@ function appendTabDefinitions(definitions: GroupDefinition[], field: EditorField
     }
 
     definitions.push(
-      createGroupDefinition("tabs", tabs, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.tabs, tabs, {
         order: readFiniteNumber(tabs.values.order),
         useFixedHeight: tabs.values.useFixedHeight === true,
         hideSingleTab: tabs.values.hideTabGroupIfTabGroupOnlyHasOneTab === true,
@@ -407,8 +430,8 @@ function appendTabDefinitions(definitions: GroupDefinition[], field: EditorField
       }),
     );
     definitions.push(
-      createGroupDefinition("tab", tabs, {
-        groupId: `${groupId}/${tabName}`,
+      createGroupDefinition(FIELD_LAYOUT_KIND.tab, tabs, {
+        groupId: `${groupId}${METADATA_GROUP_PATH_SEPARATOR}${tabName}`,
         order: null,
         tabName,
         textColor: String(tabs.values.textColor ?? "").trim(),
@@ -418,29 +441,29 @@ function appendTabDefinitions(definitions: GroupDefinition[], field: EditorField
 }
 
 function appendContainerGroupDefinitions(definitions: GroupDefinition[], field: EditorFieldSchema): void {
-  const box = getFirstMetadataEntry(field, "BoxGroup");
+  const box = getFirstMetadataEntry(field, METADATA_NAMES.BoxGroup);
   if (box) {
     definitions.push(
-      createGroupDefinition("box", box, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.box, box, {
         showLabel: box.values.showLabel !== false,
         centerLabel: box.values.centerLabel === true,
       }),
     );
   }
 
-  const foldout = getFirstMetadataEntry(field, "FoldoutGroup");
+  const foldout = getFirstMetadataEntry(field, METADATA_NAMES.FoldoutGroup);
   if (foldout) {
     definitions.push(
-      createGroupDefinition("foldout", foldout, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.foldout, foldout, {
         expanded: foldout.values.expanded !== false,
       }),
     );
   }
 
-  const horizontal = getFirstMetadataEntry(field, "HorizontalGroup");
+  const horizontal = getFirstMetadataEntry(field, METADATA_NAMES.HorizontalGroup);
   if (horizontal) {
     definitions.push(
-      createGroupDefinition("horizontal", horizontal, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.horizontal, horizontal, {
         gap: readNonNegativeNumber(horizontal.values.gap),
         title: String(horizontal.values.title ?? "").trim(),
       }),
@@ -449,10 +472,10 @@ function appendContainerGroupDefinitions(definitions: GroupDefinition[], field: 
 }
 
 function appendTitledGroupDefinitions(definitions: GroupDefinition[], field: EditorFieldSchema): void {
-  const title = getFirstMetadataEntry(field, "TitleGroup");
+  const title = getFirstMetadataEntry(field, METADATA_NAMES.TitleGroup);
   if (title) {
     definitions.push(
-      createGroupDefinition("title", title, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.title, title, {
         subtitle: String(title.values.subtitle ?? "").trim(),
         alignment: normalizeTitleAlignment(title.values.titleAlignment),
         horizontalLine: title.values.horizontalLine !== false,
@@ -462,12 +485,12 @@ function appendTitledGroupDefinitions(definitions: GroupDefinition[], field: Edi
     );
   }
 
-  const toggle = getFirstMetadataEntry(field, "ToggleGroup");
+  const toggle = getFirstMetadataEntry(field, METADATA_NAMES.ToggleGroup);
   if (toggle) {
     definitions.push(
-      createGroupDefinition("toggle", toggle, {
+      createGroupDefinition(FIELD_LAYOUT_KIND.toggle, toggle, {
         title: String(toggle.values.title ?? "").trim(),
-        toggleMember: String(toggle.values.toggleMember ?? "").trim(),
+        toggleMember: String(toggle.values[METADATA_FIELD_KEYS.toggleMember] ?? "").trim(),
       }),
     );
   }
@@ -477,35 +500,35 @@ function createVisualLayoutGroup(
   definition: GroupDefinition,
   common: Omit<SchemaFieldLayoutGroupBase, "kind">,
 ): SchemaFieldLayoutGroup | undefined {
-  if (definition.kind === "foldout") {
-    return { ...common, kind: "foldout", expanded: definition.expanded };
+  if (definition.kind === FIELD_LAYOUT_KIND.foldout) {
+    return { ...common, kind: FIELD_LAYOUT_KIND.foldout, expanded: definition.expanded };
   }
 
-  if (definition.kind === "title") {
+  if (definition.kind === FIELD_LAYOUT_KIND.title) {
     return {
       ...common,
-      kind: "title",
+      kind: FIELD_LAYOUT_KIND.title,
       subtitle: definition.subtitle ?? "",
-      alignment: definition.alignment ?? "left",
+      alignment: definition.alignment ?? TEXT_ALIGNMENT.left,
       horizontalLine: definition.horizontalLine !== false,
       boldTitle: definition.boldTitle !== false,
       indent: definition.indent !== false,
     };
   }
 
-  if (definition.kind === "horizontal") {
+  if (definition.kind === FIELD_LAYOUT_KIND.horizontal) {
     return {
       ...common,
-      kind: "horizontal",
+      kind: FIELD_LAYOUT_KIND.horizontal,
       gap: definition.gap ?? 0,
       title: definition.title ?? "",
     };
   }
 
-  if (definition.kind === "tabs") {
+  if (definition.kind === FIELD_LAYOUT_KIND.tabs) {
     return {
       ...common,
-      kind: "tabs",
+      kind: FIELD_LAYOUT_KIND.tabs,
       useFixedHeight: definition.useFixedHeight === true,
       hideSingleTab: definition.hideSingleTab === true,
       paddingless: definition.paddingless === true,
@@ -518,7 +541,7 @@ function createVisualLayoutGroup(
 function groupPathSegments(groupId: string): string[] {
   return groupId.length > 0
     ? groupId
-        .split("/")
+        .split(METADATA_GROUP_PATH_SEPARATOR)
         .map((segment) => segment.trim())
         .filter(Boolean)
     : [""];

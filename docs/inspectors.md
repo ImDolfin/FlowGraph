@@ -30,6 +30,8 @@ An editor-aware action may return a document candidate. Current results pass thr
 
 Metadata entries use `{ name, values }`. Explicit normalized schema properties take precedence over equivalent metadata. Unknown hints remain stored and do not introduce executable expressions. Conditional metadata references exact field IDs and compares typed JSON values.
 
+TypeScript integrations can use `METADATA_NAMES` from `@flowgraph/editor/contracts` for built-in names such as `METADATA_NAMES.TextArea`. The constants use the same case-sensitive names as serialized metadata. Applications can still supply their own names.
+
 | Hint | `values` keys and behavior |
 | --- | --- |
 | `HideLabel`, `HideInInspector`, `ToggleLeft`, `DelayedProperty` | Empty object: suppress a label/control, put a boolean before its label, or commit on blur/Enter. |

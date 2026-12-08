@@ -1,5 +1,6 @@
 import type { EditorDocument } from "../contracts/document.js";
 import type { DockSide, PanelSchema } from "../contracts/panels.js";
+import type { DockPlacement } from "./layout/types.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import type { DocumentModelOptions } from "../editing/types.js";
@@ -105,11 +106,14 @@ export interface WorkbenchGraph {
   canExecute(action: string): boolean;
 }
 
+/** Event names published by a mounted workbench. */
+export const WORKBENCH_EVENT = Object.freeze({ change: "change", ui: "ui", viewport: "viewport" } as const);
+
 /** Workbench events keep authored changes, UI preferences and navigation separate. */
 export interface WorkbenchEventMap {
-  readonly change: ModelChange;
-  readonly ui: WorkbenchUiSnapshot;
-  readonly viewport: GraphViewport;
+  readonly [WORKBENCH_EVENT.change]: ModelChange;
+  readonly [WORKBENCH_EVENT.ui]: WorkbenchUiSnapshot;
+  readonly [WORKBENCH_EVENT.viewport]: GraphViewport;
 }
 
 /** Detached panel visibility and geometry; IDs come directly from schema. */
@@ -150,7 +154,7 @@ export interface Workbench {
   /** Changes visibility without discarding floating geometry. */
   setPanelVisible(id: string, visible: boolean): void;
   /** Moves a panel to an edge or floating placement, optionally beside another edge panel. */
-  dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: "before" | "after"): void;
+  dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: DockPlacement): void;
   /** Restores schema-defined geometry and ordering, preserving panel visibility and preferences. */
   resetLayout(): void;
   /** Updates supported preferences; invalid values leave the corresponding preference unchanged. */

@@ -1,4 +1,5 @@
 import type { Point, PortReference } from "../../contracts/document.js";
+import type { PortSchema } from "../../contracts/schema.js";
 import type { Annotation, Diagnostic } from "../../contracts/providers.js";
 import type { GraphConnectionStyle, GraphViewport } from "../types.js";
 import type { GraphFeedback } from "../presentation.js";
@@ -35,6 +36,6 @@ export interface GraphRenderView {
 export interface RenderPort {
   readonly id: string;
   readonly label: string;
-  readonly direction: "input" | "output";
+  readonly direction: PortSchema["direction"];
   readonly unsupported?: boolean;
 }

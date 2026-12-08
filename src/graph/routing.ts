@@ -1,6 +1,6 @@
 ﻿import type { Point } from "../contracts/document.js";
-import type { GraphRect } from "./geometry.js";
-import type { GraphConnectionStyle } from "./types.js";
+import { GRAPH_CAPTION_MAX_WIDTH, ROUTE_AXIS, ROUTE_COMMAND, type GraphRect } from "./geometry.js";
+import { GRAPH_CONNECTION_STYLE, type GraphConnectionStyle } from "./types.js";
 import {
   orthogonalContact,
   orthogonalPathCost,
@@ -89,9 +89,69 @@ interface Link {
 }
 
 const EPSILON = 1e-7;
-const CLEARANCES = [24, 12, 4];
+
+/** Preferred and maximum spacing between a route and a card. */
+export const ROUTE_OBSTACLE_CLEARANCE = 24;
+
+const CLEARANCES = [ROUTE_OBSTACLE_CLEARANCE, 12, 4] as const;
 const SEARCH_OBSTACLES = 64;
-const MARKER_MARGIN = 12;
+const PAINTED_ROUTE_CLEARANCE = 2.5;
+const OUTER_DETOUR_MARGIN = 24;
+const ROUTE_OVERLAP_COST = 12;
+const SEARCH_BEND_COST = 12;
+const ROUTE_BOUNDS_ERROR = "Route bounds must have finite extents.";
+const SPLINE_RESERVATION_ID_PREFIX = "spline-reservation-";
+const MINIMUM_SIMPLIFIABLE_KNOTS = 4;
+const SPLINE_ANCHOR_COUNT = { automatic: 2, guided: 3 } as const;
+const INTERIOR_SLOPE_WEIGHT = 1.5;
+const SVG_COORDINATE_PATTERN = /[-+]?(?:\d*\.?\d+)(?:[eE][-+]?\d+)?/g;
+
+const FULL_SPLINE_TENSION = 1;
+const DIRECT_SPLINE_TENSIONS = [FULL_SPLINE_TENSION, 0.75, 0.5, 0.3, 0.15] as const;
+const CORRIDOR_SPLINE_TENSIONS = [...DIRECT_SPLINE_TENSIONS, 0.06] as const;
+const SPLINE_LANE_OFFSETS = [16, -16, 32, -32, 48, -48] as const;
+const HORIZONTAL_GUIDE_DETOURS = [-48, 48] as const;
+const ACCEPTABLE_SPLINE_OVERLAP = 24;
+const PRUNED_SPLINE_LENGTH_RATIO = 1.08;
+const SPLINE_SEGMENT_GUARDS = { minimumLength: 192, endpointOffset: 64 } as const;
+const SPLINE_RETENTION = { maximumOverlap: 96, maximumRelativeMovement: 96, translationTolerance: 0.001 } as const;
+const SPLINE_ENDPOINT_REACH = {
+  compactDistanceRatio: 0.45,
+  compactVerticalRatio: 0.01,
+  compactVerticalLimit: 4,
+  minimum: 8,
+  distanceRatio: 0.2,
+} as const;
+const SPLINE_BOUNDS = {
+  minimumOvershoot: 24,
+  automaticOvershootRatio: 0.5,
+  horizontalGuideOvershootRatio: 0.2,
+  verticalGuideOvershootRatio: 0.25,
+  corridorBowRatio: 0.12,
+} as const;
+const SPLINE_INTERVAL_DISTANCE_FLOOR = 1e-6;
+const SPLINE_MINIMUM_HANDLE_RATIO = 1e-6;
+const SEGMENT_CROSS_PRODUCT_TOLERANCE = 1e-8;
+const GUIDE_RESERVATION = { endpointGap: 32, padding: 12 } as const;
+const STRAIGHT_SECTION_TOLERANCE = { squaredLengthFloor: 1e-24, ratio: 1e-10 } as const;
+const CURVE_FLATTENING = { flatness: 0.15, maximumDepth: 12 } as const;
+
+const CAPTION_VERTICAL_MARGIN = 24;
+const CAPTION_VERTICAL_MARGINS = [32, CAPTION_VERTICAL_MARGIN] as const;
+const CAPTION_HORIZONTAL_MARGIN = 12;
+const CAPTION_EXTRA_HORIZONTAL_MARGIN = 8;
+const CAPTION_SEARCH_STEPS = 32;
+const CAPTION_SCORE_WEIGHTS = { width: 0.2, horizontal: 32, centerDistance: 0.12 } as const;
+const ROUTE_RESERVATION = {
+  maximumSamplesPerSegment: 128,
+  sampleSpacing: 12,
+  corridorRadius: 10,
+  nearbyPadding: 12,
+  endpointGap: 36,
+  minimumOverlap: 32,
+  parallelThreshold: 0.94,
+} as const;
+
 const ownedRoutes = new WeakSet<RoutedConnection>();
 const reservationCache = new WeakMap<RoutedConnection, Reservation>();
 const paintedCache = new WeakMap<readonly Rect[], readonly Rect[]>();
@@ -139,8 +199,8 @@ export function routeConnection(
   targetId?: string,
   options: RouteOptions = {},
 ): RoutedConnection {
-  const style = options.style ?? "curved";
-  if (style !== "curved" && style !== "orthogonal") {
+  const style = options.style ?? GRAPH_CONNECTION_STYLE.curved;
+  if (style !== GRAPH_CONNECTION_STYLE.curved && style !== GRAPH_CONNECTION_STYLE.orthogonal) {
     throw new TypeError("Route style must be curved or orthogonal.");
   }
 
@@ -155,7 +215,7 @@ export function routeConnection(
     validatePoint(options.waypoint);
   }
 
-  if (style === "orthogonal") {
+  if (style === GRAPH_CONNECTION_STYLE.orthogonal) {
     return orthogonalRoute(start, end, obstacles, sourceId, targetId, options);
   }
 
@@ -263,7 +323,7 @@ function orthogonalGeometry(
     center ? "orthogonal-guide" : "orthogonal-auto",
     blocked,
     context.previous?.marker,
-    "orthogonal",
+    GRAPH_CONNECTION_STYLE.orthogonal,
     placement,
   );
 
@@ -291,7 +351,7 @@ function orthogonalDiskGeometry(
   const right = Math.max(route.bounds.left + route.bounds.width, center.x + radius);
   const bottom = Math.max(route.bounds.top + route.bounds.height, center.y + radius);
   if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) {
-    throw new TypeError("Route bounds must have finite extents.");
+    throw new TypeError(ROUTE_BOUNDS_ERROR);
   }
 
   const result = {
@@ -320,7 +380,7 @@ function orthogonalRequest(context: OrthogonalContext, clearance: number): Ortho
     entry: { x: Math.min(end.x, target?.left ?? end.x) - clearance, y: end.y },
     ...(context.occupied.length
       ? {
-          penalty: (points: readonly Point[]) => orthogonalOverlap(points, context.occupied) * 12,
+          penalty: (points: readonly Point[]) => orthogonalOverlap(points, context.occupied) * ROUTE_OVERLAP_COST,
         }
       : {}),
   };
@@ -348,12 +408,13 @@ function orthogonalOverlap(points: readonly Point[], occupied: readonly RoutedCo
 }
 
 function orthogonalCost(context: OrthogonalContext, route: RoutedConnection): number {
-  return orthogonalPathCost(route.points) + overlapLength(route, context.occupied) * 12;
+  return orthogonalPathCost(route.points) + overlapLength(route, context.occupied) * ROUTE_OVERLAP_COST;
 }
 
 function retainedOrthogonalRoute(context: OrthogonalContext): RoutedConnection | undefined {
   const { start, end, center, radius } = context;
-  const previous = context.previous?.style === "orthogonal" ? orthogonalGuides.get(context.previous) : undefined;
+  const previous =
+    context.previous?.style === GRAPH_CONNECTION_STYLE.orthogonal ? orthogonalGuides.get(context.previous) : undefined;
   if (!previous || previous.radius !== radius || previous.guided !== Boolean(center)) {
     return undefined;
   }
@@ -367,20 +428,22 @@ function retainedOrthogonalRoute(context: OrthogonalContext): RoutedConnection |
   }
 
   const points = center ? slideOrthogonalContact(adapted, center, radius, previous.segment) : adapted;
-  const request = orthogonalRequest(context, 2.5);
+  const request = orthogonalRequest(context, PAINTED_ROUTE_CLEARANCE);
   const candidate = validOrthogonalGuide(points, request)
     ? points
     : validOrthogonalGuide(adapted, request)
       ? adapted
       : undefined;
 
-  return candidate ? orthogonalGeometry(context, candidate, context.previous?.clearance ?? 24, false) : undefined;
+  return candidate
+    ? orthogonalGeometry(context, candidate, context.previous?.clearance ?? ROUTE_OBSTACLE_CLEARANCE, false)
+    : undefined;
 }
 
 function orthogonalFallback(context: OrthogonalContext): RoutedConnection {
-  const current = orthogonalRequest(context, 24);
+  const current = orthogonalRequest(context, ROUTE_OBSTACLE_CLEARANCE);
   const { start, end, center } = context;
-  const y = center?.y ?? Math.min(start.y, end.y) - 24;
+  const y = center?.y ?? Math.min(start.y, end.y) - OUTER_DETOUR_MARGIN;
   const points = planOrthogonalGuide({
     ...current,
     radius: 0,
@@ -405,8 +468,8 @@ function slideOrthogonalContact(
 
   const before = points[segment - 1];
   const after = points[segment];
-  const axis = before.x === after.x ? "x" : "y";
-  const along = axis === "x" ? "y" : "x";
+  const axis = before.x === after.x ? ROUTE_AXIS.x : ROUTE_AXIS.y;
+  const along = axis === ROUTE_AXIS.x ? ROUTE_AXIS.y : ROUTE_AXIS.x;
   const low = Math.min(before[along], after[along]);
   const high = Math.max(before[along], after[along]);
   const distance = Math.max(low - center[along], center[along] - high, 0);
@@ -463,18 +526,18 @@ function curvedRoute(
   const occupied = (options.occupied ?? []).filter((route) => !route.obstructed);
   const search: SplineSearch = { start, end, cards, sourceId, targetId, options, waypoint, occupied };
   if (waypoint && cards.some((card) => inside(waypoint, card))) {
-    return fitSpline(search, anchors, 1, 0, true)!;
+    return fitSpline(search, anchors, FULL_SPLINE_TENSION, 0, true)!;
   }
 
   const retained = retainedSpline(search);
-  if (retained && overlapLength(retained, occupied) <= 96) {
+  if (retained && overlapLength(retained, occupied) <= SPLINE_RETENTION.maximumOverlap) {
     return retained;
   }
 
   return (
-    solveSpline(search, anchors, 24, [1, 0.75, 0.5, 0.3, 0.15]) ??
+    solveSpline(search, anchors, ROUTE_OBSTACLE_CLEARANCE, DIRECT_SPLINE_TENSIONS) ??
     routeSplineCorridors(search) ??
-    fitSpline(search, anchors, 1, 0, true)!
+    fitSpline(search, anchors, FULL_SPLINE_TENSION, 0, true)!
   );
 }
 
@@ -486,7 +549,7 @@ function validateSplineBounds(anchors: readonly Point[], cards: readonly Rect[])
     Math.max(...anchors.map((point) => point.y), ...cards.map((card) => card.bottom)) -
     Math.min(...anchors.map((point) => point.y), ...cards.map((card) => card.top));
   if (!Number.isFinite(width) || !Number.isFinite(height)) {
-    throw new TypeError("Route bounds must have finite extents.");
+    throw new TypeError(ROUTE_BOUNDS_ERROR);
   }
 }
 
@@ -514,7 +577,7 @@ function fitSpline(
     "spline:" + knots.length,
     blocked,
     options.previous?.marker,
-    "curved",
+    GRAPH_CONNECTION_STYLE.curved,
     placement,
   );
   if (assembled.obstructed && !blocked) {
@@ -564,7 +627,8 @@ function solveSpline(
   tensions: readonly number[],
 ): RoutedConnection | undefined {
   const { options, occupied, waypoint } = search;
-  const cost = (route: RoutedConnection): number => routeLength(route) + overlapLength(route, occupied) * 12;
+  const cost = (route: RoutedConnection): number =>
+    routeLength(route) + overlapLength(route, occupied) * ROUTE_OVERLAP_COST;
   for (const form of splineForms(knots, waypoint)) {
     for (const lane of splineLanes(form, waypoint, occupied.length > 0, options.laneKey)) {
       for (const tension of tensions) {
@@ -577,7 +641,7 @@ function solveSpline(
           search.best = candidate;
         }
 
-        if (waypoint || overlapLength(candidate, occupied) < 24) {
+        if (waypoint || overlapLength(candidate, occupied) < ACCEPTABLE_SPLINE_OVERLAP) {
           return candidate;
         }
       }
@@ -604,7 +668,7 @@ function routeSplineCorridors(search: SplineSearch): RoutedConnection | undefine
     }
 
     for (const corridor of splineCorridors(start, end, exit, entry, expanded, waypoint)) {
-      const candidate = solveSpline(search, corridor, clearance, [1, 0.75, 0.5, 0.3, 0.15, 0.06]);
+      const candidate = solveSpline(search, corridor, clearance, CORRIDOR_SPLINE_TENSIONS);
       if (candidate) {
         return pruneSpline(search, candidate, clearance);
       }
@@ -634,7 +698,7 @@ function pruneSpline(search: SplineSearch, candidate: RoutedConnection, clearanc
       pruned &&
       (waypoint ||
         (shared <= overlapLength(candidate, occupied) + EPSILON &&
-          routeLength(pruned) <= routeLength(candidate) * 1.08))
+          routeLength(pruned) <= routeLength(candidate) * PRUNED_SPLINE_LENGTH_RATIO))
     ) {
       candidate = pruned;
       knots = shorter;
@@ -647,7 +711,7 @@ function pruneSpline(search: SplineSearch, candidate: RoutedConnection, clearanc
 }
 
 function splineForms(knots: readonly Point[], waypoint: Point | undefined): readonly (readonly Point[])[] {
-  if (waypoint || knots.length < 4) {
+  if (waypoint || knots.length < MINIMUM_SIMPLIFIABLE_KNOTS) {
     return [knots];
   }
 
@@ -673,8 +737,9 @@ function splineForms(knots: readonly Point[], waypoint: Point | undefined): read
     const start = knots[index - 1];
     const end = knots[index];
     const length = euclidean(start, end);
-    if (length > 192) {
-      guarded.push(towards(start, end, 64), towards(end, start, 64));
+    if (length > SPLINE_SEGMENT_GUARDS.minimumLength) {
+      const offset = SPLINE_SEGMENT_GUARDS.endpointOffset;
+      guarded.push(towards(start, end, offset), towards(end, start, offset));
     }
 
     guarded.push(end);
@@ -690,7 +755,7 @@ function splineForms(knots: readonly Point[], waypoint: Point | undefined): read
 function retainedSpline(search: SplineSearch): RoutedConnection | undefined {
   const { start, end, waypoint } = search;
   const { previous } = search.options;
-  const state = previous?.style === "curved" ? manualSplines.get(previous) : undefined;
+  const state = previous?.style === GRAPH_CONNECTION_STYLE.curved ? manualSplines.get(previous) : undefined;
   if (!state || state.guided !== Boolean(waypoint)) {
     return undefined;
   }
@@ -701,7 +766,8 @@ function retainedSpline(search: SplineSearch): RoutedConnection | undefined {
         start.x - state.origin.x - end.x + state.endpoint.x,
         start.y - state.origin.y - end.y + state.endpoint.y,
       );
-  if (state.knots.length > (waypoint ? 3 : 2) && relative > 96) {
+  const anchorCount = waypoint ? SPLINE_ANCHOR_COUNT.guided : SPLINE_ANCHOR_COUNT.automatic;
+  if (state.knots.length > anchorCount && relative > SPLINE_RETENTION.maximumRelativeMovement) {
     return undefined;
   }
 
@@ -710,7 +776,9 @@ function retainedSpline(search: SplineSearch): RoutedConnection | undefined {
   const sourceDelta = { x: start.x - first.x, y: start.y - first.y };
   const targetDelta = { x: end.x - last.x, y: end.y - last.y };
   const common =
-    !waypoint && Math.abs(sourceDelta.x - targetDelta.x) <= 0.001 && Math.abs(sourceDelta.y - targetDelta.y) <= 0.001;
+    !waypoint &&
+    Math.abs(sourceDelta.x - targetDelta.x) <= SPLINE_RETENTION.translationTolerance &&
+    Math.abs(sourceDelta.y - targetDelta.y) <= SPLINE_RETENTION.translationTolerance;
   const move = (point: Point): Point =>
     common ? { x: point.x + sourceDelta.x, y: point.y + sourceDelta.y } : { ...point };
   const knots = state.knots.map(move);
@@ -751,7 +819,8 @@ function splineLanes(
   const sign = [...laneKey].reduce((sum, character) => sum + character.codePointAt(0)!, 0) % 2 ? 1 : -1;
   const start = knots[0];
   const end = knots[knots.length - 1];
-  for (const lane of [sign * 16, -sign * 16, sign * 32, -sign * 32, sign * 48, -sign * 48]) {
+  for (const offset of SPLINE_LANE_OFFSETS) {
+    const lane = sign * offset;
     if (knots.length === 2) {
       const length = euclidean(start, end) || 1;
       candidates.push([
@@ -765,7 +834,7 @@ function splineLanes(
       continue;
     }
 
-    for (const axis of ["x", "y"] as const) {
+    for (const axis of [ROUTE_AXIS.x, ROUTE_AXIS.y]) {
       candidates.push(
         knots.map((point, index) =>
           !index || index === knots.length - 1 ? point : { ...point, [axis]: point[axis] + lane },
@@ -789,8 +858,8 @@ function splineCorridors(
     const middle = searchRoute(exit, entry, cards, true);
     const candidates = middle ? [removeDuplicates([start, ...middle, end])] : [];
     for (const y of [
-      Math.min(start.y, end.y, ...cards.map((card) => card.top)) - 24,
-      Math.max(start.y, end.y, ...cards.map((card) => card.bottom)) + 24,
+      Math.min(start.y, end.y, ...cards.map((card) => card.top)) - OUTER_DETOUR_MARGIN,
+      Math.max(start.y, end.y, ...cards.map((card) => card.bottom)) + OUTER_DETOUR_MARGIN,
     ]) {
       candidates.push(removeDuplicates([start, exit, { x: exit.x, y }, { x: entry.x, y }, entry, end]));
     }
@@ -829,7 +898,7 @@ function horizontalGuideDetours(
 ): readonly (readonly Point[])[] {
   const candidates: (readonly Point[])[] = [];
   if (start.y === waypoint.y && end.y === waypoint.y) {
-    for (const offset of [-48, 48]) {
+    for (const offset of HORIZONTAL_GUIDE_DETOURS) {
       if (waypoint.x >= end.x) {
         candidates.push(
           removeDuplicates([
@@ -871,7 +940,9 @@ function clampedSpline(
     return [straightCurve(knots[0], knots[0])];
   }
 
-  const intervals = knots.slice(1).map((point, index) => Math.sqrt(Math.max(1e-6, euclidean(knots[index], point))));
+  const intervals = knots.slice(1).map((point, index) =>
+    Math.sqrt(Math.max(SPLINE_INTERVAL_DISTANCE_FLOOR, euclidean(knots[index], point))),
+  );
   const derivatives = splineTerminalDerivatives(knots, intervals, terminalSpeed, compactAutomatic);
   solveSplineInterior(knots, intervals, derivatives);
 
@@ -906,9 +977,13 @@ function splineTerminalDerivatives(
   const last = knots.length - 1;
   const horizontal = knots[last].x - knots[0].x;
   const vertical = Math.abs(knots[last].y - knots[0].y);
+  const { compactDistanceRatio, compactVerticalRatio, compactVerticalLimit, minimum, distanceRatio } =
+    SPLINE_ENDPOINT_REACH;
   const compactReach =
-    compactAutomatic && knots.length === 2 ? 0.45 * Math.hypot(horizontal, Math.min(4, vertical * 0.01)) : Infinity;
-  const terminalReach = Math.min(Math.max(8, euclidean(knots[0], knots[last]) * 0.2), compactReach);
+    compactAutomatic && knots.length === 2
+      ? compactDistanceRatio * Math.hypot(horizontal, Math.min(compactVerticalLimit, vertical * compactVerticalRatio))
+      : Infinity;
+  const terminalReach = Math.min(Math.max(minimum, euclidean(knots[0], knots[last]) * distanceRatio), compactReach);
 
   derivatives[0] = {
     x: ((Math.min(euclidean(knots[0], knots[1]) / 3, terminalReach) * 3) / intervals[0]) * terminalSpeed,
@@ -938,11 +1013,11 @@ function solveSplineInterior(knots: readonly Point[], intervals: readonly number
     upper[index] = beforeWeight / 2;
     values[index] = {
       x:
-        1.5 *
+        INTERIOR_SLOPE_WEIGHT *
         (afterWeight * ((knots[index].x - knots[index - 1].x) / before) +
           beforeWeight * ((knots[index + 1].x - knots[index].x) / after)),
       y:
-        1.5 *
+        INTERIOR_SLOPE_WEIGHT *
         (afterWeight * ((knots[index].y - knots[index - 1].y) / before) +
           beforeWeight * ((knots[index + 1].y - knots[index].y) / after)),
     };
@@ -969,9 +1044,20 @@ function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[]
   const right = Math.max(...knots.map((point) => point.x));
   const top = Math.min(...knots.map((point) => point.y));
   const bottom = Math.max(...knots.map((point) => point.y));
-  const corridorBow = automatic && knots.length > 2 ? Math.max(right - left, bottom - top) * 0.12 : 0;
-  const horizontal = Math.max(24, (right - left) * (automatic ? 0.5 : 0.2), corridorBow);
-  const vertical = Math.max(24, (bottom - top) * (automatic ? 0.5 : 0.25), corridorBow);
+  const { minimumOvershoot, automaticOvershootRatio, horizontalGuideOvershootRatio, verticalGuideOvershootRatio } =
+    SPLINE_BOUNDS;
+  const corridorBow =
+    automatic && knots.length > 2 ? Math.max(right - left, bottom - top) * SPLINE_BOUNDS.corridorBowRatio : 0;
+  const horizontal = Math.max(
+    minimumOvershoot,
+    (right - left) * (automatic ? automaticOvershootRatio : horizontalGuideOvershootRatio),
+    corridorBow,
+  );
+  const vertical = Math.max(
+    minimumOvershoot,
+    (bottom - top) * (automatic ? automaticOvershootRatio : verticalGuideOvershootRatio),
+    corridorBow,
+  );
   const samples: Point[] = [];
 
   for (const [index, curve] of curves.entries()) {
@@ -979,8 +1065,8 @@ function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[]
       const before = curves[index - 1];
       const scale = Math.min(euclidean(before.start, before.end), euclidean(curve.start, curve.end));
       if (
-        euclidean(before.control2, before.end) <= scale * 1e-6 ||
-        euclidean(curve.start, curve.control1) <= scale * 1e-6
+        euclidean(before.control2, before.end) <= scale * SPLINE_MINIMUM_HANDLE_RATIO ||
+        euclidean(curve.start, curve.control1) <= scale * SPLINE_MINIMUM_HANDLE_RATIO
       ) {
         return false;
       }
@@ -1027,7 +1113,8 @@ function splineCrossesItself(samples: readonly Point[]): boolean {
       const cross = (start: Point, end: Point, point: Point): number =>
         (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x);
       const opposite = (one: number, two: number): boolean =>
-        (one > 1e-8 && two < -1e-8) || (one < -1e-8 && two > 1e-8);
+        (one > SEGMENT_CROSS_PRODUCT_TOLERANCE && two < -SEGMENT_CROSS_PRODUCT_TOLERANCE) ||
+        (one < -SEGMENT_CROSS_PRODUCT_TOLERANCE && two > SEGMENT_CROSS_PRODUCT_TOLERANCE);
       if (opposite(cross(a, b, c), cross(a, b, d)) && opposite(cross(c, d, a), cross(c, d, b))) {
         return true;
       }
@@ -1038,31 +1125,32 @@ function splineCrossesItself(samples: readonly Point[]): boolean {
 }
 
 function corridorReservations(points: readonly Point[], guideAtEnd: boolean): readonly Rect[] {
+  const { endpointGap, padding } = GUIDE_RESERVATION;
   const reservations: Rect[] = [];
   for (let index = 1; index < points.length; ++index) {
     let start = points[index - 1];
     let end = points[index];
     if (guideAtEnd && index === points.length - 1) {
-      if (euclidean(start, end) <= 32) {
+      if (euclidean(start, end) <= endpointGap) {
         continue;
       }
 
-      end = towards(end, start, 32);
+      end = towards(end, start, endpointGap);
     } else if (!guideAtEnd && index === 1) {
-      if (euclidean(start, end) <= 32) {
+      if (euclidean(start, end) <= endpointGap) {
         continue;
       }
 
-      start = towards(start, end, 32);
+      start = towards(start, end, endpointGap);
     }
 
     reservations.push(
       rectangle({
-        id: `spline-reservation-${index}`,
-        left: Math.min(start.x, end.x) - 12,
-        top: Math.min(start.y, end.y) - 12,
-        width: Math.abs(end.x - start.x) + 24,
-        height: Math.abs(end.y - start.y) + 24,
+        id: `${SPLINE_RESERVATION_ID_PREFIX}${index}`,
+        left: Math.min(start.x, end.x) - padding,
+        top: Math.min(start.y, end.y) - padding,
+        width: Math.abs(end.x - start.x) + padding * 2,
+        height: Math.abs(end.y - start.y) + padding * 2,
       }),
     );
   }
@@ -1137,10 +1225,10 @@ function routeSearchPoints(start: Point, end: Point, cards: readonly Rect[]): re
     (left, right) => detourDistance(left, start, end) - detourDistance(right, start, end) || compareRects(left, right),
   );
   const active = nearest.slice(0, SEARCH_OBSTACLES);
-  const left = Math.min(start.x, end.x, ...cards.map((card) => card.left)) - 24;
-  const right = Math.max(start.x, end.x, ...cards.map((card) => card.right)) + 24;
-  const top = Math.min(start.y, end.y, ...cards.map((card) => card.top)) - 24;
-  const bottom = Math.max(start.y, end.y, ...cards.map((card) => card.bottom)) + 24;
+  const left = Math.min(start.x, end.x, ...cards.map((card) => card.left)) - OUTER_DETOUR_MARGIN;
+  const right = Math.max(start.x, end.x, ...cards.map((card) => card.right)) + OUTER_DETOUR_MARGIN;
+  const top = Math.min(start.y, end.y, ...cards.map((card) => card.top)) - OUTER_DETOUR_MARGIN;
+  const bottom = Math.max(start.y, end.y, ...cards.map((card) => card.bottom)) + OUTER_DETOUR_MARGIN;
   return uniquePoints([
     start,
     end,
@@ -1340,7 +1428,7 @@ function distance(start: Point, end: Point): number {
 function pathCost(points: readonly Point[]): number {
   return points.reduce(
     (cost, point, index) => cost + (index ? distance(points[index - 1], point) : 0),
-    Math.max(0, points.length - 2) * 12,
+    Math.max(0, points.length - 2) * SEARCH_BEND_COST,
   );
 }
 
@@ -1370,7 +1458,7 @@ export function translateRoutedConnection(route: RoutedConnection, delta: Point)
 
   const move = (point: Point): Point => ({ x: point.x + delta.x, y: point.y + delta.y });
   let coordinate = 0;
-  const path = route.path.replace(/[-+]?(?:\d*\.?\d+)(?:[eE][-+]?\d+)?/g, (value) => {
+  const path = route.path.replace(SVG_COORDINATE_PATTERN, (value) => {
     const offset = coordinate++ % 2 === 0 ? delta.x : delta.y;
     return String(Number(value) + offset);
   });
@@ -1452,7 +1540,7 @@ interface ReservedSegment {
 
 function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: Point): readonly Point[] | undefined {
   const adapted = points.map((point) => ({ ...point }));
-  for (const axis of ["x", "y"] as const) {
+  for (const axis of [ROUTE_AXIS.x, ROUTE_AXIS.y]) {
     let first = 0;
     while (first < points.length) {
       let last = first;
@@ -1496,7 +1584,8 @@ function straightCurve(start: Point, end: Point): RouteCubic {
 function straightSection(curve: RouteCubic): boolean {
   const dx = curve.end.x - curve.start.x;
   const dy = curve.end.y - curve.start.y;
-  const tolerance = Math.max(1e-24, dx * dx + dy * dy) * 1e-10;
+  const { squaredLengthFloor, ratio } = STRAIGHT_SECTION_TOLERANCE;
+  const tolerance = Math.max(squaredLengthFloor, dx * dx + dy * dy) * ratio;
   return (
     Math.abs(dx * (curve.control1.y - curve.start.y) - dy * (curve.control1.x - curve.start.x)) <= tolerance &&
     Math.abs(dx * (curve.control2.y - curve.start.y) - dy * (curve.control2.x - curve.start.x)) <= tolerance
@@ -1564,7 +1653,7 @@ function assemble(
   topology: string,
   obstructed: boolean,
   retainedMarker?: RoutedConnection["marker"],
-  style: GraphConnectionStyle = "curved",
+  style: GraphConnectionStyle = GRAPH_CONNECTION_STYLE.curved,
   forcedPlacement?: { readonly point: Point; readonly width: number; readonly curve: number; readonly t: number },
 ): RoutedConnection {
   const start = points[0];
@@ -1578,7 +1667,7 @@ function assemble(
   const top = Math.min(...extent.map((point) => point.y));
   const bottom = Math.max(...extent.map((point) => point.y));
   if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) {
-    throw new TypeError("Route bounds must have finite extents.");
+    throw new TypeError(ROUTE_BOUNDS_ERROR);
   }
 
   const route: RoutedConnection = {
@@ -1607,7 +1696,7 @@ function assemble(
 
 function routePath(points: readonly Point[], curves: readonly RouteCubic[], style: GraphConnectionStyle): string {
   const start = points[0];
-  let path = `M ${start.x} ${start.y}`;
+  let path = `${ROUTE_COMMAND.move} ${start.x} ${start.y}`;
   const entireAxis =
     curves.length > 0 &&
     (curves.every((curve) =>
@@ -1617,17 +1706,19 @@ function routePath(points: readonly Point[], curves: readonly RouteCubic[], styl
         [curve.start, curve.control1, curve.control2, curve.end].every((point) => point.x === start.x),
       ));
 
-  if (style === "orthogonal") {
+  if (style === GRAPH_CONNECTION_STYLE.orthogonal) {
     for (const point of points.slice(1)) {
-      path += ` L ${point.x} ${point.y}`;
+      path += ` ${ROUTE_COMMAND.line} ${point.x} ${point.y}`;
     }
   } else if (entireAxis) {
     for (const curve of curves) {
-      path += ` L ${curve.end.x} ${curve.end.y}`;
+      path += ` ${ROUTE_COMMAND.line} ${curve.end.x} ${curve.end.y}`;
     }
   } else {
     for (const curve of curves) {
-      path += ` C ${curve.control1.x} ${curve.control1.y} ${curve.control2.x} ${curve.control2.y} ${curve.end.x} ${curve.end.y}`;
+      path +=
+        ` ${ROUTE_COMMAND.cubic} ${curve.control1.x} ${curve.control1.y} ${curve.control2.x} ${curve.control2.y}` +
+        ` ${curve.end.x} ${curve.end.y}`;
     }
   }
 
@@ -1637,7 +1728,7 @@ function routePath(points: readonly Point[], curves: readonly RouteCubic[], styl
 function paintedBounds(cards: readonly Rect[]): readonly Rect[] {
   let painted = paintedCache.get(cards);
   if (!painted) {
-    painted = cards.map((card) => inflate(card, 2.5));
+    painted = cards.map((card) => inflate(card, PAINTED_ROUTE_CLEARANCE));
     paintedCache.set(cards, painted);
   }
 
@@ -1656,13 +1747,13 @@ function curveMarker(
 
   const lengths = curves.map((curve) => curveLength(curve));
   const total = lengths.reduce((sum, length) => sum + length, 0);
-  for (const margin of [32, 24]) {
+  for (const margin of CAPTION_VERTICAL_MARGINS) {
     let distanceBefore = 0;
     let best: { point: Point; width: number; curve: number; t: number } | undefined;
     let bestScore = -Infinity;
     for (const [index, curve] of curves.entries()) {
-      for (let step = 1; step < 32; ++step) {
-        const t = step / 32;
+      for (let step = 1; step < CAPTION_SEARCH_STEPS; ++step) {
+        const t = step / CAPTION_SEARCH_STEPS;
         const point = cubicPoint(curve, t);
         const preferredWidth = captionSpace(point, cards, margin);
         if (preferredWidth === undefined) {
@@ -1670,11 +1761,13 @@ function curveMarker(
         }
 
         // Breathing room chooses the point; the normal safe box determines visible text capacity.
-        const width = margin === 24 ? preferredWidth : captionSpace(point, cards)!;
+        const width = margin === CAPTION_VERTICAL_MARGIN ? preferredWidth : captionSpace(point, cards)!;
         const tangent = cubicTangent(curve, t);
         const horizontal = Math.abs(tangent.x) / (Math.hypot(tangent.x, tangent.y) || 1);
         const score =
-          preferredWidth * 0.2 + horizontal * 32 - Math.abs(distanceBefore + lengths[index] * t - total / 2) * 0.12;
+          preferredWidth * CAPTION_SCORE_WEIGHTS.width +
+          horizontal * CAPTION_SCORE_WEIGHTS.horizontal -
+          Math.abs(distanceBefore + lengths[index] * t - total / 2) * CAPTION_SCORE_WEIGHTS.centerDistance;
         if (score > bestScore) {
           bestScore = score;
           best = { point, width, curve: index, t };
@@ -1706,10 +1799,15 @@ function retainedCurveMarker(
   return width === undefined ? undefined : { point, width, ...previous };
 }
 
-function captionSpace(point: Point, cards: readonly Rect[], verticalMargin = 24): number | undefined {
-  const horizontalMargin = MARKER_MARGIN + (verticalMargin > 24 ? 8 : 0);
-  let left = point.x - 120;
-  let right = point.x + 120;
+function captionSpace(
+  point: Point,
+  cards: readonly Rect[],
+  verticalMargin: number = CAPTION_VERTICAL_MARGIN,
+): number | undefined {
+  const horizontalMargin =
+    CAPTION_HORIZONTAL_MARGIN + (verticalMargin > CAPTION_VERTICAL_MARGIN ? CAPTION_EXTRA_HORIZONTAL_MARGIN : 0);
+  let left = point.x - GRAPH_CAPTION_MAX_WIDTH / 2;
+  let right = point.x + GRAPH_CAPTION_MAX_WIDTH / 2;
   for (const card of cards) {
     if (point.y <= card.top - verticalMargin || point.y >= card.bottom + verticalMargin) {
       continue;
@@ -1724,7 +1822,7 @@ function captionSpace(point: Point, cards: readonly Rect[], verticalMargin = 24)
     }
   }
 
-  return Math.max(0, Math.min(240, 2 * Math.min(point.x - left, right - point.x)));
+  return Math.max(0, Math.min(GRAPH_CAPTION_MAX_WIDTH, 2 * Math.min(point.x - left, right - point.x)));
 }
 
 function reservation(route: RoutedConnection): Reservation {
@@ -1736,9 +1834,13 @@ function reservation(route: RoutedConnection): Reservation {
   const points = route.curves?.length
     ? route.curves.flatMap((curve) => flattenCurve(curve) ?? [curve.start, curve.end])
     : route.points;
+  const { maximumSamplesPerSegment, sampleSpacing, corridorRadius } = ROUTE_RESERVATION;
   const sampled: Point[] = [];
   for (let index = 1; index < points.length; ++index) {
-    const count = Math.min(128, Math.max(1, Math.ceil(euclidean(points[index - 1], points[index]) / 12)));
+    const count = Math.min(
+      maximumSamplesPerSegment,
+      Math.max(1, Math.ceil(euclidean(points[index - 1], points[index]) / sampleSpacing)),
+    );
     for (let step = 0; step < count; ++step) {
       sampled.push(interpolate(points[index - 1], points[index], step / count));
     }
@@ -1762,10 +1864,10 @@ function reservation(route: RoutedConnection): Reservation {
       end,
       length,
       direction: { x: (end.x - start.x) / length, y: (end.y - start.y) / length },
-      left: Math.min(start.x, end.x) - 10,
-      right: Math.max(start.x, end.x) + 10,
-      top: Math.min(start.y, end.y) - 10,
-      bottom: Math.max(start.y, end.y) + 10,
+      left: Math.min(start.x, end.x) - corridorRadius,
+      right: Math.max(start.x, end.x) + corridorRadius,
+      top: Math.min(start.y, end.y) - corridorRadius,
+      bottom: Math.max(start.y, end.y) + corridorRadius,
     });
   }
 
@@ -1782,13 +1884,14 @@ function overlapLength(route: RoutedConnection, occupied: readonly RoutedConnect
     return 0;
   }
 
+  const { nearbyPadding, endpointGap, minimumOverlap } = ROUTE_RESERVATION;
   const nearby = occupied
     .filter((other) =>
       rectanglesMeet(route.bounds, {
-        left: other.bounds.left - 12,
-        top: other.bounds.top - 12,
-        width: other.bounds.width + 24,
-        height: other.bounds.height + 24,
+        left: other.bounds.left - nearbyPadding,
+        top: other.bounds.top - nearbyPadding,
+        width: other.bounds.width + nearbyPadding * 2,
+        height: other.bounds.height + nearbyPadding * 2,
       }),
     )
     .map(reservation);
@@ -1804,8 +1907,8 @@ function overlapLength(route: RoutedConnection, occupied: readonly RoutedConnect
     const middle = interpolate(start, end, 0.5);
     if (
       !length ||
-      euclidean(middle, route.points[0]) < 36 ||
-      euclidean(middle, route.points[route.points.length - 1]) < 36
+      euclidean(middle, route.points[0]) < endpointGap ||
+      euclidean(middle, route.points[route.points.length - 1]) < endpointGap
     ) {
       continue;
     }
@@ -1816,7 +1919,7 @@ function overlapLength(route: RoutedConnection, occupied: readonly RoutedConnect
     if (shared) {
       run += length;
     } else {
-      if (run >= 32) {
+      if (run >= minimumOverlap) {
         overlap += run;
       }
 
@@ -1824,7 +1927,7 @@ function overlapLength(route: RoutedConnection, occupied: readonly RoutedConnect
     }
   }
 
-  return overlap + (run >= 32 ? run : 0);
+  return overlap + (run >= minimumOverlap ? run : 0);
 }
 
 function sharesCorridor(segment: ReservedSegment, otherSegment: ReservedSegment, middle: Point): boolean {
@@ -1840,7 +1943,10 @@ function sharesCorridor(segment: ReservedSegment, otherSegment: ReservedSegment,
   const parallel = Math.abs(
     segment.direction.x * otherSegment.direction.x + segment.direction.y * otherSegment.direction.y,
   );
-  return parallel > 0.94 && pointLineDistance(middle, otherSegment.start, otherSegment.end) < 10;
+  return (
+    parallel > ROUTE_RESERVATION.parallelThreshold &&
+    pointLineDistance(middle, otherSegment.start, otherSegment.end) < ROUTE_RESERVATION.corridorRadius
+  );
 }
 
 function routeLength(route: RoutedConnection): number {
@@ -1860,11 +1966,11 @@ function flattenCurve(curve: RouteCubic, depth = 0): Point[] | undefined {
     pointLineDistance(curve.control1, curve.start, curve.end),
     pointLineDistance(curve.control2, curve.start, curve.end),
   );
-  if (flatness <= 0.15) {
+  if (flatness <= CURVE_FLATTENING.flatness) {
     return [curve.start, curve.end];
   }
 
-  if (depth >= 12) {
+  if (depth >= CURVE_FLATTENING.maximumDepth) {
     return undefined;
   }
 

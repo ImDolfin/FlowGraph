@@ -1,9 +1,10 @@
-import type {
-  BlockDocument,
-  ConnectionDocument,
-  EditorDocument,
-  ElementTarget,
-  NodeDocument,
+import {
+  ELEMENT_KIND,
+  type BlockDocument,
+  type ConnectionDocument,
+  type EditorDocument,
+  type ElementTarget,
+  type NodeDocument,
 } from "../contracts/document.js";
 import type { FieldSchema } from "../contracts/fields.js";
 import type {
@@ -17,7 +18,7 @@ import type {
 
 /** All entities addressable by a stable editor target. */
 export type DocumentEntity = EditorDocument | NodeDocument | ConnectionDocument | BlockDocument;
-export type OwnerTarget = { readonly kind: "node" | "connection"; readonly id: string };
+export type OwnerTarget = { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string };
 /** A block's authored owner, slot and position. */
 export interface BlockLocation {
   readonly owner: OwnerTarget;
@@ -92,8 +93,8 @@ export class DocumentIndex {
     }
 
     for (const [kind, owners] of [
-      ["node", document.nodes],
-      ["connection", document.connections],
+      [ELEMENT_KIND.node, document.nodes],
+      [ELEMENT_KIND.connection, document.connections],
     ] as const) {
       for (const owner of owners) {
         for (const [slot, blocks] of Object.entries(owner.blocks)) {
@@ -122,13 +123,13 @@ export class DocumentIndex {
     return this.blocks.get(id);
   }
   entity(target: ElementTarget): DocumentEntity | undefined {
-    return target.kind === "document"
+    return target.kind === ELEMENT_KIND.document
       ? this.document
-      : target.kind === "node"
+      : target.kind === ELEMENT_KIND.node
         ? this.node(target.id)
-        : target.kind === "connection"
+        : target.kind === ELEMENT_KIND.connection
           ? this.connection(target.id)
-          : target.kind === "block"
+          : target.kind === ELEMENT_KIND.block
             ? this.block(target.id)
             : undefined;
   }
@@ -136,7 +137,7 @@ export class DocumentIndex {
     return this.locations.get(id);
   }
   definition(target: ElementTarget): ElementSchema | undefined {
-    if (target.kind === "document") {
+    if (target.kind === ELEMENT_KIND.document) {
       return undefined;
     }
 
@@ -144,14 +145,14 @@ export class DocumentIndex {
 
     return !entity
       ? undefined
-      : target.kind === "node"
+      : target.kind === ELEMENT_KIND.node
         ? this.definitions.node(entity.type)
-        : target.kind === "connection"
+        : target.kind === ELEMENT_KIND.connection
           ? this.definitions.connection(entity.type)
           : this.definitions.block(entity.type);
   }
   fields(target: ElementTarget): readonly FieldSchema[] {
-    return target.kind === "document" ? this.schema.fields : (this.definition(target)?.fields ?? empty);
+    return target.kind === ELEMENT_KIND.document ? this.schema.fields : (this.definition(target)?.fields ?? empty);
   }
   rules(nodeId: string): NodeRules | undefined {
     const node = this.node(nodeId);

@@ -1,14 +1,20 @@
-import type { BlockDocument, EditorDocument, ElementTarget, PortReference } from "../contracts/document.js";
-import type { EditorSchema, NodeRules, PortSchema } from "../contracts/schema.js";
+import {
+  ELEMENT_KIND,
+  type BlockDocument,
+  type EditorDocument,
+  type ElementTarget,
+  type PortReference,
+} from "../contracts/document.js";
+import { PORT_DIRECTION, type EditorSchema, type NodeRules, type PortSchema } from "../contracts/schema.js";
 import { checkConnection, checkEdits } from "./constraints.js";
 import { allElements, checkState, targetExists } from "./data.js";
 import { DocumentDraft } from "./document-draft.js";
 import { getDocumentIndex, getSchemaIndex } from "../core/indexes.js";
 import { canConnect } from "../core/connection.js";
 export { canConnect } from "../core/connection.js";
-import { FlowGraphError, type PermissionResult } from "../contracts/error.js";
+import { EDIT_ERROR_MESSAGE, FLOW_GRAPH_ERROR_CODES, FlowGraphError, type PermissionResult } from "../contracts/error.js";
 
-type BlockOwner = { readonly kind: "node" | "connection"; readonly id: string };
+type BlockOwner = { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string };
 
 /** Checks whether a stable authored target is present in the supplied document. */
 export function hasElementTarget(document: EditorDocument, target: ElementTarget): boolean {
@@ -53,7 +59,7 @@ function permission(
   } catch (error) {
     return {
       ok: false,
-      code: error instanceof FlowGraphError ? error.code : "invalid-state",
+      code: error instanceof FlowGraphError ? error.code : FLOW_GRAPH_ERROR_CODES.invalidState,
       message: error instanceof Error ? error.message : "The edit is not permitted.",
     };
   } finally {
@@ -122,7 +128,7 @@ export function getCompatibleNodeInputs(
 
   return definition.rules.ports.filter(
     (port) =>
-      port.direction === "input" &&
+      port.direction === PORT_DIRECTION.input &&
       permits(schema, document, (draft) => {
         const nodeId = draft.createNode(nodeType);
         draft.createConnection(connectionType, source, { nodeId, portId: port.id });
@@ -168,11 +174,11 @@ export function getCreateConnectionPermission(
       } else {
         const existing = document.connections.find((connection) => connection.id === connectionId);
         if (!existing) {
-          throw new FlowGraphError("unknown-target", "Unknown connection identity.");
+          throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownTarget, EDIT_ERROR_MESSAGE.unknownConnection);
         }
 
         if (existing.type !== type) {
-          draft.changeType({ kind: "connection", id: connectionId }, type);
+          draft.changeType({ kind: ELEMENT_KIND.connection, id: connectionId }, type);
         }
 
         draft.setEndpoints(connectionId, source, target);

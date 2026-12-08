@@ -1,9 +1,36 @@
-import type { FieldSchema } from "../contracts/fields.js";
+import {
+  ARIA_ATTRIBUTE,
+  ARIA_ROLE,
+  CSS_FONT_WEIGHT,
+  CSS_VISIBILITY,
+  DOM_EVENT,
+  HTML_TAG,
+  INPUT_TYPE,
+  KEYBOARD_KEY,
+  PERCENT_PER_UNIT,
+  TAB_INDEX,
+} from "../ui/runtime-values.js";
+import { FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_GROUP_CLASS_PREFIX, FIELD_SELECTORS } from "./dom-hooks.js";
+import { METADATA_FIELD_KEYS, METADATA_NAMES } from "../contracts/metadata.js";
+import { FIELD_CONTROL, type FieldSchema } from "../contracts/fields.js";
 import type { BindingContext } from "../bindings/evaluate.js";
+import { randomDomIdSuffix, TEXT_ALIGNMENT } from "../ui/dom.js";
 import { hasMetadata, isFieldEnabled, isFieldVisible, matchesMetadataRule, readInspectorPath } from "./metadata.js";
-import { buildSchemaFieldLayout, type SchemaFieldLayoutItem } from "./layout-model.js";
+import { FIELD_LAYOUT_KIND, buildSchemaFieldLayout, type SchemaFieldLayoutItem } from "./layout-model.js";
 import { resizeMultilineControls } from "./controls.js";
 import type { MetadataHintRegistry } from "./metadata-registry.js";
+
+const HORIZONTAL_FLEX = { automatic: "1 1 0", fixedBasis: "0 1 ", maximumFractionalWidth: 1 } as const;
+const FIELD_TARGET_OPTION = "fieldTarget";
+const TAB_IDS = { instance: "fg-inspector-tabs-", button: "-tab-", page: "-page-" } as const;
+const FIELD_TAB_NAVIGATION_KEYS: readonly string[] = [
+  KEYBOARD_KEY.arrowLeft,
+  KEYBOARD_KEY.arrowRight,
+  KEYBOARD_KEY.arrowUp,
+  KEYBOARD_KEY.arrowDown,
+  KEYBOARD_KEY.home,
+  KEYBOARD_KEY.end,
+];
 
 /** Instance-local group preferences and the normalized field nodes to arrange. */
 export interface InspectorLayoutOptions {
@@ -21,7 +48,7 @@ export interface InspectorLayoutOptions {
 /** Arranges field controls in nested boxes, rows, toggles, foldouts and keyboard-accessible tabs. */
 export function appendInspectorLayout(container: HTMLElement, options: InspectorLayoutOptions): void {
   const document = container.ownerDocument;
-  const fieldTarget = Object.hasOwn(options, "fieldTarget") ? options.fieldTarget : options.context.target;
+  const fieldTarget = Object.hasOwn(options, FIELD_TARGET_OPTION) ? options.fieldTarget : options.context.target;
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "") => {
     const node = document.createElement(tag);
     node.className = className;
@@ -42,12 +69,12 @@ type LayoutContext = {
 
 function visible(context: LayoutContext, item: SchemaFieldLayoutItem): boolean {
   const { options, fieldTarget } = context;
-  return item.kind === "field"
+  return item.kind === FIELD_LAYOUT_KIND.field
     ? Boolean(options.elements.get(item.field.id) && !options.elements.get(item.field.id)!.hidden)
     : item.visibilityMetadata.every((rule) =>
-        rule.name === "ShowIfGroup"
-          ? matchesMetadataRule(rule, "condition", options.fields, fieldTarget)
-          : !matchesMetadataRule(rule, "condition", options.fields, fieldTarget),
+        rule.name === METADATA_NAMES.ShowIfGroup
+          ? matchesMetadataRule(rule, METADATA_FIELD_KEYS.condition, options.fields, fieldTarget)
+          : !matchesMetadataRule(rule, METADATA_FIELD_KEYS.condition, options.fields, fieldTarget),
       ) && item.items.some((child) => visible(context, child));
 }
 
@@ -58,7 +85,7 @@ function appendLayout(
   disabled = false,
 ): void {
   for (const item of items) {
-    if (item.kind === "field") {
+    if (item.kind === FIELD_LAYOUT_KIND.field) {
       appendLayoutField(context, parent, item, disabled);
     } else {
       appendGroup(context, parent, item, disabled);
@@ -69,7 +96,7 @@ function appendLayout(
 function appendLayoutField(
   context: LayoutContext,
   parent: HTMLElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "field" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.field }>,
   disabled: boolean,
 ): void {
   const { options } = context;
@@ -78,21 +105,15 @@ function appendLayoutField(
     return;
   }
 
-  field.dataset.inspectorGroupDisabled = String(disabled);
+  field.setAttribute(FIELD_ATTRIBUTES.groupDisabled, String(disabled));
   if (disabled) {
-    for (const control of field.querySelectorAll<HTMLInputElement>("input,button,textarea,select")) {
+    for (const control of field.querySelectorAll<HTMLInputElement>(FIELD_SELECTORS.disableControls)) {
       control.disabled = true;
     }
   }
 
   if (item.horizontalLayout) {
-    field.style.flex =
-      item.horizontalLayout.width > 0
-        ? "0 1 " +
-          (item.horizontalLayout.width <= 1
-            ? `${item.horizontalLayout.width * 100}%`
-            : `${item.horizontalLayout.width}px`)
-        : "1 1 0";
+    field.style.flex = horizontalFlex(item.horizontalLayout.width);
     field.style.marginLeft = `${item.horizontalLayout.marginLeft}px`;
     field.style.marginRight = `${item.horizontalLayout.marginRight}px`;
   }
@@ -100,26 +121,35 @@ function appendLayoutField(
   parent.append(field);
 }
 
+function horizontalFlex(width: number): string {
+  if (!(width > 0)) {
+    return HORIZONTAL_FLEX.automatic;
+  }
+
+  const basis = width <= HORIZONTAL_FLEX.maximumFractionalWidth ? `${width * PERCENT_PER_UNIT}%` : `${width}px`;
+  return HORIZONTAL_FLEX.fixedBasis + basis;
+}
+
 function appendGroup(
   context: LayoutContext,
   parent: HTMLElement,
-  item: Exclude<SchemaFieldLayoutItem, { kind: "field" }>,
+  item: Exclude<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.field }>,
   disabled: boolean,
 ): void {
   const { options, element } = context;
-  const group = element(item.kind === "foldout" ? "details" : "div", `fg-inspector-group fg-inspector-${item.kind}`);
+  const tag = item.kind === FIELD_LAYOUT_KIND.foldout ? HTML_TAG.details : HTML_TAG.div;
+  const group = element(tag, `${FIELD_CLASSES.group} ${FIELD_GROUP_CLASS_PREFIX}${item.kind}`);
   let childDisabled = disabled;
   let members = item.items;
-  group.dataset.inspectorGroup = item.groupId;
+  group.setAttribute(FIELD_ATTRIBUTES.group, item.groupId);
   group.hidden = !visible(context, item);
   if (item.horizontalLayout) {
-    const width = item.horizontalLayout.width;
-    group.style.flex = width > 0 ? `0 1 ${width <= 1 ? `${width * 100}%` : `${width}px`}` : "1 1 0";
+    group.style.flex = horizontalFlex(item.horizontalLayout.width);
     group.style.marginLeft = `${item.horizontalLayout.marginLeft}px`;
     group.style.marginRight = `${item.horizontalLayout.marginRight}px`;
   }
 
-  if (item.kind === "tabs") {
+  if (item.kind === FIELD_LAYOUT_KIND.tabs) {
     appendTabs(context, parent, group, item, disabled);
     return;
   }
@@ -128,7 +158,7 @@ function appendGroup(
   appendLayout(context, group, members, childDisabled);
   if (
     !group.hidden &&
-    item.items.every((child) => child.kind === "field" && options.elements.get(child.field.id)?.hidden)
+    item.items.every((child) => child.kind === FIELD_LAYOUT_KIND.field && options.elements.get(child.field.id)?.hidden)
   ) {
     group.hidden = true;
   }
@@ -140,11 +170,11 @@ function appendTabs(
   context: LayoutContext,
   parent: HTMLElement,
   group: HTMLElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "tabs" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.tabs }>,
   disabled: boolean,
 ): void {
   const { document, options, element } = context;
-  const tabs = item.items.filter((child) => child.kind === "tab");
+  const tabs = item.items.filter((child) => child.kind === FIELD_LAYOUT_KIND.tab);
   const visibleTabs = tabs.filter((child) => visible(context, child));
   if (!visibleTabs.length) {
     group.hidden = true;
@@ -155,12 +185,12 @@ function appendTabs(
   const preferred = options.tabs.get(item.groupId);
   const selected = visibleTabs.find((tab) => tab.groupId === preferred)?.groupId ?? visibleTabs[0]!.groupId;
   options.tabs.set(item.groupId, selected);
-  const bar = element("div", "fg-inspector-tabbar");
-  bar.setAttribute("role", "tablist");
-  bar.setAttribute("aria-label", item.label);
-  const pageContainer = element("div", "fg-inspector-pages");
-  const instanceKey = document.defaultView?.crypto.randomUUID() ?? Math.random().toString(36).slice(2);
-  const instanceId = `fg-inspector-tabs-${instanceKey}`;
+  const bar = element(HTML_TAG.div, FIELD_CLASSES.tabBar);
+  bar.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tablist);
+  bar.setAttribute(ARIA_ATTRIBUTE.label, item.label);
+  const pageContainer = element(HTML_TAG.div, FIELD_CLASSES.pages);
+  const instanceKey = document.defaultView?.crypto.randomUUID() ?? randomDomIdSuffix();
+  const instanceId = TAB_IDS.instance + instanceKey;
   const pages: { button: HTMLButtonElement; page: HTMLElement; id: string }[] = [];
   const state: TabState = { selected, pages };
 
@@ -169,8 +199,8 @@ function appendTabs(
   }
 
   bar.hidden = item.hideSingleTab && pages.length === 1;
-  group.classList.toggle("fg-inspector-tabs-fixed", item.useFixedHeight);
-  group.classList.toggle("fg-inspector-tabs-paddingless", item.paddingless);
+  group.classList.toggle(FIELD_CLASSES.tabsFixed, item.useFixedHeight);
+  group.classList.toggle(FIELD_CLASSES.tabsPaddingless, item.paddingless);
   pageContainer.append(...pages.map((entry) => entry.page));
   group.append(bar, pageContainer);
   selectTab(context, item, state, selected);
@@ -181,16 +211,20 @@ function appendTabs(
 function configureGroup(
   context: LayoutContext,
   group: HTMLElement,
-  item: Exclude<SchemaFieldLayoutItem, { kind: "field" | "tabs" }>,
+  item: Exclude<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.field | typeof FIELD_LAYOUT_KIND.tabs }>,
   members: SchemaFieldLayoutItem[],
   childDisabled: boolean,
 ) {
   const disabled = childDisabled;
-  if (item.kind === "foldout") {
+  if (item.kind === FIELD_LAYOUT_KIND.foldout) {
     configureFoldout(context, group as HTMLDetailsElement, item);
-  } else if (item.kind === "toggle") {
+  } else if (item.kind === FIELD_LAYOUT_KIND.toggle) {
     ({ members, childDisabled } = configureToggle(context, group, item, disabled));
-  } else if (item.kind !== "vertical" && item.kind !== "conditional" && item.kind !== "tab") {
+  } else if (
+    item.kind !== FIELD_LAYOUT_KIND.vertical &&
+    item.kind !== FIELD_LAYOUT_KIND.conditional &&
+    item.kind !== FIELD_LAYOUT_KIND.tab
+  ) {
     decorateGroup(context, group, item);
   }
 
@@ -200,15 +234,15 @@ function configureGroup(
 function configureFoldout(
   context: LayoutContext,
   group: HTMLDetailsElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "foldout" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.foldout }>,
 ): void {
   const { options, element } = context;
   const details = group as HTMLDetailsElement;
   details.open = options.foldouts.get(item.groupId) ?? item.expanded;
-  const summary = element("summary");
+  const summary = element(HTML_TAG.summary);
   summary.textContent = item.label;
   details.append(summary);
-  details.addEventListener("toggle", () => {
+  details.addEventListener(DOM_EVENT.toggle, () => {
     if (!details.isConnected) {
       return;
     }
@@ -223,7 +257,7 @@ function configureFoldout(
 function configureToggle(
   context: LayoutContext,
   group: HTMLElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "toggle" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.toggle }>,
   disabled: boolean,
 ) {
   const { options, fieldTarget } = context;
@@ -237,9 +271,13 @@ function configureToggle(
 
   const value = binding.value === true;
 
-  const controllerItem = item.items.find((child) => child.kind === "field" && child.field.id === item.toggleMember);
-  const controller = controllerItem?.kind === "field" ? options.elements.get(controllerItem.field.id) : undefined;
-  if (controller && field?.control === "boolean") {
+  const controllerItem = item.items.find(
+    (child) => child.kind === FIELD_LAYOUT_KIND.field && child.field.id === item.toggleMember,
+  );
+  const controller = controllerItem?.kind === FIELD_LAYOUT_KIND.field
+    ? options.elements.get(controllerItem.field.id)
+    : undefined;
+  if (controller && field?.control === FIELD_CONTROL.boolean) {
     appendToggleController(context, group, item, disabled, field, controller);
     members = item.items.filter((child) => child !== controllerItem);
   } else {
@@ -253,38 +291,37 @@ function configureToggle(
 function decorateGroup(
   context: LayoutContext,
   group: HTMLElement,
-  item: Exclude<
-    SchemaFieldLayoutItem,
-    { kind: "field" | "foldout" | "toggle" | "tabs" | "tab" | "vertical" | "conditional" }
-  >,
+  item: Extract<SchemaFieldLayoutItem, {
+    kind: typeof FIELD_LAYOUT_KIND.box | typeof FIELD_LAYOUT_KIND.horizontal | typeof FIELD_LAYOUT_KIND.title;
+  }>,
 ): void {
   const { element } = context;
-  const showLabel = item.kind !== "box" || item.showLabel;
-  const title = item.kind === "horizontal" ? item.title : item.label;
+  const showLabel = item.kind !== FIELD_LAYOUT_KIND.box || item.showLabel;
+  const title = item.kind === FIELD_LAYOUT_KIND.horizontal ? item.title : item.label;
   if (showLabel && title) {
-    const heading = element("div", "fg-inspector-group-title");
+    const heading = element(HTML_TAG.div, FIELD_CLASSES.groupTitle);
     heading.textContent = title;
     group.append(heading);
   }
 
-  if (item.kind === "box" && item.centerLabel) {
-    group.style.textAlign = "center";
+  if (item.kind === FIELD_LAYOUT_KIND.box && item.centerLabel) {
+    group.style.textAlign = TEXT_ALIGNMENT.center;
   }
 
-  if (item.kind === "horizontal") {
+  if (item.kind === FIELD_LAYOUT_KIND.horizontal) {
     group.style.gap = `${item.gap}px`;
   }
 
-  if (item.kind === "title") {
+  if (item.kind === FIELD_LAYOUT_KIND.title) {
     group.style.textAlign = item.alignment;
-    group.classList.toggle("fg-inspector-title-line", item.horizontalLine);
-    group.classList.toggle("fg-inspector-title-indent", item.indent);
+    group.classList.toggle(FIELD_CLASSES.titleLine, item.horizontalLine);
+    group.classList.toggle(FIELD_CLASSES.titleIndent, item.indent);
     if (!item.boldTitle) {
-      group.style.fontWeight = "normal";
+      group.style.fontWeight = CSS_FONT_WEIGHT.normal;
     }
 
     if (item.subtitle) {
-      const subtitle = element("small");
+      const subtitle = element(HTML_TAG.small);
       subtitle.textContent = item.subtitle;
       group.append(subtitle);
     }
@@ -294,26 +331,26 @@ function decorateGroup(
 function appendToggleController(
   context: LayoutContext,
   group: HTMLElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "toggle" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.toggle }>,
   disabled: boolean,
   field: FieldSchema | undefined,
   controller: HTMLElement,
 ): void {
-  controller.dataset.inspectorGroupDisabled = String(disabled);
-  const label = controller.querySelector<HTMLElement>(".fg-inspector-label");
+  controller.setAttribute(FIELD_ATTRIBUTES.groupDisabled, String(disabled));
+  const label = controller.querySelector<HTMLElement>(FIELD_SELECTORS.label);
   if (label && item.title) {
     label.textContent = item.title;
   }
 
-  for (const input of controller.querySelectorAll<HTMLInputElement>("input,button,textarea,select")) {
+  for (const input of controller.querySelectorAll<HTMLInputElement>(FIELD_SELECTORS.disableControls)) {
     if (disabled) {
       input.disabled = true;
     }
   }
 
-  const checkbox = controller.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  const checkbox = controller.querySelector<HTMLInputElement>(FIELD_SELECTORS.checkbox);
   if (checkbox && item.title) {
-    checkbox.setAttribute("aria-label", item.title);
+    checkbox.setAttribute(ARIA_ATTRIBUTE.label, item.title);
   }
 
   group.append(controller);
@@ -322,27 +359,27 @@ function appendToggleController(
 function appendToggleFallback(
   context: LayoutContext,
   group: HTMLElement,
-  item: Extract<SchemaFieldLayoutItem, { kind: "toggle" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.toggle }>,
   disabled: boolean,
   field: FieldSchema | undefined,
   binding: ReturnType<typeof readInspectorPath>,
   value: boolean,
 ): void {
   const { options, document, element, fieldTarget } = context;
-  const label = element("label", "fg-inspector-group-title"),
-    input = element("input");
-  input.type = "checkbox";
+  const label = element(HTML_TAG.label, FIELD_CLASSES.groupTitle),
+    input = element(HTML_TAG.input);
+  input.type = INPUT_TYPE.checkbox;
   input.checked = value;
   input.disabled =
     disabled ||
     Boolean(binding.error) ||
     !field ||
-    field.control !== "boolean" ||
-    hasMetadata(field, "DisplayAsString") ||
+    field.control !== FIELD_CONTROL.boolean ||
+    hasMetadata(field, METADATA_NAMES.DisplayAsString) ||
     !isFieldEnabled(field, options.fields, options.context, fieldTarget, options.metadataHints) ||
     !isFieldVisible(field, options.fields, options.context, fieldTarget, options.metadataHints);
-  input.setAttribute("aria-label", item.title || item.label);
-  input.addEventListener("change", () => {
+  input.setAttribute(ARIA_ATTRIBUTE.label, item.title || item.label);
+  input.addEventListener(DOM_EVENT.change, () => {
     if (field && !input.disabled) {
       options.commit(field, input.checked);
     }
@@ -358,7 +395,7 @@ interface TabState {
 
 function selectTab(
   context: LayoutContext,
-  item: Extract<SchemaFieldLayoutItem, { kind: "tabs" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.tabs }>,
   state: TabState,
   id: string,
   focus = false,
@@ -370,12 +407,12 @@ function selectTab(
 
   for (const entry of pages) {
     const active = entry.id === id;
-    entry.button.setAttribute("aria-selected", String(active));
-    entry.button.tabIndex = active ? 0 : -1;
+    entry.button.setAttribute(ARIA_ATTRIBUTE.selected, String(active));
+    entry.button.tabIndex = active ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
     entry.page.hidden = !active && !item.useFixedHeight;
-    entry.page.style.visibility = item.useFixedHeight && !active ? "hidden" : "";
+    entry.page.style.visibility = item.useFixedHeight && !active ? CSS_VISIBILITY.hidden : CSS_VISIBILITY.unset;
     entry.page.inert = !active;
-    entry.page.setAttribute("aria-hidden", String(!active));
+    entry.page.setAttribute(ARIA_ATTRIBUTE.hidden, String(!active));
     if (active) {
       resizeMultilineControls(entry.page);
     }
@@ -388,57 +425,57 @@ function selectTab(
 
 function appendTab(
   context: LayoutContext,
-  item: Extract<SchemaFieldLayoutItem, { kind: "tabs" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.tabs }>,
   state: TabState,
-  tab: Extract<SchemaFieldLayoutItem, { kind: "tab" }>,
+  tab: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.tab }>,
   bar: HTMLElement,
   instanceId: string,
   disabled: boolean,
 ): void {
   const { element } = context;
-  const button = element("button");
-  button.type = "button";
+  const button = element(HTML_TAG.button);
+  button.type = INPUT_TYPE.button;
   button.textContent = tab.label;
-  button.setAttribute("role", "tab");
-  button.dataset.inspectorTab = tab.groupId;
+  button.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tab);
+  button.setAttribute(FIELD_ATTRIBUTES.tab, tab.groupId);
   if (tab.textColor) {
     button.style.color = tab.textColor;
   }
 
-  const page = element("div", "fg-inspector-tabpage");
-  page.setAttribute("role", "tabpanel");
-  page.setAttribute("aria-label", tab.label);
-  button.id = `${instanceId}-tab-${state.pages.length}`;
-  page.id = `${instanceId}-page-${state.pages.length}`;
-  button.setAttribute("aria-controls", page.id);
-  page.setAttribute("aria-labelledby", button.id);
+  const page = element(HTML_TAG.div, FIELD_CLASSES.tabPage);
+  page.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tabpanel);
+  page.setAttribute(ARIA_ATTRIBUTE.label, tab.label);
+  button.id = `${instanceId}${TAB_IDS.button}${state.pages.length}`;
+  page.id = `${instanceId}${TAB_IDS.page}${state.pages.length}`;
+  button.setAttribute(ARIA_ATTRIBUTE.controls, page.id);
+  page.setAttribute(ARIA_ATTRIBUTE.labelledBy, button.id);
   appendLayout(context, page, tab.items, disabled);
   state.pages.push({ button, page, id: tab.groupId });
-  button.addEventListener("click", () => selectTab(context, item, state, tab.groupId));
-  button.addEventListener("keydown", (event) => moveTab(context, item, state, event));
+  button.addEventListener(DOM_EVENT.click, () => selectTab(context, item, state, tab.groupId));
+  button.addEventListener(DOM_EVENT.keydown, (event) => moveTab(context, item, state, event));
   bar.append(button);
 }
 
 function moveTab(
   context: LayoutContext,
-  item: Extract<SchemaFieldLayoutItem, { kind: "tabs" }>,
+  item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.tabs }>,
   state: TabState,
   event: KeyboardEvent,
 ): void {
   const { pages, selected } = state;
-  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
-  if (!keys.includes(event.key)) {
+  if (!FIELD_TAB_NAVIGATION_KEYS.includes(event.key)) {
     return;
   }
 
   event.preventDefault();
 
   const index = pages.findIndex((entry) => entry.id === selected);
+  const step = event.key === KEYBOARD_KEY.arrowRight || event.key === KEYBOARD_KEY.arrowDown ? 1 : -1;
   const next =
-    event.key === "Home"
+    event.key === KEYBOARD_KEY.home
       ? 0
-      : event.key === "End"
+      : event.key === KEYBOARD_KEY.end
         ? pages.length - 1
-        : (index + (event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1) + pages.length) % pages.length;
+        : (index + step + pages.length) % pages.length;
   selectTab(context, item, state, pages[next]!.id, true);
 }

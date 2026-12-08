@@ -1,16 +1,22 @@
+/** Persisted lists of recent graph definitions. */
+export const RECENT_DEFINITION_KIND = Object.freeze({ nodes: "nodes", blocks: "blocks" } as const);
+
 /** Recent node and block definitions, independent of application categories. */
 export interface RecentTypes {
-  nodes: string[];
-  blocks: string[];
+  [RECENT_DEFINITION_KIND.nodes]: string[];
+  [RECENT_DEFINITION_KIND.blocks]: string[];
 }
 
 /** One bounded instance-local list uses exact, case-sensitive schema type keys. */
 export const RECENT_TYPE_LIMIT = 8;
 
+/** Minimum gap between a menu and the far edges of the graph surface. */
+export const GRAPH_MENU_GUTTER = 8;
+
 /** Restores bounded own lists without case folding or changing authored type identities. */
 export function restoreRecents(value: unknown): RecentTypes {
   const source = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  const list = (key: string): string[] =>
+  const list = (key: keyof RecentTypes): string[] =>
     Object.hasOwn(source, key) && Array.isArray(source[key])
       ? [
           ...new Set(
@@ -19,7 +25,10 @@ export function restoreRecents(value: unknown): RecentTypes {
         ].slice(0, RECENT_TYPE_LIMIT)
       : [];
 
-  return { nodes: list("nodes"), blocks: list("blocks") };
+  return {
+    [RECENT_DEFINITION_KIND.nodes]: list(RECENT_DEFINITION_KIND.nodes),
+    [RECENT_DEFINITION_KIND.blocks]: list(RECENT_DEFINITION_KIND.blocks),
+  };
 }
 
 /** Records successful creation without merging distinct schema identities. */
@@ -71,7 +80,7 @@ export function menuPosition(
   menuHeight: number,
 ): { left: number; top: number } {
   return {
-    left: Math.max(0, Math.min(x, width - menuWidth - 8)),
-    top: Math.max(0, Math.min(y, height - menuHeight - 8)),
+    left: Math.max(0, Math.min(x, width - menuWidth - GRAPH_MENU_GUTTER)),
+    top: Math.max(0, Math.min(y, height - menuHeight - GRAPH_MENU_GUTTER)),
   };
 }

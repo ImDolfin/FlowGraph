@@ -4,6 +4,20 @@ import type { GraphViewport } from "./types.js";
 /** Display width shared by graph cards and deterministic fallback placement. */
 export const GRAPH_NODE_WIDTH = 144;
 
+/** Maximum canvas width available for a connection caption. */
+export const GRAPH_CAPTION_MAX_WIDTH = 240;
+
+/** Coordinate axes used to measure connection routes. */
+export const ROUTE_AXIS = Object.freeze({ x: "x", y: "y" } as const);
+
+/** Absolute SVG path commands emitted for graph routes. */
+export const ROUTE_COMMAND = Object.freeze({ move: "M", line: "L", cubic: "C" } as const);
+
+const FALLBACK_NODE_GRID = { columns: 4, origin: 48, columnSpacing: 290, rowSpacing: 260 } as const;
+const CONNECTION_CONTROL_REACH = { horizontalRatio: 0.45, minimum: 68 } as const;
+const CUBIC_MIDPOINT_WEIGHTS = { endpointDivisor: 8, handleWeight: 0.375 } as const;
+const CAPTION_GAP_PADDING = 12;
+
 /** World-space bounds used by selection and navigation. */
 export interface GraphRect {
   readonly left: number;
@@ -15,7 +29,16 @@ export interface GraphRect {
 /** Reads an authored position, falling back to an unpersisted grid for an unpositioned node. */
 export function nodePosition(document: EditorDocument, index: number): Point {
   const authored = document.nodes[index]?.position;
-  return authored ?? { x: 48 + (index % 4) * 290, y: 48 + Math.floor(index / 4) * 260 };
+  const { columns, origin, columnSpacing, rowSpacing } = FALLBACK_NODE_GRID;
+  return authored ?? {
+    x: origin + (index % columns) * columnSpacing,
+    y: origin + Math.floor(index / columns) * rowSpacing,
+  };
+}
+
+function connectionControlOffset(start: Point, end: Point): number {
+  const { horizontalRatio, minimum } = CONNECTION_CONTROL_REACH;
+  return Math.max(Math.abs(end.x - start.x) * horizontalRatio, minimum);
 }
 
 /** Converts a surface-relative point to authored canvas coordinates. */
@@ -25,19 +48,22 @@ export function worldPoint(point: Point, viewport: GraphViewport): Point {
 
 /** Builds a route cubic; an optional top coordinate bends self-routes above their owning card. */
 export function connectionCurve(start: Point, end: Point, loopTop?: number): string {
-  const offset = Math.max(Math.abs(end.x - start.x) * 0.45, 68);
+  const offset = connectionControlOffset(start, end);
   return (
-    `M ${start.x} ${start.y} C ${start.x + offset} ${loopTop ?? start.y}, ` +
+    `${ROUTE_COMMAND.move} ${start.x} ${start.y} ${ROUTE_COMMAND.cubic} ${start.x + offset} ${loopTop ?? start.y}, ` +
     `${end.x - offset} ${loopTop ?? end.y}, ${end.x} ${end.y}`
   );
 }
 
 /** Resolves a marker point on the rendered cubic, including backward and close-spaced routes. */
 export function connectionMidpoint(start: Point, end: Point, loopTop?: number): Point {
-  const offset = Math.max(Math.abs(end.x - start.x) * 0.45, 68);
+  const offset = connectionControlOffset(start, end);
+  const { endpointDivisor, handleWeight } = CUBIC_MIDPOINT_WEIGHTS;
   return {
-    x: start.x / 8 + (start.x + offset) * 0.375 + (end.x - offset) * 0.375 + end.x / 8,
-    y: start.y / 8 + (loopTop ?? start.y) * 0.375 + (loopTop ?? end.y) * 0.375 + end.y / 8,
+    x: start.x / endpointDivisor + (start.x + offset) * handleWeight + (end.x - offset) * handleWeight +
+      end.x / endpointDivisor,
+    y: start.y / endpointDivisor + (loopTop ?? start.y) * handleWeight + (loopTop ?? end.y) * handleWeight +
+      end.y / endpointDivisor,
   };
 }
 
@@ -67,11 +93,14 @@ export function connectionCaptionPlacement(
     }
 
     if (left !== undefined && right !== undefined) {
-      return { x: left / 2 + right / 2, maxWidth: Math.max(0, Math.min(240, right - left - 12)) };
+      return {
+        x: left / 2 + right / 2,
+        maxWidth: Math.max(0, Math.min(GRAPH_CAPTION_MAX_WIDTH, right - left - CAPTION_GAP_PADDING)),
+      };
     }
   }
 
-  return { x: midpoint.x, maxWidth: 240 };
+  return { x: midpoint.x, maxWidth: GRAPH_CAPTION_MAX_WIDTH };
 }
 
 /** Whether two world-space rectangles overlap, including their boundaries. */

@@ -1,4 +1,11 @@
 // Ordinary public contracts: the samples describe editable workflows, not execution engines.
+import { WIRE_FORMAT_VERSION } from "@flowgraph/editor";
+
+const ROUTE_TYPE = "route";
+const INPUT_PORT_ID = "in";
+const DEFAULT_RETRY_COUNT = 2;
+const DEFAULT_PRIORITY = "normal";
+const DEFAULT_STAGE = "draft";
 
 const text = (id, label, defaultValue = "", extra = {}) => ({
   id, label, binding: ["values", id], control: "text", value: { type: "string" }, defaultValue, ...extra
@@ -9,8 +16,8 @@ const choice = (id, label, items, defaultValue) => ({
   options: { kind: "static", items: items.map(([value, label]) => ({ value, label })) }
 });
 
-const input = (id = "in", label = "Input") => ({ id, label, direction: "input", connectionTypes: ["route"] });
-const output = (id = "out", label = "Continue") => ({ id, label, direction: "output", connectionTypes: ["route"] });
+const input = (id = INPUT_PORT_ID, label = "Input") => ({ id, label, direction: "input", connectionTypes: [ROUTE_TYPE] });
+const output = (id = "out", label = "Continue") => ({ id, label, direction: "output", connectionTypes: [ROUTE_TYPE] });
 
 function definition(type, label, category, ports, extraFields = []) {
   return {
@@ -20,10 +27,13 @@ function definition(type, label, category, ports, extraFields = []) {
       { id: "name", label: "Name", binding: ["label"], control: "text", value: { type: "string" }, defaultValue: label },
       text("summary", "Description", "Describe this step", { multiline: true, metadata: [{ name: "TextArea", values: { minimumLines: 2, maximumLines: 4 } }] }),
       ...extraFields,
-      choice("priority", "Priority", [["normal", "Normal"], ["high", "High"], ["low", "Low"]], "normal"),
+      choice("priority", "Priority", [[DEFAULT_PRIORITY, "Normal"], ["high", "High"], ["low", "Low"]], DEFAULT_PRIORITY),
       { id: "enabled", label: "Step enabled", binding: ["values", "enabled"], control: "boolean", value: { type: "boolean" }, defaultValue: true },
-      { id: "retries", label: "Retry limit", binding: ["values", "retries"], control: "number", value: { type: "number", integer: true, minimum: 0, maximum: 10 }, defaultValue: 2,
-        description: "An example setting stored in the document; this playground does not execute steps." }
+      {
+        id: "retries", label: "Retry limit", binding: ["values", "retries"], control: "number",
+        value: { type: "number", integer: true, minimum: 0, maximum: 10 }, defaultValue: DEFAULT_RETRY_COUNT,
+        description: "An example setting stored in the document; this playground does not execute steps."
+      }
     ],
     rules: { ports, blockSlots: [{ id: "checks", label: "Checklist", allowedTypes: ["check", "note"], maxItems: 6 }] },
     appearance: { badges: [["values", "priority"]] }
@@ -32,12 +42,12 @@ function definition(type, label, category, ports, extraFields = []) {
 
 function schema(id, nodes) {
   return {
-    kind: "schema", formatVersion: "1.0", id,
+    kind: "schema", formatVersion: WIRE_FORMAT_VERSION, id,
     fields: [
       text("title", "Workflow name", "Untitled workflow"),
       text("description", "Description", "", { multiline: true }),
       text("owner", "Team", "Design team"),
-      choice("stage", "Stage", [["draft", "Draft"], ["review", "In review"], ["ready", "Ready"]], "draft")
+      choice("stage", "Stage", [[DEFAULT_STAGE, "Draft"], ["review", "In review"], ["ready", "Ready"]], DEFAULT_STAGE)
     ],
     nodes,
     blocks: [
@@ -58,7 +68,7 @@ function schema(id, nodes) {
         ]
       }
     ],
-    connections: [{ type: "route", label: "Route", fields: [text("note", "Route note", "")],
+    connections: [{ type: ROUTE_TYPE, label: "Route", fields: [text("note", "Route note", "")],
       blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["record-transition", "send-notification"], maxItems: 4 }]
     }],
     panels: [
@@ -74,21 +84,25 @@ function schema(id, nodes) {
 function node(id, type, label, x, y, summary, values = {}, checks = []) {
   return {
     id, type, label, position: { x, y },
-    values: { summary, priority: "normal", enabled: true, retries: 2, ...values },
+    values: { summary, priority: DEFAULT_PRIORITY, enabled: true, retries: DEFAULT_RETRY_COUNT, ...values },
     blocks: { checks: checks.map((task, index) => ({ id: `${id}-check-${index + 1}`, type: "check", values: { task, done: false } })) }
   };
 }
 
 /** Creates an authored route, optionally seeding its connection-owned Effects slot. */
-function route(id, sourceNode, sourcePort, targetNode, targetPort = "in", effects = []) {
+function route(id, sourceNode, sourcePort, targetNode, targetPort = INPUT_PORT_ID, effects = []) {
   return {
-    id, type: "route", source: { nodeId: sourceNode, portId: sourcePort }, target: { nodeId: targetNode, portId: targetPort },
+    id, type: ROUTE_TYPE, source: { nodeId: sourceNode, portId: sourcePort },
+    target: { nodeId: targetNode, portId: targetPort },
     values: { note: "" }, blocks: effects.length ? { effects } : {}
   };
 }
 
 function document(id, schemaId, title, description, owner, nodes, connections) {
-  return { kind: "document", formatVersion: "1.0", id, schemaId, values: { title, description, owner, stage: "draft" }, nodes, connections };
+  return {
+    kind: "document", formatVersion: WIRE_FORMAT_VERSION, id, schemaId,
+    values: { title, description, owner, stage: DEFAULT_STAGE }, nodes, connections
+  };
 }
 
 const contentSchema = schema("playground-content", [

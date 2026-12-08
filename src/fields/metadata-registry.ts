@@ -1,10 +1,20 @@
+import { METADATA_FIELD_KEYS, METADATA_NAMES } from "../contracts/metadata.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import { equalJson, readPath } from "../bindings/json-path.js";
 import type { FieldSchema } from "../contracts/fields.js";
 import type { MetadataEntry } from "../contracts/json.js";
 
+/** Scopes available to runtime metadata hint registrations. */
+export const METADATA_HINT_SCOPE = Object.freeze({ field: "field", element: "element", layout: "layout" } as const);
+
+/** Determines which registered metadata predicate to evaluate. */
+export const METADATA_HINT_CHECK = Object.freeze({ visible: "visible", enabled: "enabled" } as const);
+
+/** Metadata condition property containing an optional exact comparison value. */
+export const METADATA_RULE_VALUE_KEY = "value";
+
 /** Presentation scopes supported by a metadata hint. Hints never execute authored expressions. */
-export type MetadataHintScope = "field" | "element" | "layout";
+export type MetadataHintScope = (typeof METADATA_HINT_SCOPE)[keyof typeof METADATA_HINT_SCOPE];
 
 /** Data supplied to a registered field visibility or enablement rule. */
 export interface MetadataHintContext {
@@ -57,10 +67,10 @@ export class MetadataHintRegistry {
   }
 
   /** Requires every registered field condition of the requested kind to pass. */
-  matches(kind: "visible" | "enabled", context: MetadataHintContext): boolean {
+  matches(kind: (typeof METADATA_HINT_CHECK)[keyof typeof METADATA_HINT_CHECK], context: MetadataHintContext): boolean {
     return (context.field.metadata ?? []).every((entry) => {
       const hint = this.hints.get(entry.name);
-      return !hint?.scopes.includes("field") || !hint[kind] || hint[kind]!(entry, context);
+      return !hint?.scopes.includes(METADATA_HINT_SCOPE.field) || !hint[kind] || hint[kind]!(entry, context);
     });
   }
 
@@ -68,7 +78,7 @@ export class MetadataHintRegistry {
   decorate(element: HTMLElement, field: FieldSchema): void {
     for (const entry of field.metadata ?? []) {
       const hint = this.hints.get(entry.name);
-      if (hint?.scopes.includes("field")) {
+      if (hint?.scopes.includes(METADATA_HINT_SCOPE.field)) {
         hint.decorate?.(element, entry, field);
       }
     }
@@ -79,7 +89,7 @@ export class MetadataHintRegistry {
     let changed = false;
     const metadata = (field.metadata ?? []).flatMap((entry) => {
       const hint = this.hints.get(entry.name);
-      if (!hint?.scopes.includes("layout") || !hint.layout) {
+      if (!hint?.scopes.includes(METADATA_HINT_SCOPE.layout) || !hint.layout) {
         return [entry];
       }
 
@@ -92,15 +102,15 @@ export class MetadataHintRegistry {
 }
 
 const matchesReference = (entry: MetadataEntry, context: MetadataHintContext): boolean => {
-  const field = context.fields.find((field) => field.id === entry.values.fieldName);
+  const field = context.fields.find((field) => field.id === entry.values[METADATA_FIELD_KEYS.fieldName]);
   if (!field) {
     return false;
   }
 
   try {
     const value = readPath(context.target, field.binding);
-    return Object.hasOwn(entry.values, "value")
-      ? value.found && equalJson(value.value, entry.values.value)
+    return Object.hasOwn(entry.values, METADATA_RULE_VALUE_KEY)
+      ? value.found && equalJson(value.value, entry.values[METADATA_RULE_VALUE_KEY])
       : value.found && Boolean(value.value);
   } catch {
     return false;
@@ -109,45 +119,53 @@ const matchesReference = (entry: MetadataEntry, context: MetadataHintContext): b
 
 /** Compatibility presentation vocabulary. Prefer first-class schema properties in new integrations. */
 export const COMPAT_METADATA_HINTS: readonly MetadataHint[] = Object.freeze([
-  { name: "ShowIf", scopes: ["field"], visible: matchesReference },
-  { name: "HideIf", scopes: ["field"], visible: (entry, context) => !matchesReference(entry, context) },
-  { name: "EnableIf", scopes: ["field"], enabled: matchesReference },
-  { name: "DisableIf", scopes: ["field"], enabled: (entry, context) => !matchesReference(entry, context) },
+  { name: METADATA_NAMES.ShowIf, scopes: [METADATA_HINT_SCOPE.field], visible: matchesReference },
+  {
+    name: METADATA_NAMES.HideIf,
+    scopes: [METADATA_HINT_SCOPE.field],
+    visible: (entry, context) => !matchesReference(entry, context),
+  },
+  { name: METADATA_NAMES.EnableIf, scopes: [METADATA_HINT_SCOPE.field], enabled: matchesReference },
+  {
+    name: METADATA_NAMES.DisableIf,
+    scopes: [METADATA_HINT_SCOPE.field],
+    enabled: (entry, context) => !matchesReference(entry, context),
+  },
   ...[
-    "HideLabel",
-    "HideInInspector",
-    "ToggleLeft",
-    "DelayedProperty",
-    "TextArea",
-    "MultiLineProperty",
-    "DisplayAsString",
-    "EnumToggleButtons",
-    "EnumPaging",
-    "SelectionList",
-    "Title",
-    "InfoBox",
-    "DetailedInfoBox",
-    "PropertySpace",
-    "Indent",
-    "GUIColor",
-    "PropertyTooltip",
-    "SuffixLabel",
-    "Wrap",
-    "ProgressBar",
-    "PropertyOrder",
-  ].map((name) => ({ name, scopes: ["field"] as const })),
-  { name: "TypeInfoBox", scopes: ["element"] },
+    METADATA_NAMES.HideLabel,
+    METADATA_NAMES.HideInInspector,
+    METADATA_NAMES.ToggleLeft,
+    METADATA_NAMES.DelayedProperty,
+    METADATA_NAMES.TextArea,
+    METADATA_NAMES.MultiLineProperty,
+    METADATA_NAMES.DisplayAsString,
+    METADATA_NAMES.EnumToggleButtons,
+    METADATA_NAMES.EnumPaging,
+    METADATA_NAMES.SelectionList,
+    METADATA_NAMES.Title,
+    METADATA_NAMES.InfoBox,
+    METADATA_NAMES.DetailedInfoBox,
+    METADATA_NAMES.PropertySpace,
+    METADATA_NAMES.Indent,
+    METADATA_NAMES.GUIColor,
+    METADATA_NAMES.PropertyTooltip,
+    METADATA_NAMES.SuffixLabel,
+    METADATA_NAMES.Wrap,
+    METADATA_NAMES.ProgressBar,
+    METADATA_NAMES.PropertyOrder,
+  ].map((name) => ({ name, scopes: [METADATA_HINT_SCOPE.field] as const })),
+  { name: METADATA_NAMES.TypeInfoBox, scopes: [METADATA_HINT_SCOPE.element] },
   ...[
-    "BoxGroup",
-    "FoldoutGroup",
-    "TitleGroup",
-    "HorizontalGroup",
-    "VerticalGroup",
-    "ToggleGroup",
-    "ShowIfGroup",
-    "HideIfGroup",
-    "TabGroup",
-  ].map((name) => ({ name, scopes: ["layout"] as const })),
+    METADATA_NAMES.BoxGroup,
+    METADATA_NAMES.FoldoutGroup,
+    METADATA_NAMES.TitleGroup,
+    METADATA_NAMES.HorizontalGroup,
+    METADATA_NAMES.VerticalGroup,
+    METADATA_NAMES.ToggleGroup,
+    METADATA_NAMES.ShowIfGroup,
+    METADATA_NAMES.HideIfGroup,
+    METADATA_NAMES.TabGroup,
+  ].map((name) => ({ name, scopes: [METADATA_HINT_SCOPE.layout] as const })),
 ]);
 
 /** Creates an independent registry containing the compatibility hints and optional host extensions. */

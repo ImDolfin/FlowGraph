@@ -1,5 +1,38 @@
 import type { JsonObject } from "./json.js";
-import type { WireFormatVersion } from "./version.js";
+import type { CONTRACT_KIND, WireFormatVersion } from "./version.js";
+
+/** Identifies the authored elements that may be addressed by an editor target. */
+export const ELEMENT_KIND = Object.freeze({
+  document: "document",
+  node: "node",
+  block: "block",
+  connection: "connection",
+} as const);
+
+/** Identifies kinds that carry an element ID within an authored document. */
+export type IdentifiedElementKind = Exclude<(typeof ELEMENT_KIND)[keyof typeof ELEMENT_KIND], typeof ELEMENT_KIND.document>;
+
+/** Authored property names used for exact binding paths and structural edit checks. */
+export const AUTHORED_PROPERTY = Object.freeze({
+  id: "id",
+  kind: "kind",
+  formatVersion: "formatVersion",
+  schemaId: "schemaId",
+  nodes: "nodes",
+  connections: "connections",
+  blocks: "blocks",
+  source: "source",
+  target: "target",
+  type: "type",
+  position: "position",
+  label: "label",
+  values: "values",
+  x: "x",
+  y: "y",
+} as const);
+
+/** Exact path of an authored document's identity. */
+export const DOCUMENT_ID_PATH = Object.freeze([AUTHORED_PROPERTY.id] as const);
 
 /** Authored canvas coordinates, independent of the viewport. */
 export interface Point {
@@ -47,7 +80,7 @@ export interface ConnectionDocument {
 
 /** The authored graph payload. Observations, sessions and panel request state do not belong here. */
 export interface EditorDocument {
-  readonly kind: "document";
+  readonly kind: typeof CONTRACT_KIND.document;
   readonly formatVersion: WireFormatVersion;
   readonly id: string;
   readonly schemaId: string;
@@ -62,7 +95,8 @@ export interface EditorDocument {
 
 /** An authored element target. Element IDs are unique across one document. */
 export type ElementTarget =
-  { readonly kind: "document" } | { readonly kind: "node" | "block" | "connection"; readonly id: string };
+  | { readonly kind: typeof ELEMENT_KIND.document }
+  | { readonly kind: IdentifiedElementKind; readonly id: string };
 
 /** Detached selection; primary, when present, must also occur in targets. */
 export interface EditorSelection {

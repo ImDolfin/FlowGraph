@@ -1,4 +1,4 @@
-import type { PanelSchema } from "../contracts/panels.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
 import type { PanelContentFactory, PanelContext, PanelView } from "./types.js";
 
 export interface PanelRegion {
@@ -43,16 +43,16 @@ export class PanelContentRegistry {
     // Graph dependencies (catalogs/navigation) resolve against the current graph instance.
     const ordered = [...regions].sort(
       (a, b) =>
-        Number(b.definition.kind === "builtin" && b.definition.role === "graph") -
-        Number(a.definition.kind === "builtin" && a.definition.role === "graph"),
+        Number(b.definition.kind === PANEL_KIND.builtin && b.definition.role === PANEL_ROLE.graph) -
+        Number(a.definition.kind === PANEL_KIND.builtin && a.definition.role === PANEL_ROLE.graph),
     );
     for (const region of ordered) {
       const { definition, body } = region;
       const factory = this.factories.find((candidate) => candidate.matches(definition));
       let content = this.contents.get(definition.id);
       const fieldsChanged =
-        content?.definition.kind === "builtin" &&
-        definition.kind === "builtin" &&
+        content?.definition.kind === PANEL_KIND.builtin &&
+        definition.kind === PANEL_KIND.builtin &&
         JSON.stringify(content.definition.fields ?? null) !== JSON.stringify(definition.fields ?? null);
       if (content && (content.factory !== factory || content.body !== body || fieldsChanged)) {
         this.retire(definition.id);

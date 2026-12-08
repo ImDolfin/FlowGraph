@@ -1,4 +1,5 @@
 export * from "./contracts/json.js";
+export { METADATA_NAMES } from "./contracts/metadata.js";
 export * from "./contracts/version.js";
 export * from "./contracts/document.js";
 export * from "./contracts/bindings.js";
@@ -28,6 +29,7 @@ export type {
   WorkbenchUiSnapshot,
 } from "./workbench/types.js";
 export type { GraphConnectionStyle, GraphViewport, GraphViewSnapshot } from "./graph/types.js";
+export { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 export { parseGraphViewport } from "./graph/interactions/geometry.js";
 export type { CustomPanelSnapshot, PanelOperationStatus } from "./panels/types.js";
 export * from "./gallery/types.js";
@@ -51,7 +53,12 @@ export type {
   WorkbenchGraph,
   WorkbenchEventMap,
 } from "./workbench/types.js";
-export { MetadataHintRegistry, createMetadataHintRegistry, COMPAT_METADATA_HINTS } from "./fields/metadata-registry.js";
+export {
+  MetadataHintRegistry,
+  createMetadataHintRegistry,
+  COMPAT_METADATA_HINTS,
+  METADATA_HINT_SCOPE,
+} from "./fields/metadata-registry.js";
 export { canConnect } from "./core/connection.js";
 export { EditorServices, type EditorServiceProviders } from "./services/editor-services.js";
 export { RequestScope, type ScopedRequest } from "./services/request-scope.js";

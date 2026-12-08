@@ -1,13 +1,17 @@
+import { OPERATION_EFFECT } from "../contracts/panels.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import { resolveBinding } from "../bindings/evaluate.js";
 import { readPath } from "../bindings/json-path.js";
-import type { OptionItem, OptionSource } from "../contracts/fields.js";
+import { OPTION_SOURCE_KIND, type OptionItem, type OptionSource } from "../contracts/fields.js";
 import type { JsonValue } from "../contracts/json.js";
 import type { DataOptionsProvider, OperationCall, RequestContext } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import { cloneJson } from "../contracts/serialization.js";
 import { EditorServices } from "../services/editor-services.js";
 import { RequestScope, type ScopedRequest } from "../services/request-scope.js";
+import { DOM_EXCEPTION_NAME } from "../ui/runtime-values.js";
+
+const CACHED_OPTION_VALUE = "value";
 
 interface PendingOptions {
   readonly request: ScopedRequest<OperationCall>;
@@ -29,7 +33,7 @@ export class InspectorOptions {
 
   /** Loads a declared read, sharing raw results by exact request and full captured editor context. */
   async load(
-    source: Extract<OptionSource, { kind: "operation" }>,
+    source: Extract<OptionSource, { kind: typeof OPTION_SOURCE_KIND.operation }>,
     schema: EditorSchema,
     context: BindingContext,
     requestContext: RequestContext,
@@ -43,7 +47,7 @@ export class InspectorOptions {
     }
 
     const operation = schema.operations.find((item) => item.id === source.operation.operationId);
-    if (!operation || operation.effect !== "read") {
+    if (!operation || operation.effect !== OPERATION_EFFECT.read) {
       throw new Error("Options require a declared read operation.");
     }
 
@@ -107,14 +111,14 @@ export class InspectorOptions {
 
   /** Returns accepted cached options synchronously, including empty successes, for stable control updates. */
   peek(
-    source: Extract<OptionSource, { kind: "operation" }>,
+    source: Extract<OptionSource, { kind: typeof OPTION_SOURCE_KIND.operation }>,
     schema: EditorSchema,
     context: BindingContext,
     requestContext: RequestContext,
   ): readonly OptionItem[] | undefined {
     if (
       this.disposed ||
-      !schema.operations.some((item) => item.id === source.operation.operationId && item.effect === "read")
+      !schema.operations.some((item) => item.id === source.operation.operationId && item.effect === OPERATION_EFFECT.read)
     ) {
       return undefined;
     }
@@ -129,7 +133,7 @@ export class InspectorOptions {
         canonical({ operationId: source.operation.operationId, request: resolved.value, context: requestContext }),
       );
 
-      return pending && pending.request.current() && Object.hasOwn(pending, "value")
+      return pending && pending.request.current() && Object.hasOwn(pending, CACHED_OPTION_VALUE)
         ? project(pending.value!, source)
         : undefined;
     } catch {
@@ -157,7 +161,10 @@ export class InspectorOptions {
   }
 }
 
-function project(raw: JsonValue, source: Extract<OptionSource, { kind: "operation" }>): readonly OptionItem[] {
+function project(
+  raw: JsonValue,
+  source: Extract<OptionSource, { kind: typeof OPTION_SOURCE_KIND.operation }>,
+): readonly OptionItem[] {
   const projected = readPath(raw, source.items);
   if (!projected.found || !Array.isArray(projected.value)) {
     return [];
@@ -182,7 +189,7 @@ function project(raw: JsonValue, source: Extract<OptionSource, { kind: "operatio
 
 function retired(): Error {
   const error = new Error("The option request is no longer current.");
-  error.name = "AbortError";
+  error.name = DOM_EXCEPTION_NAME.abort;
   return error;
 }
 

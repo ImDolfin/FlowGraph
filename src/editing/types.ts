@@ -3,11 +3,29 @@ import type {
   ConnectionDocument,
   EditorDocument,
   EditorSelection,
+  ELEMENT_KIND,
+  IdentifiedElementKind,
   NodeDocument,
   Point,
 } from "../contracts/document.js";
 import type { Diagnostic, EditPolicy } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
+
+/** Reasons for model change notifications. */
+export const MODEL_CHANGE_REASON = Object.freeze({
+  transaction: "transaction",
+  undo: "undo",
+  redo: "redo",
+  selection: "selection",
+  replace: "replace",
+} as const);
+
+/** Observable results of a local edit attempt. */
+export const EDIT_OUTCOME_KIND = Object.freeze({
+  accepted: "accepted",
+  rejected: "rejected",
+  unchanged: "unchanged",
+} as const);
 
 /** Deeply frozen state captured after an edit, selection change or history traversal. */
 export interface DocumentSnapshot {
@@ -19,7 +37,7 @@ export interface DocumentSnapshot {
 
 /** One synchronous publication. Rejected edits and unchanged selections do not notify. */
 export interface ModelChange {
-  readonly reason: "transaction" | "undo" | "redo" | "selection" | "replace";
+  readonly reason: (typeof MODEL_CHANGE_REASON)[keyof typeof MODEL_CHANGE_REASON];
   /** Authored revision; selection-only publications retain the current identifier. */
   readonly changeId: string;
   readonly label?: string;
@@ -30,14 +48,14 @@ export interface ModelChange {
 export interface DocumentModelOptions {
   readonly policy?: EditPolicy;
   /** Generates an element ID; collisions and empty results reject the transaction. */
-  readonly idFactory?: (kind: "node" | "block" | "connection") => string;
+  readonly idFactory?: (kind: IdentifiedElementKind) => string;
   /** Maximum undoable transactions retained; defaults to 120. */
   readonly historyLimit?: number;
 }
 
 /** A transaction either publishes all state, reports policy rejection, or leaves history unchanged. */
 export interface EditOutcome {
-  readonly kind: "accepted" | "rejected" | "unchanged";
+  readonly kind: (typeof EDIT_OUTCOME_KIND)[keyof typeof EDIT_OUTCOME_KIND];
   readonly changeId: string;
   readonly diagnostics: readonly Diagnostic[];
 }
@@ -65,6 +83,6 @@ export interface GraphClipboard {
 /** Authored node/connection position offset and destination for standalone blocks when pasting a fragment. */
 export interface PasteOptions {
   readonly offset?: Point;
-  readonly owner?: { readonly kind: "node" | "connection"; readonly id: string };
+  readonly owner?: { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string };
   readonly slot?: string;
 }

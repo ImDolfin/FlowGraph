@@ -1,5 +1,14 @@
 import type { EditorDocument, Point } from "../../contracts/document.js";
 
+const LAYER_GRID = {
+  originX: 120,
+  originY: 140,
+  layerSpacing: 320,
+  rowSpacing: 180,
+  firstLayer: 0,
+  firstRow: 0,
+} as const;
+
 /** Arranges nodes in stable route layers, retaining declared order within each column. */
 export function graphLayout(document: EditorDocument): ReadonlyMap<string, Point> {
   const incoming = new Map(document.nodes.map((node) => [node.id, 0]));
@@ -13,9 +22,11 @@ export function graphLayout(document: EditorDocument): ReadonlyMap<string, Point
     outgoing.get(connection.source.nodeId)!.push(connection.target.nodeId);
   }
 
-  const queue = document.nodes.filter((node) => incoming.get(node.id) === 0).map((node) => ({ id: node.id, layer: 0 }));
+  const queue: { id: string; layer: number }[] = document.nodes
+    .filter((node) => incoming.get(node.id) === 0)
+    .map((node) => ({ id: node.id, layer: LAYER_GRID.firstLayer }));
   if (!queue.length && document.nodes.length) {
-    queue.push({ id: document.nodes[0]!.id, layer: 0 });
+    queue.push({ id: document.nodes[0]!.id, layer: LAYER_GRID.firstLayer });
   }
 
   const layers = new Map<string, number>();
@@ -34,10 +45,13 @@ export function graphLayout(document: EditorDocument): ReadonlyMap<string, Point
   const rows = new Map<number, number>();
   return new Map(
     document.nodes.map((node) => {
-      const layer = layers.get(node.id) ?? 0,
-        row = rows.get(layer) ?? 0;
+      const layer = layers.get(node.id) ?? LAYER_GRID.firstLayer;
+      const row = rows.get(layer) ?? LAYER_GRID.firstRow;
       rows.set(layer, row + 1);
-      return [node.id, { x: 120 + layer * 320, y: 140 + row * 180 }];
+      return [
+        node.id,
+        { x: LAYER_GRID.originX + layer * LAYER_GRID.layerSpacing, y: LAYER_GRID.originY + row * LAYER_GRID.rowSpacing },
+      ];
     }),
   );
 }

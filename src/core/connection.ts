@@ -1,5 +1,6 @@
 import type { PortReference } from "../contracts/document.js";
-import type { PermissionResult } from "../contracts/error.js";
+import { EDIT_ERROR_MESSAGE, FLOW_GRAPH_ERROR_CODES, type PermissionResult } from "../contracts/error.js";
+import { PORT_DIRECTION } from "../contracts/schema.js";
 import type { DocumentIndex } from "./indexes.js";
 
 /** Cheap generic hover check using indexed rules and adjacency. Transaction policy remains authoritative. */
@@ -11,31 +12,31 @@ export function canConnect(
   connectionId?: string,
 ): PermissionResult {
   if (!index.definitions.connection(type)) {
-    return denied("unknown-definition", "Unknown connection definition.");
+    return denied(FLOW_GRAPH_ERROR_CODES.unknownDefinition, EDIT_ERROR_MESSAGE.unknownConnectionDefinition);
   }
 
   if (connectionId !== undefined && !index.connection(connectionId)) {
-    return denied("unknown-target", "Unknown connection identity.");
+    return denied(FLOW_GRAPH_ERROR_CODES.unknownTarget, EDIT_ERROR_MESSAGE.unknownConnection);
   }
 
   const sourceRules = index.rules(source.nodeId),
     targetRules = index.rules(target.nodeId);
   if (!sourceRules || !targetRules) {
-    return denied("unknown-definition", "Connection endpoints need known node definitions and rules.");
+    return denied(FLOW_GRAPH_ERROR_CODES.unknownDefinition, "Connection endpoints need known node definitions and rules.");
   }
 
   const output = sourceRules.ports.find((port) => port.id === source.portId);
   const input = targetRules.ports.find((port) => port.id === target.portId);
-  if (!output || output.direction !== "output" || !input || input.direction !== "input") {
-    return denied("port-incompatible", "Connection ports must be an output and input.");
+  if (!output || output.direction !== PORT_DIRECTION.output || !input || input.direction !== PORT_DIRECTION.input) {
+    return denied(FLOW_GRAPH_ERROR_CODES.portIncompatible, EDIT_ERROR_MESSAGE.incompatiblePortDirection);
   }
 
   if ([output, input].some((port) => port.connectionTypes !== undefined && !port.connectionTypes.includes(type))) {
-    return denied("port-incompatible", "Connection type is incompatible with its port.");
+    return denied(FLOW_GRAPH_ERROR_CODES.portIncompatible, EDIT_ERROR_MESSAGE.incompatibleConnectionType);
   }
 
   if (source.nodeId === target.nodeId && !sourceRules.allowSelfConnections) {
-    return denied("self-connection", "Self-connections are disabled.");
+    return denied(FLOW_GRAPH_ERROR_CODES.selfConnection, EDIT_ERROR_MESSAGE.selfConnectionDisabled);
   }
 
   const outgoing = index.outgoing(source.nodeId).filter((route) => route.id !== connectionId);
@@ -46,7 +47,7 @@ export function canConnect(
     exceeds(outgoing.filter((route) => route.source.portId === source.portId).length + 1, output.maxConnections) ||
     exceeds(incoming.filter((route) => route.target.portId === target.portId).length + 1, input.maxConnections)
   ) {
-    return denied("connection-limit", "Schema maximum would be exceeded.");
+    return denied(FLOW_GRAPH_ERROR_CODES.connectionLimit, EDIT_ERROR_MESSAGE.maximumExceeded);
   }
 
   return { ok: true };

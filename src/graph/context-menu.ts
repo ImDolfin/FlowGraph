@@ -1,6 +1,15 @@
-import type { Point } from "../contracts/document.js";
+import { ARIA_ATTRIBUTE, ARIA_ROLE, DOM_EVENT, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
+import { ELEMENT_KIND, type Point } from "../contracts/document.js";
 import { element } from "../ui/dom.js";
+import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "./dom-hooks.js";
 import { menuPosition } from "./interactions/menus.js";
+
+/** Distinguishes creation entries and graph commands. */
+export const MENU_ENTRY_KIND = Object.freeze({
+  node: ELEMENT_KIND.node,
+  block: ELEMENT_KIND.block,
+  command: "command",
+} as const);
 
 /** One definition addition or contextual command in the graph menu. */
 export interface MenuEntry {
@@ -9,7 +18,7 @@ export interface MenuEntry {
   /** Supporting definition key or command explanation. */
   readonly detail: string;
   /** Distinguishes catalog definitions from view commands. */
-  readonly kind: "node" | "block" | "command";
+  readonly kind: (typeof MENU_ENTRY_KIND)[keyof typeof MENU_ENTRY_KIND];
   /** Optional input chosen when creating a connected node. */
   readonly inputPortId?: string;
   /** Whether the action is currently unavailable. */
@@ -28,11 +37,11 @@ export class GraphContextMenu {
   readonly element: HTMLElement;
   private listeners: AbortController | null = null;
   constructor(private readonly document: Document) {
-    this.element = element(document, "div", "fg-graph-menu");
+    this.element = element(document, HTML_TAG.div, GRAPH_DOM_CLASSES.contextMenu);
     this.element.hidden = true;
-    this.element.dataset.graphContextMenu = "";
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.contextMenu, "");
     this.element.dataset.graphMenu = "";
-    this.element.setAttribute("role", "menu");
+    this.element.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.menu);
   }
 
   show(point: Point, groups: readonly MenuGroup[], empty: string, width: number, height: number): void {
@@ -42,7 +51,7 @@ export class GraphContextMenu {
 
     let count = 0;
     for (const group of groups) {
-      const heading = element(this.document, "h3");
+      const heading = element(this.document, HTML_TAG.h3);
       heading.textContent = group.title;
       this.element.append(heading);
       for (const entry of group.entries) {
@@ -52,7 +61,7 @@ export class GraphContextMenu {
     }
 
     if (!count) {
-      const label = element(this.document, "p");
+      const label = element(this.document, HTML_TAG.p);
       label.textContent = empty;
       this.element.append(label);
     }
@@ -64,12 +73,12 @@ export class GraphContextMenu {
   }
 
   private createEntry(entry: MenuEntry): HTMLButtonElement {
-    const button = element(this.document, "button");
-    button.type = "button";
-    button.setAttribute("role", "menuitem");
+    const button = element(this.document, HTML_TAG.button);
+    button.type = INPUT_TYPE.button;
+    button.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.menuitem);
     button.disabled = entry.disabled ?? false;
-    if (entry.kind === "command") {
-      button.setAttribute("aria-label", entry.label);
+    if (entry.kind === MENU_ENTRY_KIND.command) {
+      button.setAttribute(ARIA_ATTRIBUTE.label, entry.label);
     }
 
     button.dataset.definitionType = entry.detail;
@@ -78,14 +87,14 @@ export class GraphContextMenu {
       button.dataset.inputPortId = entry.inputPortId;
     }
 
-    const title = element(this.document, "span");
+    const title = element(this.document, HTML_TAG.span);
     title.textContent = entry.label;
-    const detail = element(this.document, "small");
+    const detail = element(this.document, HTML_TAG.small);
     detail.textContent = entry.detail;
     button.append(title, detail);
 
     button.addEventListener(
-      "click",
+      DOM_EVENT.click,
       (event) => {
         event.stopPropagation();
         this.hide();

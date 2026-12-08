@@ -1,7 +1,17 @@
 import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
 import { mountExampleShell } from "../shared/shell.mjs";
+import { getExampleViewportKey } from "../shared/viewport-key.mjs";
 import { samples } from "./samples.mjs";
 import { exportDocument, loadDraft, readDocument, saveDraft } from "./documents.mjs";
+
+const NOTICE_DURATION_MS = 5_000;
+const ERROR_NOTICE_DURATION_MS = 11_000;
+const DOWNLOAD_URL_LIFETIME_MS = 1_000;
+const MAX_IMPORT_SIZE_MB = 5;
+const BYTES_PER_MEBIBYTE = 1024 ** 2;
+const JSON_MEDIA_TYPE = "application/json";
+const SAMPLE_QUERY_PARAMETER = "sample";
+const JSON_VIEWS = Object.freeze(["document", "schema"]);
 
 const $ = selector => document.querySelector(selector);
 mountExampleShell({ active: "playground", title: "Graph playground" });
@@ -25,7 +35,9 @@ function notify(message, error = false) {
   notice.textContent = message;
   notice.classList.toggle("error", error);
   notice.hidden = false;
-  noticeTimer = setTimeout(() => { notice.hidden = true; }, error ? 11000 : 5000);
+  noticeTimer = setTimeout(() => {
+    notice.hidden = true;
+  }, error ? ERROR_NOTICE_DURATION_MS : NOTICE_DURATION_MS);
 }
 
 function remember() {
@@ -51,9 +63,10 @@ function refreshStatus() {
 }
 
 function mount(value, previous) {
+  const storageKey = `playground:${sample.id}`;
   let hasSavedViewport = false;
   try {
-    const saved = JSON.parse(storage?.getItem(`flowgraph.viewport.v1:playground:${sample.id}`) ?? "null");
+    const saved = JSON.parse(storage?.getItem(getExampleViewportKey(storageKey)) ?? "null");
     hasSavedViewport = saved?.documentId === value.id && !!parseGraphViewport(saved.viewport);
   } catch { /* A missing or malformed preference should still get an initial fit. */ }
   // Validate before disposing the current instance. File imports use readDocument first.
@@ -61,7 +74,7 @@ function mount(value, previous) {
   host.style.height = "100%";
   const next = mountWorkbench(host, {
     schema: sample.schema, document: value,
-    storage, storageKey: `playground:${sample.id}`,
+    storage, storageKey,
     ...(previous?.ui ? { initialUi: previous.ui } : {}),
     ...(previous?.viewport ? { viewport: previous.viewport } : {}),
     preferences: { reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
@@ -112,7 +125,7 @@ function chooseSample(id) {
   $("#sample-tip").textContent = sample.tips?.[0] ?? "Select a node to explore its properties.";
   for (const button of document.querySelectorAll("[data-sample]")) button.setAttribute("aria-pressed", String(button.dataset.sample === sample.id));
   const url = new URL(location.href);
-  url.searchParams.set("sample", sample.id);
+  url.searchParams.set(SAMPLE_QUERY_PARAMETER, sample.id);
   history.replaceState(null, "", url);
   document.title = `${sample.title} · FlowGraph Playground`;
   if (restored) notify(`${sample.title}: restored your saved draft.`);
@@ -122,7 +135,7 @@ function showJson(kind = jsonKind) {
   jsonKind = kind;
   $("#json-feedback").textContent = "";
   $("#json-content").textContent = exportDocument(kind === "document" ? editor.model.snapshot.document : editor.model.snapshot.schema);
-  for (const tab of ["document", "schema"]) {
+  for (const tab of JSON_VIEWS) {
     $(`#show-${tab}`).classList.toggle("selected", tab === kind);
     $(`#show-${tab}`).setAttribute("aria-pressed", String(tab === kind));
   }
@@ -145,7 +158,7 @@ const actions = {
   import: () => $("#import-file").click(),
   export: () => {
     const value = editor.model.snapshot.document;
-    const blob = new Blob([exportDocument(value)], { type: "application/json" });
+    const blob = new Blob([exportDocument(value)], { type: JSON_MEDIA_TYPE });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -153,7 +166,7 @@ const actions = {
     document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
     notify("Document exported as JSON.");
   },
   save: () => {
@@ -235,7 +248,9 @@ $("#import-file").addEventListener("change", async event => {
   if (!file) return;
   const target = sample;
   try {
-    if (file.size > 5 * 1024 * 1024) throw new Error("Choose a JSON document smaller than 5 MB.");
+    if (file.size > MAX_IMPORT_SIZE_MB * BYTES_PER_MEBIBYTE) {
+      throw new Error(`Choose a JSON document smaller than ${MAX_IMPORT_SIZE_MB} MB.`);
+    }
     const value = readDocument(await file.text(), target.schema);
     if (sample !== target) throw new Error("The selected sample changed. Import the file again in its matching sample.");
     replaceWith("Import this document? Unsaved edits in the current sample will be replaced. Your saved draft will remain available.", () => {
@@ -245,7 +260,7 @@ $("#import-file").addEventListener("change", async event => {
   } catch (error) { notify(`Import failed. ${error.message}`, true); }
 });
 
-chooseSample(new URLSearchParams(location.search).get("sample"));
+chooseSample(new URLSearchParams(location.search).get(SAMPLE_QUERY_PARAMETER));
 window.addEventListener("beforeunload", event => {
   remember();
   if ([...sessions].some(([id, state]) => isDirty(state.document, id))) {

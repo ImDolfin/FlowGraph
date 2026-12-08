@@ -4,9 +4,20 @@ import type { ActionProvider, Diagnostic, OperationProvider } from "../contracts
 import type { EditorServices } from "../services/editor-services.js";
 import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
 
+/** Status values shared by the panel runtime, rendered feedback, and styles. */
+export const PANEL_OPERATION_STATUS = Object.freeze({
+  idle: "idle",
+  waiting: "waiting",
+  loading: "loading",
+  empty: "empty",
+  success: "success",
+  error: "error",
+  unavailable: "unavailable",
+} as const);
+
 /** State of one declared read or explicit action, separate from authored history. */
 export interface PanelOperationStatus {
-  readonly status: "idle" | "waiting" | "loading" | "empty" | "success" | "error" | "unavailable";
+  readonly status: (typeof PANEL_OPERATION_STATUS)[keyof typeof PANEL_OPERATION_STATUS];
   readonly message?: string;
   readonly diagnostics?: readonly Diagnostic[];
 }

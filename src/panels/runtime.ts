@@ -1,11 +1,23 @@
+import { EDIT_OUTCOME_KIND } from "../editing/types.js";
+import { METADATA_NAMES } from "../contracts/metadata.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import { equalJson, writePath } from "../bindings/json-path.js";
 import type { OperationBinding } from "../contracts/bindings.js";
 import type { EditorDocument } from "../contracts/document.js";
-import type { FieldSchema } from "../contracts/fields.js";
+import { FIELD_PROPERTY, type FieldSchema } from "../contracts/fields.js";
 import type { JsonObject, JsonValue } from "../contracts/json.js";
-import type { CustomPanelSchema, PanelAction, PanelList, PanelRead, PanelState } from "../contracts/panels.js";
-import type { Diagnostic, OperationCall } from "../contracts/providers.js";
+import {
+  OPERATION_EFFECT,
+  PANEL_KIND,
+  PANEL_STATE_FIELD,
+  PANEL_READ_TRIGGER,
+  type CustomPanelSchema,
+  type PanelAction,
+  type PanelList,
+  type PanelRead,
+  type PanelState,
+} from "../contracts/panels.js";
+import { DIAGNOSTIC_SEVERITY, type Diagnostic, type OperationCall } from "../contracts/providers.js";
 import { cloneJson } from "../contracts/serialization.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import { getDocumentIndex } from "../core/indexes.js";
@@ -19,12 +31,13 @@ import {
   readInspectorPath,
   resolveInspectorBinding,
 } from "../fields/metadata.js";
-import type {
-  CustomPanelSnapshot,
-  PanelOperationStatus,
-  PanelRow,
-  RuntimeCallbacks,
-  RuntimeProviders,
+import {
+  PANEL_OPERATION_STATUS,
+  type CustomPanelSnapshot,
+  type PanelOperationStatus,
+  type PanelRow,
+  type RuntimeCallbacks,
+  type RuntimeProviders,
 } from "./types.js";
 
 interface PendingCall {
@@ -148,13 +161,13 @@ export class CustomPanelRuntime {
     changedSelection: boolean,
     changedContext: boolean,
   ): void {
-    const triggers: ("open" | "selection")[] = [];
+    const triggers: (typeof PANEL_READ_TRIGGER.open | typeof PANEL_READ_TRIGGER.selection)[] = [];
     if (opened || changedDefinition) {
-      triggers.push("open");
+      triggers.push(PANEL_READ_TRIGGER.open);
     }
 
     if (changedSelection || changedContext) {
-      triggers.push("selection");
+      triggers.push(PANEL_READ_TRIGGER.selection);
     }
 
     for (const read of this.definition.reads) {
@@ -178,7 +191,7 @@ export class CustomPanelRuntime {
   /** Whether a field can edit local values; results, row selection and observations are immutable here. */
   fieldEditable(id: string): boolean {
     const field = this.definition.fields.find((field) => field.id === id);
-    if (!field || this.disposed || field.binding[0] !== "values" || field.binding.length < 2) {
+    if (!field || this.disposed || field.binding[0] !== PANEL_STATE_FIELD.values || field.binding.length < 2) {
       return false;
     }
 
@@ -188,7 +201,7 @@ export class CustomPanelRuntime {
       !readInspectorPath(this.state(), field.binding).error &&
       isFieldVisible(field, this.definition.fields, context, this.state(), this.providers.metadataHints) &&
       isFieldEnabled(field, this.definition.fields, context, this.state(), this.providers.metadataHints) &&
-      !hasMetadata(field, "DisplayAsString")
+      !hasMetadata(field, METADATA_NAMES.DisplayAsString)
     );
   }
 
@@ -210,7 +223,7 @@ export class CustomPanelRuntime {
   resetField(id: string): void {
     const field = this.definition.fields.find((field) => field.id === id);
     if (field && this.fieldEditable(id)) {
-      this.editInputs(field, field.defaultValue, !Object.hasOwn(field, "defaultValue"));
+      this.editInputs(field, field.defaultValue, !Object.hasOwn(field, FIELD_PROPERTY.defaultValue));
     }
   }
 
@@ -245,7 +258,7 @@ export class CustomPanelRuntime {
       !read ||
       this.disposed ||
       !this.visible ||
-      (!read.refresh.includes("manual") && this.reads[id]?.status !== "error")
+      (!read.refresh.includes(PANEL_READ_TRIGGER.manual) && this.reads[id]?.status !== PANEL_OPERATION_STATUS.error)
     ) {
       return;
     }
@@ -290,7 +303,7 @@ export class CustomPanelRuntime {
     }
 
     this.pendingActions.set(id, pending);
-    put(this.actions, id, { status: "loading" });
+    put(this.actions, id, { status: PANEL_OPERATION_STATUS.loading });
     this.notify();
     try {
       const {
@@ -309,7 +322,7 @@ export class CustomPanelRuntime {
       this.finishAction(id, value, diagnostics, Boolean(candidate));
     } catch (failure) {
       if (this.accepts(pending) && this.pendingActions.get(id) === pending) {
-        put(this.actions, id, { status: "error", message: message(failure) });
+        put(this.actions, id, { status: PANEL_OPERATION_STATUS.error, message: message(failure) });
       }
     } finally {
       pending.request.retire();
@@ -330,7 +343,11 @@ export class CustomPanelRuntime {
     this.pendingActions.delete(id);
     put(this.results, id, cloneJson(value));
     put(this.actions, id, {
-      status: diagnostics?.some((item) => item.severity === "error") ? "error" : empty(value) ? "empty" : "success",
+      status: diagnostics?.some((item) => item.severity === DIAGNOSTIC_SEVERITY.error)
+        ? PANEL_OPERATION_STATUS.error
+        : empty(value)
+          ? PANEL_OPERATION_STATUS.empty
+          : PANEL_OPERATION_STATUS.success,
       ...(diagnostics?.length ? { diagnostics, message: diagnostics.map((item) => item.message).join("\n") } : {}),
     });
     this.pruneSelection();
@@ -343,9 +360,9 @@ export class CustomPanelRuntime {
 
   private applyActionDocument(action: PanelAction, candidate: EditorDocument): boolean {
     const outcome = this.model.propose(action.label, candidate);
-    if (outcome.kind === "rejected") {
+    if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
       put(this.actions, action.id, {
-        status: "error",
+        status: PANEL_OPERATION_STATUS.error,
         message: outcome.diagnostics.map((item) => item.message).join("\n") || "Action edit rejected.",
         diagnostics: outcome.diagnostics,
       });
@@ -353,9 +370,9 @@ export class CustomPanelRuntime {
     }
 
     const currentDefinition = this.model.snapshot.schema.panels.find(
-      (panel) => panel.kind === "custom" && panel.id === this.definition.id,
+      (panel) => panel.kind === PANEL_KIND.custom && panel.id === this.definition.id,
     );
-    if (!currentDefinition || currentDefinition.kind !== "custom") {
+    if (!currentDefinition || currentDefinition.kind !== PANEL_KIND.custom) {
       this.retire();
       this.callbacks.onDocumentChange();
       return false;
@@ -405,14 +422,14 @@ export class CustomPanelRuntime {
           continue;
         }
 
-        if (dependent.readOnly || dependent.binding[0] !== "values" || dependent.binding.length < 2) {
+        if (dependent.readOnly || dependent.binding[0] !== PANEL_STATE_FIELD.values || dependent.binding.length < 2) {
           throw new Error("Dependent panel inputs must be writable.");
         }
 
         writePath(
           state,
           dependent.binding,
-          Object.hasOwn(dependent, "defaultValue") ? dependent.defaultValue : undefined,
+          Object.hasOwn(dependent, FIELD_PROPERTY.defaultValue) ? dependent.defaultValue : undefined,
         );
       }
 
@@ -428,7 +445,7 @@ export class CustomPanelRuntime {
   private changedInputs(): void {
     for (const [id, pending] of this.pendingActions) {
       pending.request.retire();
-      put(this.actions, id, { status: "idle" });
+      put(this.actions, id, { status: PANEL_OPERATION_STATUS.idle });
     }
 
     this.pendingActions.clear();
@@ -453,7 +470,7 @@ export class CustomPanelRuntime {
       this.pendingReads.delete(read.id);
       delete this.results[read.id];
       put(this.reads, read.id, {
-        status: request.found ? "idle" : "waiting",
+        status: request.found ? PANEL_OPERATION_STATUS.idle : PANEL_OPERATION_STATUS.waiting,
         ...(!request.found ? { message: "Waiting for required values." } : {}),
       });
       if (!request.found && this.armedReads.has(read.id)) {
@@ -462,7 +479,7 @@ export class CustomPanelRuntime {
 
       if (
         this.visible &&
-        (read.refresh.includes("input") || (this.armedReads.has(read.id) && this.suspendedReads.has(read.id)))
+        (read.refresh.includes(PANEL_READ_TRIGGER.input) || (this.armedReads.has(read.id) && this.suspendedReads.has(read.id)))
       ) {
         void this.startRead(read);
       }
@@ -483,7 +500,7 @@ export class CustomPanelRuntime {
     this.suspendedReads.delete(read.id);
     this.readRequests.set(read.id, pending);
     this.pendingReads.set(read.id, pending);
-    put(this.reads, read.id, { status: "loading" });
+    put(this.reads, read.id, { status: PANEL_OPERATION_STATUS.loading });
     this.notify();
     try {
       const value = await this.services.read(pending.call, pending.request.signal);
@@ -492,13 +509,13 @@ export class CustomPanelRuntime {
       }
 
       put(this.results, read.id, value);
-      put(this.reads, read.id, { status: empty(value) ? "empty" : "success" });
+      put(this.reads, read.id, { status: empty(value) ? PANEL_OPERATION_STATUS.empty : PANEL_OPERATION_STATUS.success });
       this.pruneSelection();
       this.retireChangedBindings();
       this.resumeWaiting();
     } catch (failure) {
       if (this.accepts(pending) && this.pendingReads.get(read.id) === pending) {
-        put(this.reads, read.id, { status: "error", message: message(failure) });
+        put(this.reads, read.id, { status: PANEL_OPERATION_STATUS.error, message: message(failure) });
       }
     } finally {
       pending.request.retire();
@@ -521,9 +538,9 @@ export class CustomPanelRuntime {
     delete this.results[read.id];
     this.pruneSelection();
     this.retireChangedBindings();
-    if (!operation || operation.effect !== "read") {
+    if (!operation || operation.effect !== OPERATION_EFFECT.read) {
       put(this.reads, read.id, {
-        status: "unavailable",
+        status: PANEL_OPERATION_STATUS.unavailable,
         message: "Automatic reads require a declared read operation.",
       });
       this.notify();
@@ -531,7 +548,7 @@ export class CustomPanelRuntime {
     }
 
     if (!this.services.canRead) {
-      put(this.reads, read.id, { status: "unavailable", message: "No operation provider is available." });
+      put(this.reads, read.id, { status: PANEL_OPERATION_STATUS.unavailable, message: "No operation provider is available." });
       this.notify();
       return;
     }
@@ -539,7 +556,7 @@ export class CustomPanelRuntime {
     const pending = this.capture(read.operation);
     if (!pending) {
       this.suspendedReads.add(read.id);
-      put(this.reads, read.id, { status: "waiting", message: "Waiting for required values." });
+      put(this.reads, read.id, { status: PANEL_OPERATION_STATUS.waiting, message: "Waiting for required values." });
       this.notify();
       return;
     }
@@ -587,7 +604,7 @@ export class CustomPanelRuntime {
         const resolved = resolveInspectorBinding(previous.operation.request, this.context);
         if (Object.hasOwn(this.results, id) && (!resolved.found || !equalJson(resolved.value, previous.call.request))) {
           delete this.results[id];
-          put(this.reads, id, { status: "waiting", message: "Request inputs changed." });
+          put(this.reads, id, { status: PANEL_OPERATION_STATUS.waiting, message: "Request inputs changed." });
           removed = true;
           if (!resolved.found && this.armedReads.has(id)) {
             this.suspendedReads.add(id);
@@ -602,7 +619,7 @@ export class CustomPanelRuntime {
       if (!this.accepts(pending)) {
         pending.request.retire();
         this.pendingReads.delete(id);
-        put(this.reads, id, { status: "waiting", message: "Request inputs changed." });
+        put(this.reads, id, { status: PANEL_OPERATION_STATUS.waiting, message: "Request inputs changed." });
         if (!resolveInspectorBinding(pending.operation.request, this.context).found && this.armedReads.has(id)) {
           this.suspendedReads.add(id);
         }
@@ -613,7 +630,7 @@ export class CustomPanelRuntime {
       if (!this.accepts(pending)) {
         pending.request.retire();
         this.pendingActions.delete(id);
-        put(this.actions, id, { status: "idle" });
+        put(this.actions, id, { status: PANEL_OPERATION_STATUS.idle });
       }
     }
   }
@@ -621,7 +638,7 @@ export class CustomPanelRuntime {
   private retireReads(): void {
     for (const [id, pending] of this.pendingReads) {
       pending.request.retire();
-      put(this.reads, id, { status: "idle" });
+      put(this.reads, id, { status: PANEL_OPERATION_STATUS.idle });
     }
 
     this.pendingReads.clear();
@@ -631,7 +648,7 @@ export class CustomPanelRuntime {
     this.retireReads();
     for (const [id, pending] of this.pendingActions) {
       pending.request.retire();
-      put(this.actions, id, { status: "idle" });
+      put(this.actions, id, { status: PANEL_OPERATION_STATUS.idle });
     }
 
     this.pendingActions.clear();
@@ -641,11 +658,11 @@ export class CustomPanelRuntime {
     if (!preserveAccepted) {
       this.readRequests.clear();
       for (const id of Object.keys(this.reads)) {
-        put(this.reads, id, { status: "idle" });
+        put(this.reads, id, { status: PANEL_OPERATION_STATUS.idle });
       }
 
       for (const id of Object.keys(this.actions)) {
-        put(this.actions, id, { status: "idle" });
+        put(this.actions, id, { status: PANEL_OPERATION_STATUS.idle });
       }
     }
   }
@@ -659,7 +676,7 @@ export class CustomPanelRuntime {
       if (
         this.armedReads.has(read.id) &&
         this.suspendedReads.has(read.id) &&
-        this.reads[read.id]?.status === "waiting" &&
+        this.reads[read.id]?.status === PANEL_OPERATION_STATUS.waiting &&
         resolveInspectorBinding(read.operation.request, this.context).found
       ) {
         void this.startRead(read);
@@ -671,11 +688,11 @@ export class CustomPanelRuntime {
     this.reads = own<PanelOperationStatus>();
     this.actions = own<PanelOperationStatus>();
     for (const read of this.definition.reads) {
-      put(this.reads, read.id, { status: "idle" });
+      put(this.reads, read.id, { status: PANEL_OPERATION_STATUS.idle });
     }
 
     for (const action of this.definition.actions) {
-      put(this.actions, action.id, { status: "idle" });
+      put(this.actions, action.id, { status: PANEL_OPERATION_STATUS.idle });
     }
 
     for (const list of this.definition.lists) {

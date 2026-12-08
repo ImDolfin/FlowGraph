@@ -1,6 +1,8 @@
 import type { EditorSelection } from "../../contracts/document.js";
 import type { GraphViewport } from "../types.js";
 
+const NAVIGATION_HISTORY_LIMIT = 30;
+
 export interface Navigation {
   readonly viewport: GraphViewport;
   readonly selection: EditorSelection;
@@ -11,7 +13,7 @@ export interface Navigation {
 export class NavigationHistory {
   readonly back: Navigation[] = [];
   readonly forward: Navigation[] = [];
-  constructor(private readonly limit = 30) {}
+  constructor(private readonly limit: number = NAVIGATION_HISTORY_LIMIT) {}
 
   record(current: Navigation): void {
     if (JSON.stringify(this.back.at(-1)) !== JSON.stringify(current)) {

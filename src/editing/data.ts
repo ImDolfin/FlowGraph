@@ -1,11 +1,22 @@
-import type { EditorDocument, EditorSelection, ElementTarget } from "../contracts/document.js";
+import {
+  AUTHORED_PROPERTY,
+  ELEMENT_KIND,
+  type EditorDocument,
+  type EditorSelection,
+  type ElementTarget,
+  type IdentifiedElementKind,
+} from "../contracts/document.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import { cloneJson, serializeContract } from "../contracts/serialization.js";
 import { equalJson as equal } from "../bindings/json-path.js";
 import { isOwnedFrozen } from "../core/immutable.js";
-import { FlowGraphError } from "../contracts/error.js";
-import { isSupportedWireVersion } from "../contracts/version.js";
+import { FLOW_GRAPH_ERROR_CODES, FlowGraphError } from "../contracts/error.js";
+import { CONTRACT_KIND, isSupportedWireVersion } from "../contracts/version.js";
 export { equalJson as equal, readPath as lookup, writePath as write } from "../bindings/json-path.js";
+
+const ELEMENT_KINDS: readonly unknown[] = Object.values(ELEMENT_KIND);
+const ELEMENT_ID_SEPARATOR = ":";
+const UNKNOWN_SELECTION_KIND_MESSAGE = "Unknown selection target kind.";
 
 export type Mutable<T> = T extends readonly (infer U)[]
   ? Mutable<U>[]
@@ -17,6 +28,15 @@ export function clone<T>(value: T): Mutable<T> {
   return cloneJson(value) as Mutable<T>;
 }
 
+/** Builds the lookup key for an identified graph element.
+ * @param kind Element kind.
+ * @param id Element identity.
+ * @returns The kind-qualified element key.
+ */
+export function elementIdentityKey(kind: IdentifiedElementKind, id: string): string {
+  return `${kind}${ELEMENT_ID_SEPARATOR}${id}`;
+}
+
 export function allElements(document: EditorDocument): readonly { readonly id: string }[] {
   return [
     ...document.nodes,
@@ -25,9 +45,17 @@ export function allElements(document: EditorDocument): readonly { readonly id: s
   ];
 }
 
+/** Checks a target kind before looking up its authored element.
+ * @param kind Candidate kind.
+ * @returns Whether the kind can address an authored element.
+ */
+export function isElementKind(kind: unknown): kind is ElementTarget["kind"] {
+  return ELEMENT_KINDS.includes(kind);
+}
+
 export function targetExists(document: EditorDocument, target: ElementTarget): boolean {
-  if (!["document", "node", "connection", "block"].includes(target.kind)) {
-    throw new FlowGraphError("unknown-target", "Unknown selection target kind.");
+  if (!isElementKind(target.kind)) {
+    throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownTarget, UNKNOWN_SELECTION_KIND_MESSAGE);
   }
 
   return targetsFor(document).has(targetKey(target));
@@ -37,8 +65,8 @@ export function selectionFor(document: EditorDocument, selection: EditorSelectio
   const available = targetsFor(document),
     seen = new Set<string>();
   const targets = selection.targets.filter((target) => {
-    if (!["document", "node", "connection", "block"].includes(target.kind)) {
-      throw new FlowGraphError("unknown-target", "Unknown selection target kind.");
+    if (!isElementKind(target.kind)) {
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownTarget, UNKNOWN_SELECTION_KIND_MESSAGE);
     }
 
     const key = targetKey(target);
@@ -61,16 +89,16 @@ function targetsFor(document: EditorDocument): ReadonlySet<string> {
     return cached;
   }
 
-  const keys = new Set(["document"]);
+  const keys = new Set<string>([ELEMENT_KIND.document]);
   for (const [kind, owners] of [
-    ["node", document.nodes],
-    ["connection", document.connections],
+    [ELEMENT_KIND.node, document.nodes],
+    [ELEMENT_KIND.connection, document.connections],
   ] as const) {
     for (const owner of owners) {
-      keys.add(`${kind}:${owner.id}`);
+      keys.add(elementIdentityKey(kind, owner.id));
       for (const blocks of Object.values(owner.blocks)) {
         for (const block of blocks) {
-          keys.add(`block:${block.id}`);
+          keys.add(elementIdentityKey(ELEMENT_KIND.block, block.id));
         }
       }
     }
@@ -83,7 +111,7 @@ function targetsFor(document: EditorDocument): ReadonlySet<string> {
   return keys;
 }
 function targetKey(target: ElementTarget): string {
-  return target.kind === "document" ? "document" : `${target.kind}:${target.id}`;
+  return target.kind === ELEMENT_KIND.document ? ELEMENT_KIND.document : elementIdentityKey(target.kind, target.id);
 }
 
 export function checkState(schema: EditorSchema, document: EditorDocument, validatedJson = false): void {
@@ -119,13 +147,16 @@ function checkJsonState(schema: EditorSchema, document: EditorDocument, validate
       throw new TypeError("Invalid contract envelope.");
     }
   } catch (error) {
-    throw new FlowGraphError("invalid-state", error instanceof Error ? error.message : "Invalid contract data.");
+    throw new FlowGraphError(
+      FLOW_GRAPH_ERROR_CODES.invalidState,
+      error instanceof Error ? error.message : "Invalid contract data.",
+    );
   }
 }
 
 function checkGraphStructure(schema: EditorSchema, document: EditorDocument): void {
-  if (schema.kind !== "schema" || document.kind !== "document" || document.schemaId !== schema.id) {
-    throw new FlowGraphError("invalid-state", "Document and schema identities must match.");
+  if (schema.kind !== CONTRACT_KIND.schema || document.kind !== CONTRACT_KIND.document || document.schemaId !== schema.id) {
+    throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Document and schema identities must match.");
   }
 
   if (
@@ -135,19 +166,19 @@ function checkGraphStructure(schema: EditorSchema, document: EditorDocument): vo
     !Array.isArray(schema.blocks) ||
     !Array.isArray(schema.connections)
   ) {
-    throw new FlowGraphError("invalid-state", "Invalid graph structure.");
+    throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Invalid graph structure.");
   }
 }
 
 function checkBlockSlots(document: EditorDocument): void {
   for (const owner of [...document.nodes, ...document.connections]) {
     if (!owner.blocks || Array.isArray(owner.blocks) || typeof owner.blocks !== "object") {
-      throw new FlowGraphError("invalid-state", "Element block slots must be objects.");
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Element block slots must be objects.");
     }
 
     for (const blocks of Object.values(owner.blocks)) {
       if (!Array.isArray(blocks)) {
-        throw new FlowGraphError("invalid-state", "Block slots must contain arrays.");
+        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Block slots must contain arrays.");
       }
     }
   }
@@ -157,7 +188,10 @@ function checkElementValues(document: EditorDocument): void {
   const ids = new Set<string>();
   for (const element of allElements(document)) {
     if (typeof element.id !== "string" || !element.id || ids.has(element.id)) {
-      throw new FlowGraphError("invalid-identity", "Element IDs must be nonempty and unique across the document.");
+      throw new FlowGraphError(
+        FLOW_GRAPH_ERROR_CODES.invalidIdentity,
+        "Element IDs must be nonempty and unique across the document.",
+      );
     }
 
     ids.add(element.id);
@@ -169,14 +203,14 @@ function checkElementValues(document: EditorDocument): void {
       typeof typed.values !== "object" ||
       Array.isArray(typed.values)
     ) {
-      throw new FlowGraphError("invalid-state", "Elements need a type and an object of authored values.");
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Elements need a type and an object of authored values.");
     }
   }
 }
 
 function checkDocumentValues(document: EditorDocument): void {
   if (document.values === null || typeof document.values !== "object" || Array.isArray(document.values)) {
-    throw new FlowGraphError("invalid-state", "Document values must be an object.");
+    throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Document values must be an object.");
   }
 }
 
@@ -186,12 +220,12 @@ function checkPositions(document: EditorDocument): void {
       node.position !== null &&
       (typeof node.position !== "object" || typeof node.position.x !== "number" || typeof node.position.y !== "number")
     ) {
-      throw new FlowGraphError("invalid-state", "Node positions must be null or numeric points.");
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Node positions must be null or numeric points.");
     }
   }
 
   for (const connection of document.connections) {
-    if (!Object.hasOwn(connection, "position") || connection.position === null) {
+    if (!Object.hasOwn(connection, AUTHORED_PROPERTY.position) || connection.position === null) {
       continue;
     }
 
@@ -199,14 +233,17 @@ function checkPositions(document: EditorDocument): void {
     if (
       typeof position !== "object" ||
       Array.isArray(position) ||
-      !Object.hasOwn(position, "x") ||
-      !Object.hasOwn(position, "y") ||
+      !Object.hasOwn(position, AUTHORED_PROPERTY.x) ||
+      !Object.hasOwn(position, AUTHORED_PROPERTY.y) ||
       typeof position.x !== "number" ||
       !Number.isFinite(position.x) ||
       typeof position.y !== "number" ||
       !Number.isFinite(position.y)
     ) {
-      throw new FlowGraphError("invalid-state", "Connection positions must be absent, null or finite numeric points.");
+      throw new FlowGraphError(
+        FLOW_GRAPH_ERROR_CODES.invalidState,
+        "Connection positions must be absent, null or finite numeric points.",
+      );
     }
   }
 }
@@ -215,7 +252,7 @@ function checkEndpoints(document: EditorDocument): void {
   for (const connection of document.connections) {
     for (const endpoint of [connection.source, connection.target]) {
       if (!endpoint || typeof endpoint.nodeId !== "string" || typeof endpoint.portId !== "string") {
-        throw new FlowGraphError("invalid-state", "Connections need node and port references.");
+        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Connections need node and port references.");
       }
     }
   }

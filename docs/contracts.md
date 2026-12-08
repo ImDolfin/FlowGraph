@@ -10,6 +10,8 @@
 - Schema `revision`, document `schemaRevision` and persistence `revision` are opaque application strings. They are separate from package versions, wire versions and local editor change IDs.
 - Integrations translate their own source model and retain its persistence rules. Observations and panel request state never become authored document values.
 
+TypeScript integrations can import `CONTRACT_KIND`, `ELEMENT_KIND`, `BINDING_SOURCE`, `PANEL_ROLE`, and `FIELD_CONTROL` from `@flowgraph/editor/contracts`. Use the constant for the declared property, such as `CONTRACT_KIND.document` for an envelope or `ELEMENT_KIND.document` for a selection target. The constants produce the existing JSON values.
+
 ## Identity, rules and preservation
 
 `ConnectionDocument.position` optionally stores the link nodule's world-space center as a finite `{ x, y }` point. Omission or `null` keeps automatic placement. Both curved and orthogonal connections pass through that center. The saved center is independent of viewport and connection style. The editor preserves extra JSON members in position objects. Existing documents do not acquire positions until an explicit edit or creation default supplies them.

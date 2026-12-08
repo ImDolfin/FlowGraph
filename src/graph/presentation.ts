@@ -1,13 +1,15 @@
-import type {
-  BlockDocument,
-  ConnectionDocument,
-  EditorSelection,
-  ElementTarget,
-  NodeDocument,
+import {
+  AUTHORED_PROPERTY,
+  ELEMENT_KIND,
+  type BlockDocument,
+  type ConnectionDocument,
+  type EditorSelection,
+  type ElementTarget,
+  type NodeDocument,
 } from "../contracts/document.js";
-import type { FieldSchema } from "../contracts/fields.js";
+import { OPTION_SOURCE_KIND, type FieldSchema } from "../contracts/fields.js";
 import type { JsonPath, JsonValue } from "../contracts/json.js";
-import type { Annotation, Diagnostic } from "../contracts/providers.js";
+import { DIAGNOSTIC_SEVERITY, FEEDBACK_TONE, type Annotation, type Diagnostic } from "../contracts/providers.js";
 import type { EditorSchema, NodeSchema } from "../contracts/schema.js";
 import { equalJson, readPath } from "../bindings/json-path.js";
 
@@ -28,17 +30,28 @@ export interface NodePresentation {
 
 /** A detached annotation/diagnostic projection for one stable identity. */
 export interface GraphFeedback {
-  readonly tone: "neutral" | "info" | "success" | "warning" | "error";
+  readonly tone: (typeof FEEDBACK_TONE)[keyof typeof FEEDBACK_TONE];
   readonly labels: readonly string[];
 }
 
 /** Collision-free feedback key for a stable authored target. */
 export function feedbackKey(target: ElementTarget): string {
-  return JSON.stringify(target.kind === "document" ? ["document"] : [target.kind, target.id]);
+  return JSON.stringify(target.kind === ELEMENT_KIND.document ? [ELEMENT_KIND.document] : [target.kind, target.id]);
 }
 
-const neutralFeedback: GraphFeedback = Object.freeze({ tone: "neutral", labels: Object.freeze([]) });
-const feedbackRanks = { neutral: 0, info: 1, success: 2, warning: 3, error: 4 } as const;
+const neutralFeedback: GraphFeedback = Object.freeze({ tone: FEEDBACK_TONE.neutral, labels: Object.freeze([]) });
+const feedbackRanks = {
+  [FEEDBACK_TONE.neutral]: 0,
+  [FEEDBACK_TONE.info]: 1,
+  [FEEDBACK_TONE.success]: 2,
+  [FEEDBACK_TONE.warning]: 3,
+  [FEEDBACK_TONE.error]: 4,
+} as const;
+const PRESENTATION_TEXT_LIMIT = 180;
+const TRUNCATION_ELLIPSIS = "…";
+
+/** Default number of visible block rows in a card summary. */
+export const GRAPH_VISIBLE_BLOCK_LIMIT = 2;
 
 /** Indexes a full detached feedback frame once, retaining annotation-before-diagnostic label order. */
 export function indexFeedback(
@@ -50,7 +63,7 @@ export function indexFeedback(
     const key = feedbackKey(target);
     let value = index.get(key);
     if (!value) {
-      index.set(key, (value = { tone: "neutral", labels: [] }));
+      index.set(key, (value = { tone: FEEDBACK_TONE.neutral, labels: [] }));
     }
 
     if (feedbackRanks[tone] > feedbackRanks[value.tone]) {
@@ -63,11 +76,11 @@ export function indexFeedback(
   };
 
   for (const annotation of annotations) {
-    append(annotation.target, annotation.tone ?? "neutral", annotation.label);
+    append(annotation.target, annotation.tone ?? FEEDBACK_TONE.neutral, annotation.label);
   }
 
   for (const diagnostic of diagnostics) {
-    append(diagnostic.target ?? { kind: "document" }, diagnostic.severity, diagnostic.message, true);
+    append(diagnostic.target ?? { kind: ELEMENT_KIND.document }, diagnostic.severity, diagnostic.message, true);
   }
 
   return index;
@@ -83,7 +96,7 @@ export function presentationValue(entity: unknown, path: JsonPath): JsonValue | 
 }
 
 function text(value: unknown): string {
-  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, PRESENTATION_TEXT_LIMIT) : "";
 }
 
 function badgeText(value: JsonValue | undefined, field: FieldSchema | undefined): string {
@@ -91,7 +104,7 @@ function badgeText(value: JsonValue | undefined, field: FieldSchema | undefined)
     return "";
   }
 
-  if (field?.options?.kind === "static") {
+  if (field?.options?.kind === OPTION_SOURCE_KIND.static) {
     const option = field.options.items.find((item) => equalJson(item.value, value));
     if (option) {
       return option.label;
@@ -141,7 +154,7 @@ export function nodePresentation(node: NodeDocument, definition: NodeSchema | un
 export function blockSummary(
   blocks: readonly BlockDocument[],
   schema: EditorSchema,
-  limit = 2,
+  limit: number = GRAPH_VISIBLE_BLOCK_LIMIT,
 ): { entries: readonly { id: string; label: string }[]; overflowCount: number; fullText: string } {
   const entries = blocks.map((block) => ({
     id: block.id,
@@ -174,7 +187,7 @@ export function fitGraphText(value: string, maximumWidth: number, measure: (valu
     return value;
   }
 
-  if (measure("…") > maximumWidth) {
+  if (measure(TRUNCATION_ELLIPSIS) > maximumWidth) {
     return "";
   }
 
@@ -183,14 +196,14 @@ export function fitGraphText(value: string, maximumWidth: number, measure: (valu
     high = characters.length;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    if (measure(characters.slice(0, middle).join("") + "…") <= maximumWidth) {
+    if (measure(characters.slice(0, middle).join("") + TRUNCATION_ELLIPSIS) <= maximumWidth) {
       low = middle;
     } else {
       high = middle - 1;
     }
   }
 
-  return characters.slice(0, low).join("") + "…";
+  return characters.slice(0, low).join("") + TRUNCATION_ELLIPSIS;
 }
 
 /** Compares stable selection targets without treating IDs as selectors. */
@@ -198,7 +211,7 @@ export function selected(selection: EditorSelection, target: ElementTarget): boo
   return selection.targets.some(
     (candidate) =>
       candidate.kind === target.kind &&
-      (target.kind === "document" || ("id" in candidate && candidate.id === target.id)),
+      (target.kind === ELEMENT_KIND.document || (AUTHORED_PROPERTY.id in candidate && candidate.id === target.id)),
   );
 }
 
@@ -215,19 +228,18 @@ export function feedbackFor(
 
   const same = (candidate: ElementTarget | undefined) =>
     candidate?.kind === target.kind &&
-    (target.kind === "document" || ("id" in candidate && candidate.id === target.id));
+    (target.kind === ELEMENT_KIND.document || (AUTHORED_PROPERTY.id in candidate && candidate.id === target.id));
   const matches = annotations.filter((annotation) => same(annotation.target));
   const issues = diagnostics.filter(
-    (diagnostic) => same(diagnostic.target) || (target.kind === "document" && diagnostic.target === undefined),
+    (diagnostic) => same(diagnostic.target) || (target.kind === ELEMENT_KIND.document && diagnostic.target === undefined),
   );
 
-  const ranks = { neutral: 0, info: 1, success: 2, warning: 3, error: 4 } as const;
-  let tone: GraphFeedback["tone"] = "neutral";
+  let tone: GraphFeedback["tone"] = FEEDBACK_TONE.neutral;
   for (const candidate of [
-    ...matches.map((annotation) => annotation.tone ?? "neutral"),
-    ...issues.map((issue) => (issue.severity === "warning" ? "warning" : issue.severity)),
+    ...matches.map((annotation) => annotation.tone ?? FEEDBACK_TONE.neutral),
+    ...issues.map((issue) => (issue.severity === DIAGNOSTIC_SEVERITY.warning ? FEEDBACK_TONE.warning : issue.severity)),
   ]) {
-    if (ranks[candidate] > ranks[tone]) {
+    if (feedbackRanks[candidate] > feedbackRanks[tone]) {
       tone = candidate;
     }
   }

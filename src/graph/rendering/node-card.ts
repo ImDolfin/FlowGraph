@@ -1,6 +1,8 @@
-import type { EditorSelection, NodeDocument, Point } from "../../contracts/document.js";
-import type { BlockSlotSchema, EditorSchema, NodeSchema } from "../../contracts/schema.js";
+import { ARIA_ATTRIBUTE, ARIA_ROLE, DOM_EVENT, HTML_TAG, INPUT_TYPE, TAB_INDEX } from "../../ui/runtime-values.js";
+import { ELEMENT_KIND, type EditorSelection, type NodeDocument, type Point } from "../../contracts/document.js";
+import { PORT_DIRECTION, type BlockSlotSchema, type EditorSchema, type NodeSchema } from "../../contracts/schema.js";
 import {
+  GRAPH_VISIBLE_BLOCK_LIMIT,
   feedbackFor,
   nodePresentation,
   presentationValue,
@@ -8,11 +10,13 @@ import {
   type NodePresentation,
   type GraphBadge,
 } from "../presentation.js";
+import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES, GRAPH_STYLE_PROPERTIES } from "../dom-hooks.js";
 import { BlockSlots } from "./block-slots.js";
 import { orderChildren, setText } from "./dom.js";
 import type { GraphRenderView, RenderPort } from "./types.js";
 import { getSchemaIndex } from "../../core/indexes.js";
 
+const VISIBLE_BADGE_LIMIT = 2;
 const labelGraphemes =
   typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined;
 
@@ -65,26 +69,26 @@ export class NodeCard {
     private readonly onLabelPresentationChange?: () => void,
   ) {
     this.expandedPorts = portsExpanded;
-    this.element = document.createElement("article");
-    this.element.className = "fg-node";
-    this.element.dataset.nodeId = id;
+    this.element = document.createElement(HTML_TAG.article);
+    this.element.className = GRAPH_DOM_CLASSES.node;
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.nodeId, id);
     this.element.dataset.graphNode = "";
-    this.element.tabIndex = 0;
-    this.element.setAttribute("role", "group");
-    this.element.dataset.portsExpanded = String(portsExpanded);
+    this.element.tabIndex = TAB_INDEX.inOrder;
+    this.element.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.group);
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.portsExpanded, String(portsExpanded));
 
-    const header = document.createElement("header");
-    header.className = "fg-node-header";
-    const titleStack = document.createElement("div");
-    titleStack.className = "fg-node-title";
-    const titleLine = document.createElement("div");
-    titleLine.className = "fg-node-title-line";
-    this.title = document.createElement("strong");
+    const header = document.createElement(HTML_TAG.header);
+    header.className = GRAPH_DOM_CLASSES.nodeHeader;
+    const titleStack = document.createElement(HTML_TAG.div);
+    titleStack.className = GRAPH_DOM_CLASSES.nodeTitle;
+    const titleLine = document.createElement(HTML_TAG.div);
+    titleLine.className = GRAPH_DOM_CLASSES.nodeTitleLine;
+    this.title = document.createElement(HTML_TAG.strong);
     this.title.dataset.nodeTitle = "";
-    this.identity = document.createElement("span");
-    this.identity.className = "fg-node-identity";
-    this.feedbackDot = document.createElement("span");
-    this.feedbackDot.className = "fg-node-feedback-dot";
+    this.identity = document.createElement(HTML_TAG.span);
+    this.identity.className = GRAPH_DOM_CLASSES.nodeIdentity;
+    this.feedbackDot = document.createElement(HTML_TAG.span);
+    this.feedbackDot.className = GRAPH_DOM_CLASSES.nodeFeedbackDot;
     this.feedbackDot.hidden = true;
     const content = this.createContentElements();
     this.subtitle = content.subtitle;
@@ -97,11 +101,11 @@ export class NodeCard {
     titleLine.append(this.feedbackDot, this.title, this.portLabelsToggle);
     titleStack.append(titleLine, this.identity);
     header.append(titleStack);
-    this.body = document.createElement("div");
-    this.body.className = "fg-node-body";
-    this.slots = new BlockSlots(document, { kind: "node", id });
-    this.main = document.createElement("div");
-    this.main.className = "fg-node-main";
+    this.body = document.createElement(HTML_TAG.div);
+    this.body.className = GRAPH_DOM_CLASSES.nodeBody;
+    this.slots = new BlockSlots(document, { kind: ELEMENT_KIND.node, id });
+    this.main = document.createElement(HTML_TAG.div);
+    this.main.className = GRAPH_DOM_CLASSES.nodeMain;
     this.main.append(this.badges, this.slots.element, this.blockOverflow, this.subtitle);
     this.body.append(this.inputs, this.main, this.outputs);
     this.element.append(header, this.body, this.feedback);
@@ -110,8 +114,8 @@ export class NodeCard {
   /** Expands or folds every port label while retaining all keyed port buttons. */
   togglePorts(): void {
     this.expandedPorts = !this.expandedPorts;
-    this.element.dataset.portsExpanded = String(this.expandedPorts);
-    this.portLabelsToggle.setAttribute("aria-expanded", String(this.expandedPorts));
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.portsExpanded, String(this.expandedPorts));
+    this.portLabelsToggle.setAttribute(ARIA_ATTRIBUTE.expanded, String(this.expandedPorts));
     this.portLabelsToggle.textContent = this.expandedPorts ? "▾" : "▸";
     this.updateToggleLabel();
     this.notifyLayoutChange();
@@ -141,32 +145,32 @@ export class NodeCard {
   }
 
   private createContentElements() {
-    const subtitle = this.document.createElement("div");
-    subtitle.className = "fg-node-subtitle";
+    const subtitle = this.document.createElement(HTML_TAG.div);
+    subtitle.className = GRAPH_DOM_CLASSES.nodeSubtitle;
     subtitle.dataset.nodeSubtitle = "";
-    const badges = this.document.createElement("div");
-    badges.className = "fg-node-badges";
-    const blockOverflow = this.document.createElement("small");
-    blockOverflow.className = "fg-node-block-overflow";
+    const badges = this.document.createElement(HTML_TAG.div);
+    badges.className = GRAPH_DOM_CLASSES.nodeBadges;
+    const blockOverflow = this.document.createElement(HTML_TAG.small);
+    blockOverflow.className = GRAPH_DOM_CLASSES.nodeBlockOverflow;
     blockOverflow.dataset.blockOverflow = "";
-    const feedback = this.document.createElement("div");
-    feedback.className = "fg-node-feedback";
-    const inputs = this.document.createElement("div");
-    inputs.className = "fg-inputs";
-    const outputs = this.document.createElement("div");
-    outputs.className = "fg-outputs";
+    const feedback = this.document.createElement(HTML_TAG.div);
+    feedback.className = GRAPH_DOM_CLASSES.nodeFeedback;
+    const inputs = this.document.createElement(HTML_TAG.div);
+    inputs.className = GRAPH_DOM_CLASSES.inputs;
+    const outputs = this.document.createElement(HTML_TAG.div);
+    outputs.className = GRAPH_DOM_CLASSES.outputs;
 
     return { subtitle, badges, blockOverflow, feedback, inputs, outputs };
   }
 
   private createPortToggle(portsExpanded: boolean): HTMLButtonElement {
-    const toggle = this.document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "fg-port-label-toggle";
+    const toggle = this.document.createElement(HTML_TAG.button);
+    toggle.type = INPUT_TYPE.button;
+    toggle.className = GRAPH_DOM_CLASSES.portLabelToggle;
     toggle.dataset.nodePortToggle = "";
-    toggle.setAttribute("aria-expanded", String(portsExpanded));
+    toggle.setAttribute(ARIA_ATTRIBUTE.expanded, String(portsExpanded));
     toggle.textContent = portsExpanded ? "▾" : "▸";
-    toggle.addEventListener("click", (event) => {
+    toggle.addEventListener(DOM_EVENT.click, (event) => {
       event.stopPropagation();
       this.togglePorts();
     });
@@ -205,18 +209,18 @@ export class NodeCard {
       display.badges.length > 0 ||
       Object.values(node.blocks).some((blocks) => blocks.length > 0);
     this.main.hidden = !hasContent && display.badges.length === 0;
-    const outputCount = ports.filter((port) => port.direction === "output").length;
-    this.element.classList.toggle("fg-node--compact", !hasContent);
-    this.element.classList.toggle("fg-node--terminal", !hasContent && outputCount === 0);
-    this.body.classList.toggle("fg-node-body--no-outputs", outputCount === 0);
+    const outputCount = ports.filter((port) => port.direction === PORT_DIRECTION.output).length;
+    this.element.classList.toggle(GRAPH_DOM_CLASSES.compactNode, !hasContent);
+    this.element.classList.toggle(GRAPH_DOM_CLASSES.terminalNode, !hasContent && outputCount === 0);
+    this.body.classList.toggle(GRAPH_DOM_CLASSES.nodeWithoutOutputs, outputCount === 0);
     this.outputs.hidden = outputCount === 0;
-    this.inputs.hidden = !ports.some((port) => port.direction === "input");
+    this.inputs.hidden = !ports.some((port) => port.direction === PORT_DIRECTION.input);
     this.portLabelsToggle.hidden = ports.length === 0;
     this.updateToggleLabel();
-    this.body.classList.toggle("fg-node-body--no-inputs", this.inputs.hidden);
+    this.body.classList.toggle(GRAPH_DOM_CLASSES.nodeWithoutInputs, this.inputs.hidden);
 
-    this.element.setAttribute("aria-label", `Node ${display.title}`);
-    this.element.dataset.unsupported = String(!definition);
+    this.element.setAttribute(ARIA_ATTRIBUTE.label, `Node ${display.title}`);
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.unsupported, String(!definition));
   }
 
   private updateState(
@@ -227,51 +231,52 @@ export class NodeCard {
   ): void {
     const primary = selection.primary;
     const ownsPrimaryBlock =
-      primary?.kind === "block" &&
+      primary?.kind === ELEMENT_KIND.block &&
       Object.values(node.blocks).some((blocks) => blocks.some((block) => block.id === primary.id));
     this.element.classList.toggle(
-      "is-selected",
+      GRAPH_DOM_CLASSES.selected,
       primary
-        ? (primary.kind === "node" && primary.id === node.id) || ownsPrimaryBlock
-        : selected(selection, { kind: "node", id: node.id }),
+        ? (primary.kind === ELEMENT_KIND.node && primary.id === node.id) || ownsPrimaryBlock
+        : selected(selection, { kind: ELEMENT_KIND.node, id: node.id }),
     );
-    this.element.classList.toggle("is-marked", view.markedNodeIds?.includes(node.id) ?? false);
+    this.element.classList.toggle(GRAPH_DOM_CLASSES.marked, view.markedNodeIds?.includes(node.id) ?? false);
 
-    this.element.classList.toggle("fg-node--colored", Boolean(display.color));
+    this.element.classList.toggle(GRAPH_DOM_CLASSES.coloredNode, Boolean(display.color));
     if (display.color) {
-      this.element.style.setProperty("--fg-node-accent", display.color);
+      this.element.style.setProperty(GRAPH_STYLE_PROPERTIES.nodeAccent, display.color);
     } else {
-      this.element.style.removeProperty("--fg-node-accent");
+      this.element.style.removeProperty(GRAPH_STYLE_PROPERTIES.nodeAccent);
     }
   }
 
   private updateBadges(badges: readonly GraphBadge[]): void {
-    const badgeLabels = badges.slice(0, 2);
-    while (this.badges.childElementCount > badgeLabels.length + (badges.length > 2 ? 1 : 0)) {
+    const badgeLabels = badges.slice(0, VISIBLE_BADGE_LIMIT);
+    const overflowCount = badges.length - badgeLabels.length;
+    while (this.badges.childElementCount > badgeLabels.length + (overflowCount > 0 ? 1 : 0)) {
       this.badges.lastElementChild!.remove();
     }
 
     badgeLabels.forEach((badge, index) => {
       let element = this.badges.children[index] as HTMLElement | undefined;
       if (!element) {
-        element = this.document.createElement("span");
+        element = this.document.createElement(HTML_TAG.span);
         this.badges.append(element);
       }
 
-      element.dataset.nodeBadge = "";
+      element.setAttribute(GRAPH_DOM_ATTRIBUTES.nodeBadge, "");
       setText(element, badge.label);
       element.title = badge.description;
     });
 
-    if (badges.length > 2) {
-      let overflow = this.badges.children[2] as HTMLElement | undefined;
+    if (overflowCount > 0) {
+      let overflow = this.badges.children[VISIBLE_BADGE_LIMIT] as HTMLElement | undefined;
       if (!overflow) {
-        overflow = this.document.createElement("span");
+        overflow = this.document.createElement(HTML_TAG.span);
         this.badges.append(overflow);
       }
 
-      overflow.removeAttribute("data-node-badge");
-      setText(overflow, `+${badges.length - 2} more`);
+      overflow.removeAttribute(GRAPH_DOM_ATTRIBUTES.nodeBadge);
+      setText(overflow, `+${overflowCount} more`);
       overflow.title = badges.map((badge) => badge.description).join(", ");
     }
 
@@ -285,20 +290,20 @@ export class NodeCard {
     slots: readonly BlockSlotSchema[],
     view: GraphRenderView,
   ): void {
-    const feedback = feedbackFor({ kind: "node", id: node.id }, view.annotations, view.diagnostics, view.feedback);
+    const feedback = feedbackFor({ kind: ELEMENT_KIND.node, id: node.id }, view.annotations, view.diagnostics, view.feedback);
     const { position: _position, ...content } = node;
     void _position;
     this.contentKey = JSON.stringify([content, definition, ports, slots, feedback]);
 
-    this.element.dataset.tone = feedback.tone;
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.tone, feedback.tone);
     this.feedback.hidden = feedback.labels.length === 0;
     setText(this.feedback, feedback.labels.join(" · "));
     this.feedback.title = feedback.labels.join(" · ");
 
     this.feedbackDot.hidden = feedback.labels.length === 0;
-    this.feedbackDot.dataset.tone = feedback.tone;
+    this.feedbackDot.setAttribute(GRAPH_DOM_ATTRIBUTES.tone, feedback.tone);
     this.feedbackDot.title = feedback.labels.join(" · ");
-    this.feedbackDot.setAttribute("aria-label", this.feedbackDot.title);
+    this.feedbackDot.setAttribute(ARIA_ATTRIBUTE.label, this.feedbackDot.title);
   }
 
   private prunePorts(ports: readonly RenderPort[]): void {
@@ -316,36 +321,36 @@ export class NodeCard {
   private portElement(port: RenderPort): HTMLButtonElement {
     let element = this.ports.get(port.id);
     if (!element) {
-      element = this.document.createElement("button");
-      element.type = "button";
-      element.className = "fg-port";
-      element.dataset.portId = port.id;
+      element = this.document.createElement(HTML_TAG.button);
+      element.type = INPUT_TYPE.button;
+      element.className = GRAPH_DOM_CLASSES.port;
+      element.setAttribute(GRAPH_DOM_ATTRIBUTES.portId, port.id);
       this.ports.set(port.id, element);
-      const row = this.document.createElement("div");
-      row.className = "fg-port-row";
+      const row = this.document.createElement(HTML_TAG.div);
+      row.className = GRAPH_DOM_CLASSES.portRow;
       this.portRows.set(port.id, row);
-      const label = this.document.createElement("span");
-      label.className = "fg-port-label";
+      const label = this.document.createElement(HTML_TAG.span);
+      label.className = GRAPH_DOM_CLASSES.portLabel;
       label.dataset.portLabel = port.id;
-      label.setAttribute("aria-hidden", "true");
-      const short = this.document.createElement("span");
-      short.className = "fg-port-label-short";
-      const full = this.document.createElement("span");
-      full.className = "fg-port-label-full";
+      label.setAttribute(ARIA_ATTRIBUTE.hidden, "true");
+      const short = this.document.createElement(HTML_TAG.span);
+      short.className = GRAPH_DOM_CLASSES.portLabelShort;
+      const full = this.document.createElement(HTML_TAG.span);
+      full.className = GRAPH_DOM_CLASSES.portLabelFull;
       label.append(short, full);
       this.portLabels.set(port.id, { short, full });
       const button = element;
-      label.addEventListener("pointerdown", (event) => event.stopPropagation());
-      label.addEventListener("click", (event) => {
+      label.addEventListener(DOM_EVENT.pointerDown, (event) => event.stopPropagation());
+      label.addEventListener(DOM_EVENT.click, (event) => {
         event.stopPropagation();
         button.focus({ preventScroll: true });
       });
-      for (const type of ["pointerenter", "pointerleave", "focusin", "focusout"]) {
+      for (const type of [DOM_EVENT.pointerEnter, DOM_EVENT.pointerLeave, DOM_EVENT.focusIn, DOM_EVENT.focusOut]) {
         row.addEventListener(type, () => this.notifyLabelPresentationChange());
       }
 
       row.append(element, label);
-      (port.direction === "input" ? this.inputs : this.outputs).append(row);
+      (port.direction === PORT_DIRECTION.input ? this.inputs : this.outputs).append(row);
     }
 
     return element;
@@ -358,18 +363,19 @@ export class NodeCard {
     title: string,
     view: GraphRenderView,
   ): void {
-    element.dataset.portDirection = port.direction;
-    element.dataset.unsupported = String(Boolean(port.unsupported));
-    this.portRows.get(port.id)!.dataset.portDirection = port.direction;
+    element.setAttribute(GRAPH_DOM_ATTRIBUTES.portDirection, port.direction);
+    element.setAttribute(GRAPH_DOM_ATTRIBUTES.unsupported, String(Boolean(port.unsupported)));
+    this.portRows.get(port.id)!.setAttribute(GRAPH_DOM_ATTRIBUTES.portDirection, port.direction);
     element.disabled = Boolean(port.unsupported);
 
     const label = this.portLabels.get(port.id)!;
     setText(label.short, abbreviatedPortLabel(port.label));
     setText(label.full, port.label);
-    element.title = `${port.direction === "input" ? "Input" : "Output"}: ${port.label}`;
-    element.setAttribute("aria-label", `${port.direction === "input" ? "Input" : "Output"} ${port.label} on ${title}`);
+    const directionLabel = port.direction === PORT_DIRECTION.input ? "Input" : "Output";
+    element.title = `${directionLabel}: ${port.label}`;
+    element.setAttribute(ARIA_ATTRIBUTE.label, `${directionLabel} ${port.label} on ${title}`);
     element.classList.toggle(
-      "is-pending-source",
+      GRAPH_DOM_CLASSES.pendingSource,
       view.pendingConnection?.source.nodeId === node.id && view.pendingConnection.source.portId === port.id,
     );
   }
@@ -382,18 +388,19 @@ export class NodeCard {
 
     orderChildren(
       this.inputs,
-      ports.filter((port) => port.direction === "input").map((port) => this.portRows.get(port.id)!),
+      ports.filter((port) => port.direction === PORT_DIRECTION.input).map((port) => this.portRows.get(port.id)!),
     );
     orderChildren(
       this.outputs,
-      ports.filter((port) => port.direction === "output").map((port) => this.portRows.get(port.id)!),
+      ports.filter((port) => port.direction === PORT_DIRECTION.output).map((port) => this.portRows.get(port.id)!),
     );
   }
 
   private updateBlockOverflow(node: NodeDocument, schema: EditorSchema): void {
     const blocks = Object.values(node.blocks).flat();
-    this.blockOverflow.hidden = blocks.length <= 2;
-    setText(this.blockOverflow, `+${Math.max(0, blocks.length - 2)} more`);
+    const overflowCount = Math.max(0, blocks.length - GRAPH_VISIBLE_BLOCK_LIMIT);
+    this.blockOverflow.hidden = overflowCount === 0;
+    setText(this.blockOverflow, `+${overflowCount} more`);
     this.blockOverflow.title = blocks
       .map((block) => getSchemaIndex(schema).block(block.type)?.label ?? block.type)
       .join(", ");
@@ -401,7 +408,7 @@ export class NodeCard {
 
   private updateToggleLabel(): void {
     const label = `${this.expandedPorts ? "Fold" : "Expand"} port labels on ${this.title.textContent ?? "node"}`;
-    this.portLabelsToggle.setAttribute("aria-label", label);
+    this.portLabelsToggle.setAttribute(ARIA_ATTRIBUTE.label, label);
     this.portLabelsToggle.title = label;
   }
 

@@ -2,6 +2,21 @@ import type { EditorDocument, EditorSelection, ElementTarget } from "./document.
 import type { JsonObject, JsonPath, JsonValue } from "./json.js";
 import type { EditorSchema } from "./schema.js";
 
+/** Severity levels reported by validation and edit policy. */
+export const DIAGNOSTIC_SEVERITY = Object.freeze({ info: "info", warning: "warning", error: "error" } as const);
+
+/** Visual treatments for editor annotations. */
+export const FEEDBACK_TONE = Object.freeze({
+  neutral: "neutral",
+  info: "info",
+  success: "success",
+  warning: "warning",
+  error: "error",
+} as const);
+
+/** Decision kinds returned by application edit policy. */
+export const EDIT_POLICY_DECISION = Object.freeze({ accept: "accept", reject: "reject" } as const);
+
 /** Request-scoped editor state, captured so late async responses can be retired. */
 export interface RequestContext {
   readonly documentId: string;
@@ -42,7 +57,7 @@ export interface PersistenceProvider {
 
 /** A detached issue targeted at an element and optional exact entity-relative field path. */
 export interface Diagnostic {
-  readonly severity: "info" | "warning" | "error";
+  readonly severity: (typeof DIAGNOSTIC_SEVERITY)[keyof typeof DIAGNOSTIC_SEVERITY];
   readonly code: string;
   readonly message: string;
   readonly target?: ElementTarget;
@@ -67,12 +82,12 @@ export interface EditProposal {
 /** A synchronous policy decision. Accepted schema updates carry effective rules atomically. */
 export type EditDecision =
   | {
-      readonly kind: "accept";
+      readonly kind: typeof EDIT_POLICY_DECISION.accept;
       readonly document: EditorDocument;
       readonly schema?: EditorSchema;
       readonly selection?: EditorSelection;
     }
-  | { readonly kind: "reject"; readonly diagnostics: readonly Diagnostic[] };
+  | { readonly kind: typeof EDIT_POLICY_DECISION.reject; readonly diagnostics: readonly Diagnostic[] };
 
 /** Optional application policy hook; no transaction engine is implemented by this interface. */
 export interface EditPolicy {
@@ -100,7 +115,7 @@ export interface ActionProvider {
 export interface Annotation {
   readonly target: ElementTarget;
   readonly label?: string;
-  readonly tone?: "neutral" | "info" | "success" | "warning" | "error";
+  readonly tone?: (typeof FEEDBACK_TONE)[keyof typeof FEEDBACK_TONE];
   readonly values?: JsonObject;
 }
 

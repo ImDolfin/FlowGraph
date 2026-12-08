@@ -1,6 +1,8 @@
 import type { KeyValueStorage } from "../../ui/dom.js";
 import { recordRecent, restoreRecents, type RecentTypes } from "./menus.js";
 
+const RECENT_DEFINITIONS_STORAGE_PREFIX = "flowgraph.graph.v1:";
+
 /** Owns bounded recent definition keys and their optional instance storage. */
 export class RecentDefinitions {
   readonly value: RecentTypes;
@@ -11,7 +13,7 @@ export class RecentDefinitions {
     let restored: unknown;
     try {
       if (storage && key) {
-        restored = JSON.parse(storage.getItem(`flowgraph.graph.v1:${key}`) ?? "null");
+        restored = JSON.parse(storage.getItem(`${RECENT_DEFINITIONS_STORAGE_PREFIX}${key}`) ?? "null");
       }
     } catch {
       /* Optional storage may be unavailable. */
@@ -34,7 +36,7 @@ export class RecentDefinitions {
   private save(): void {
     try {
       if (this.storage && this.key) {
-        this.storage.setItem(`flowgraph.graph.v1:${this.key}`, JSON.stringify(this.value));
+        this.storage.setItem(`${RECENT_DEFINITIONS_STORAGE_PREFIX}${this.key}`, JSON.stringify(this.value));
       }
     } catch {
       /* Accepted edits do not depend on UI storage. */

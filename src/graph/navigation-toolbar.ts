@@ -1,7 +1,11 @@
+import { ARIA_ATTRIBUTE, ARIA_ROLE, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
+import { ELEMENT_KIND } from "../contracts/document.js";
 import type { DocumentSnapshot } from "../editing/types.js";
 import { getSchemaIndex } from "../core/indexes.js";
 import { nodePresentation } from "./presentation.js";
 import { element } from "../ui/dom.js";
+import { GRAPH_ACTIONS } from "./commands.js";
+import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "./dom-hooks.js";
 
 /** Owns stable navigation controls and only rebuilds choices when their source changes. */
 export class GraphNavigationToolbar {
@@ -11,53 +15,53 @@ export class GraphNavigationToolbar {
   readonly connectionType: HTMLSelectElement;
   private documentState: unknown;
   private schemaState: unknown;
-  private query = "\0";
+  private query: string | undefined;
   private primaryId: string | undefined;
   private readonly buttons = new Map<string, HTMLButtonElement>();
 
   constructor(document: Document) {
-    this.element = element(document, "div", "fg-graph-controls");
-    this.element.setAttribute("role", "toolbar");
-    this.element.setAttribute("aria-label", "Graph controls");
+    this.element = element(document, HTML_TAG.div, GRAPH_DOM_CLASSES.controls);
+    this.element.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.toolbar);
+    this.element.setAttribute(ARIA_ATTRIBUTE.label, "Graph controls");
 
     const button = (label: string, action: string) => {
-      const value = element(document, "button");
-      value.type = "button";
+      const value = element(document, HTML_TAG.button);
+      value.type = INPUT_TYPE.button;
       value.textContent = label;
-      value.dataset.graphAction = action;
+      value.setAttribute(GRAPH_DOM_ATTRIBUTES.action, action);
       this.buttons.set(action, value);
       return value;
     };
 
     this.element.append(
-      button("Add node", "add-node"),
-      button("Fit all", "fit-all"),
-      button("Fit selection", "fit-selection"),
-      button("Back", "back"),
-      button("Forward", "forward"),
+      button("Add node", GRAPH_ACTIONS.addNode),
+      button("Fit all", GRAPH_ACTIONS.fitAll),
+      button("Fit selection", GRAPH_ACTIONS.fitSelection),
+      button("Back", GRAPH_ACTIONS.back),
+      button("Forward", GRAPH_ACTIONS.forward),
     );
 
-    this.filter = element(document, "input");
-    this.filter.type = "search";
+    this.filter = element(document, HTML_TAG.input);
+    this.filter.type = INPUT_TYPE.search;
     this.filter.placeholder = "Find node";
-    this.filter.setAttribute("aria-label", "Find node");
-    this.picker = element(document, "select");
-    this.picker.setAttribute("aria-label", "Graph node");
-    this.connectionType = element(document, "select");
-    this.connectionType.setAttribute("aria-label", "Connection type");
+    this.filter.setAttribute(ARIA_ATTRIBUTE.label, "Find node");
+    this.picker = element(document, HTML_TAG.select);
+    this.picker.setAttribute(ARIA_ATTRIBUTE.label, "Graph node");
+    this.connectionType = element(document, HTML_TAG.select);
+    this.connectionType.setAttribute(ARIA_ATTRIBUTE.label, "Connection type");
     this.element.append(
       this.filter,
       this.picker,
-      button("Jump", "jump"),
+      button("Jump", GRAPH_ACTIONS.jump),
       this.connectionType,
-      button("Reconnect", "reconnect"),
-      button("↺", "reset-connection-position"),
-      button("Delete", "delete-selection"),
+      button("Reconnect", GRAPH_ACTIONS.reconnect),
+      button("↺", GRAPH_ACTIONS.resetConnectionPosition),
+      button("Delete", GRAPH_ACTIONS.deleteSelection),
     );
 
-    this.buttons.get("reconnect")!.setAttribute("aria-label", "Reconnect selected connection");
-    this.buttons.get("reset-connection-position")!.setAttribute("aria-label", "Reset link position");
-    this.buttons.get("reset-connection-position")!.title = "Reset link position";
+    this.buttons.get(GRAPH_ACTIONS.reconnect)!.setAttribute(ARIA_ATTRIBUTE.label, "Reconnect selected connection");
+    this.buttons.get(GRAPH_ACTIONS.resetConnectionPosition)!.setAttribute(ARIA_ATTRIBUTE.label, "Reset link position");
+    this.buttons.get(GRAPH_ACTIONS.resetConnectionPosition)!.title = "Reset link position";
   }
 
   update(snapshot: DocumentSnapshot, enabled: (action: string) => boolean): void {
@@ -73,7 +77,7 @@ export class GraphNavigationToolbar {
           continue;
         }
 
-        const option = element(document, "option");
+        const option = element(document, HTML_TAG.option);
         option.value = node.id;
         option.textContent = title;
         this.picker.append(option);
@@ -83,7 +87,7 @@ export class GraphNavigationToolbar {
       this.query = query;
     }
 
-    const primaryId = snapshot.selection.primary?.kind === "node" ? snapshot.selection.primary.id : undefined;
+    const primaryId = snapshot.selection.primary?.kind === ELEMENT_KIND.node ? snapshot.selection.primary.id : undefined;
     const desired = primaryId !== this.primaryId && primaryId !== undefined ? primaryId : selected;
     if ([...this.picker.options].some((option) => option.value === desired)) {
       this.picker.value = desired;
@@ -105,7 +109,7 @@ export class GraphNavigationToolbar {
     const type = this.connectionType.value;
     this.connectionType.replaceChildren();
     for (const definition of schema.connections) {
-      const option = element(document, "option");
+      const option = element(document, HTML_TAG.option);
       option.value = definition.type;
       option.textContent = definition.label;
       this.connectionType.append(option);

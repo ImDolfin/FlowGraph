@@ -1,20 +1,20 @@
-import type { EditorDocument, EditorSelection, ElementTarget } from "../../contracts/document.js";
+import { ELEMENT_KIND, type EditorDocument, type EditorSelection, type ElementTarget } from "../../contracts/document.js";
 
 /** Selects or toggles a node while preserving an existing drag group. */
 export function nodeSelection(current: EditorSelection, id: string, additive: boolean): EditorSelection {
-  const exists = current.targets.some((target) => target.kind === "node" && target.id === id);
+  const exists = current.targets.some((target) => target.kind === ELEMENT_KIND.node && target.id === id);
   const targets: readonly ElementTarget[] = additive
     ? exists
-      ? current.targets.filter((target) => !(target.kind === "node" && target.id === id))
-      : [...current.targets, { kind: "node", id }]
+      ? current.targets.filter((target) => !(target.kind === ELEMENT_KIND.node && target.id === id))
+      : [...current.targets, { kind: ELEMENT_KIND.node, id }]
     : exists
       ? current.targets
-      : [{ kind: "node", id }];
+      : [{ kind: ELEMENT_KIND.node, id }];
 
   return {
     targets,
     ...(targets.length
-      ? { primary: targets.find((target) => target.kind === "node" && target.id === id) ?? targets.at(-1)! }
+      ? { primary: targets.find((target) => target.kind === ELEMENT_KIND.node && target.id === id) ?? targets.at(-1)! }
       : {}),
   };
 }
@@ -32,14 +32,14 @@ export function selectedNodeIds(document: EditorDocument, selection: EditorSelec
   };
 
   for (const target of selection.targets) {
-    if (target.kind === "node") {
+    if (target.kind === ELEMENT_KIND.node) {
       ids.add(target.id);
-    } else if (target.kind === "connection") {
+    } else if (target.kind === ELEMENT_KIND.connection) {
       const connection = document.connections.find((item) => item.id === target.id);
       if (connection) {
         addOwner(connection);
       }
-    } else if (target.kind === "block") {
+    } else if (target.kind === ELEMENT_KIND.block) {
       const owner = [...document.nodes, ...document.connections].find((item) =>
         Object.values(item.blocks).some((blocks) => blocks.some((block) => block.id === target.id)),
       );

@@ -1,7 +1,7 @@
+import { DOCK_SIDE } from "../../contracts/panels.js";
 import type { DockEdge, PanelKey, PanelLayoutState, PanelResizeState } from "./types.js";
-import { assertFiniteGeometry } from "./numbers.js";
+import { PANEL_EDGE_MARGIN, assertFiniteGeometry } from "./numbers.js";
 
-const PANEL_DOCK_MARGIN = 16;
 
 /** Optional fixed edges while a docked panel is resized. */
 export interface PanelAnchorEdges {
@@ -74,23 +74,23 @@ function normalizeHorizontalDock(
   viewportSize: Size,
   options: PanelAnchorEdges | null,
 ): { left: number; top: number } | null {
-  const dockedMinLeft = PANEL_DOCK_MARGIN;
-  const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
-  const dockedMinTop = PANEL_DOCK_MARGIN;
-  const dockedMaxTop = Math.max(viewportSize.height - panelSize.height - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
+  const dockedMinLeft = PANEL_EDGE_MARGIN;
+  const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_EDGE_MARGIN, PANEL_EDGE_MARGIN);
+  const dockedMinTop = PANEL_EDGE_MARGIN;
+  const dockedMaxTop = Math.max(viewportSize.height - panelSize.height - PANEL_EDGE_MARGIN, PANEL_EDGE_MARGIN);
 
-  if (layout.dockTo === "top") {
+  if (layout.dockTo === DOCK_SIDE.top) {
     return {
       left: clamp(layout.left, dockedMinLeft, dockedMaxLeft),
-      top: clamp(options?.anchorTop ?? PANEL_DOCK_MARGIN, dockedMinTop, dockedMaxTop),
+      top: clamp(options?.anchorTop ?? PANEL_EDGE_MARGIN, dockedMinTop, dockedMaxTop),
     };
   }
 
-  if (layout.dockTo === "bottom") {
+  if (layout.dockTo === DOCK_SIDE.bottom) {
     return {
       left: clamp(layout.left, dockedMinLeft, dockedMaxLeft),
       top: clamp(
-        (options?.anchorBottom ?? viewportSize.height - PANEL_DOCK_MARGIN) - panelSize.height,
+        (options?.anchorBottom ?? viewportSize.height - PANEL_EDGE_MARGIN) - panelSize.height,
         dockedMinTop,
         dockedMaxTop,
       ),
@@ -106,22 +106,22 @@ function normalizeVerticalDock(
   viewportSize: Size,
   options: PanelAnchorEdges | null,
 ): { left: number; top: number } | null {
-  const dockedMinLeft = PANEL_DOCK_MARGIN;
-  const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
-  const dockedMinTop = PANEL_DOCK_MARGIN;
-  const dockedMaxTop = Math.max(viewportSize.height - panelSize.height - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
+  const dockedMinLeft = PANEL_EDGE_MARGIN;
+  const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_EDGE_MARGIN, PANEL_EDGE_MARGIN);
+  const dockedMinTop = PANEL_EDGE_MARGIN;
+  const dockedMaxTop = Math.max(viewportSize.height - panelSize.height - PANEL_EDGE_MARGIN, PANEL_EDGE_MARGIN);
 
-  if (layout.dockTo === "left") {
+  if (layout.dockTo === DOCK_SIDE.left) {
     return {
-      left: clamp(options?.anchorLeft ?? PANEL_DOCK_MARGIN, dockedMinLeft, dockedMaxLeft),
+      left: clamp(options?.anchorLeft ?? PANEL_EDGE_MARGIN, dockedMinLeft, dockedMaxLeft),
       top: clamp(layout.top, dockedMinTop, dockedMaxTop),
     };
   }
 
-  if (layout.dockTo === "right") {
+  if (layout.dockTo === DOCK_SIDE.right) {
     return {
       left: clamp(
-        (options?.anchorRight ?? viewportSize.width - PANEL_DOCK_MARGIN) - panelSize.width,
+        (options?.anchorRight ?? viewportSize.width - PANEL_EDGE_MARGIN) - panelSize.width,
         dockedMinLeft,
         dockedMaxLeft,
       ),

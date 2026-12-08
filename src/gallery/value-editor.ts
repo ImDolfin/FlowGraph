@@ -1,5 +1,7 @@
-import type { JsonValue } from "../contracts/json.js";
-import type { GalleryParameter as MetadataParameter } from "./types.js";
+import { GALLERY_CLASS } from "./dom-hooks.js";
+import { HTML_TAG, INPUT_TYPE, DOM_EVENT, ARIA_ATTRIBUTE } from "../ui/runtime-values.js";
+import { VALUE_TYPE, type JsonValue } from "../contracts/json.js";
+import { GALLERY_PARAMETER, type GalleryParameter as MetadataParameter } from "./types.js";
 
 /** Creates labeled typed controls, including structured options and nullable condition values. */
 export function createGalleryValueEditor(
@@ -8,13 +10,13 @@ export function createGalleryValueEditor(
   commit: (value: JsonValue) => void,
   parameter: MetadataParameter = { label, type: typeof value },
 ): HTMLElement {
-  const wrapper = document.createElement("div");
-  wrapper.className = "gallery-metadata-value";
-  if (parameter.reference === "field" && parameter.nullable && !Array.isArray(value)) {
+  const wrapper = document.createElement(HTML_TAG.div);
+  wrapper.className = GALLERY_CLASS.metadataValue;
+  if (parameter.reference === GALLERY_PARAMETER.fieldReference && parameter.nullable && !Array.isArray(value)) {
     return createReferenceEditor(wrapper, label, value, commit, parameter);
   }
 
-  if (parameter.nullable && (parameter.type === "optional" || parameter.type === "number")) {
+  if (parameter.nullable && (parameter.type === GALLERY_PARAMETER.optional || parameter.type === VALUE_TYPE.number)) {
     return createNullableEditor(wrapper, label, value, commit, parameter);
   }
 
@@ -30,11 +32,11 @@ export function createGalleryValueEditor(
 }
 
 export function button(label: string, action: () => void): HTMLButtonElement {
-  const element = document.createElement("button");
-  element.type = "button";
-  element.className = "secondary";
+  const element = document.createElement(HTML_TAG.button);
+  element.type = INPUT_TYPE.button;
+  element.className = GALLERY_CLASS.secondaryButton;
   element.textContent = label;
-  element.addEventListener("click", action);
+  element.addEventListener(DOM_EVENT.click, action);
   return element;
 }
 
@@ -49,12 +51,12 @@ function createReferenceEditor(
   commit: (value: JsonValue) => void,
   parameter: MetadataParameter,
 ): HTMLElement {
-  const caption = document.createElement("label");
-  caption.className = "gallery-metadata-value__label";
-  const text = document.createElement("span");
+  const caption = document.createElement(HTML_TAG.label);
+  caption.className = GALLERY_CLASS.metadataValueLabel;
+  const text = document.createElement(HTML_TAG.span);
   text.textContent = label;
-  const select = document.createElement("select");
-  select.setAttribute("aria-label", label);
+  const select = document.createElement(HTML_TAG.select);
+  select.setAttribute(ARIA_ATTRIBUTE.label, label);
   select.add(new Option("Unset", ""));
   for (const option of parameter.options ?? []) {
     if (option) {
@@ -63,7 +65,7 @@ function createReferenceEditor(
   }
 
   select.value = String(value ?? "");
-  select.addEventListener("change", () => commit(select.value || null));
+  select.addEventListener(DOM_EVENT.change, () => commit(select.value || null));
   caption.append(text, select);
   wrapper.append(caption);
 
@@ -78,8 +80,8 @@ function createNullableEditor(
   parameter: MetadataParameter,
 ): HTMLElement {
   const mode = createNullableMode(label, parameter);
-  mode.value = value === null ? "null" : typeof value;
-  const content = document.createElement("div");
+  mode.value = value === null ? VALUE_TYPE.null : typeof value;
+  const content = document.createElement(HTML_TAG.div);
   const render = (current: JsonValue): void => {
     content.replaceChildren();
     if (current !== null) {
@@ -88,19 +90,21 @@ function createNullableEditor(
         nullable: false,
         type: typeof current,
       });
-      editor.querySelector(".gallery-metadata-value__label > span")?.remove();
+      editor.querySelector(`.${GALLERY_CLASS.metadataValueLabel} > span`)?.remove();
       content.append(editor);
     }
   };
 
-  mode.addEventListener("change", () => {
-    value = mode.value === "null" ? null : mode.value === "boolean" ? true : mode.value === "number" ? 0 : "";
+  mode.addEventListener(DOM_EVENT.change, () => {
+    value = mode.value === VALUE_TYPE.null
+      ? null
+      : mode.value === VALUE_TYPE.boolean ? true : mode.value === VALUE_TYPE.number ? 0 : "";
     commit(value);
     render(value);
   });
-  const caption = document.createElement("label");
-  caption.className = "gallery-metadata-value__label";
-  const text = document.createElement("span");
+  const caption = document.createElement(HTML_TAG.label);
+  caption.className = GALLERY_CLASS.metadataValueLabel;
+  const text = document.createElement(HTML_TAG.span);
   text.textContent = label;
   caption.append(text, mode);
   wrapper.append(caption, content);
@@ -109,15 +113,15 @@ function createNullableEditor(
 }
 
 function createNullableMode(label: string, parameter: MetadataParameter): HTMLSelectElement {
-  const mode = document.createElement("select");
-  mode.setAttribute("aria-label", `${label} type`);
+  const mode = document.createElement(HTML_TAG.select);
+  mode.setAttribute(ARIA_ATTRIBUTE.label, `${label} type`);
   for (const [type, caption] of [
-    ["null", parameter.type === "optional" ? "Unset / truthy" : "Unset"],
-    ["string", "Text"],
-    ["number", "Number"],
-    ["boolean", "Boolean"],
+    [VALUE_TYPE.null, parameter.type === GALLERY_PARAMETER.optional ? "Unset / truthy" : "Unset"],
+    [VALUE_TYPE.string, "Text"],
+    [VALUE_TYPE.number, "Number"],
+    [VALUE_TYPE.boolean, "Boolean"],
   ]) {
-    if (type !== "null" && parameter.type !== "optional" && type !== parameter.type) {
+    if (type !== VALUE_TYPE.null && parameter.type !== GALLERY_PARAMETER.optional && type !== parameter.type) {
       continue;
     }
 
@@ -137,8 +141,8 @@ function createArrayEditor(
   const render = (): void => {
     wrapper.replaceChildren();
     for (const [index, item] of (value as JsonValue[]).entries()) {
-      const row = document.createElement("div");
-      row.className = "gallery-metadata-list-row";
+      const row = document.createElement(HTML_TAG.div);
+      row.className = GALLERY_CLASS.metadataListRow;
       row.append(
         createGalleryValueEditor(
           `${label} ${index + 1}`,
@@ -147,7 +151,9 @@ function createArrayEditor(
             (value as JsonValue[])[index] = next;
             commit(structuredClone(value));
           },
-          parameter.reference === "field" ? { ...parameter, type: "string", nullable: false } : undefined,
+          parameter.reference === GALLERY_PARAMETER.fieldReference
+            ? { ...parameter, type: VALUE_TYPE.string, nullable: false }
+            : undefined,
         ),
       );
       const remove = button("Remove item", () => {
@@ -155,7 +161,7 @@ function createArrayEditor(
         commit(structuredClone(value));
         render();
       });
-      remove.setAttribute("aria-label", `Remove ${label} ${index + 1}`);
+      remove.setAttribute(ARIA_ATTRIBUTE.label, `Remove ${label} ${index + 1}`);
       row.append(remove);
       wrapper.append(row);
     }
@@ -202,26 +208,26 @@ function createScalarEditor(
   commit: (value: JsonValue) => void,
   parameter: MetadataParameter,
 ): HTMLElement {
-  const caption = document.createElement("label");
-  caption.className = "gallery-metadata-value__label";
-  const text = document.createElement("span");
+  const caption = document.createElement(HTML_TAG.label);
+  caption.className = GALLERY_CLASS.metadataValueLabel;
+  const text = document.createElement(HTML_TAG.span);
   text.textContent = label;
   const input = createScalarInput(value, parameter);
 
-  input.setAttribute("aria-label", label);
-  input.addEventListener("input", () => {
+  input.setAttribute(ARIA_ATTRIBUTE.label, label);
+  input.addEventListener(DOM_EVENT.input, () => {
     if (
       input instanceof HTMLInputElement &&
-      input.type === "number" &&
+      input.type === INPUT_TYPE.number &&
       (!input.validity.valid || !Number.isFinite(input.valueAsNumber))
     ) {
       return;
     }
 
     const next =
-      input instanceof HTMLInputElement && input.type === "checkbox"
+      input instanceof HTMLInputElement && input.type === INPUT_TYPE.checkbox
         ? input.checked
-        : input instanceof HTMLInputElement && input.type === "number"
+        : input instanceof HTMLInputElement && input.type === INPUT_TYPE.number
           ? input.valueAsNumber
           : parameter.nullable && input.value === ""
             ? null
@@ -237,22 +243,22 @@ function createScalarEditor(
 function createScalarInput(value: JsonValue, parameter: MetadataParameter): HTMLInputElement | HTMLSelectElement {
   let input: HTMLInputElement | HTMLSelectElement;
   if (parameter.options) {
-    input = document.createElement("select");
+    input = document.createElement(HTML_TAG.select);
     for (const option of parameter.options) {
       input.add(new Option(option, option));
     }
 
     input.value = String(value ?? "");
   } else {
-    input = document.createElement("input");
-    input.type = typeof value === "boolean" ? "checkbox" : parameter.type === "number" ? "number" : "text";
-    if (input.type === "checkbox") {
+    input = document.createElement(HTML_TAG.input);
+    input.type = typeof value === "boolean" ? "checkbox" : parameter.type === VALUE_TYPE.number ? "number" : "text";
+    if (input.type === INPUT_TYPE.checkbox) {
       input.checked = Boolean(value);
     } else {
       input.value = String(value ?? "");
     }
 
-    if (input.type === "number") {
+    if (input.type === INPUT_TYPE.number) {
       input.step = String(parameter.step ?? "any");
       if (parameter.min !== undefined) {
         input.min = String(parameter.min);

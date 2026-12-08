@@ -15,21 +15,43 @@ export interface MetadataEntry {
   readonly values: JsonObject;
 }
 
+/** Discriminants supported by declarative JSON value shapes. */
+export const VALUE_TYPE = Object.freeze({
+  any: "any",
+  null: "null",
+  boolean: "boolean",
+  string: "string",
+  number: "number",
+  array: "array",
+  object: "object",
+  union: "union",
+} as const);
+
 /** A finite description of JSON data, without executable validators or expressions. */
 export type ValueShape =
-  | { readonly type: "any" | "null" | "boolean" }
+  | { readonly type: typeof VALUE_TYPE.any | typeof VALUE_TYPE.null | typeof VALUE_TYPE.boolean }
   | {
-      readonly type: "string";
+      readonly type: typeof VALUE_TYPE.string;
       readonly minLength?: number;
       readonly maxLength?: number;
       readonly enum?: readonly string[];
     }
-  | { readonly type: "number"; readonly minimum?: number; readonly maximum?: number; readonly integer?: boolean }
-  | { readonly type: "array"; readonly items: ValueShape; readonly minItems?: number; readonly maxItems?: number }
   | {
-      readonly type: "object";
+      readonly type: typeof VALUE_TYPE.number;
+      readonly minimum?: number;
+      readonly maximum?: number;
+      readonly integer?: boolean;
+    }
+  | {
+      readonly type: typeof VALUE_TYPE.array;
+      readonly items: ValueShape;
+      readonly minItems?: number;
+      readonly maxItems?: number;
+    }
+  | {
+      readonly type: typeof VALUE_TYPE.object;
       readonly properties: Readonly<Record<string, ValueShape>>;
       readonly required?: readonly string[];
       readonly additionalProperties?: boolean;
     }
-  | { readonly type: "union"; readonly anyOf: readonly ValueShape[] };
+  | { readonly type: typeof VALUE_TYPE.union; readonly anyOf: readonly ValueShape[] };

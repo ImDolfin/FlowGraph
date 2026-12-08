@@ -1,7 +1,28 @@
-import type { FieldSchema } from "../contracts/fields.js";
+import { FIELD_PROPERTY, type FieldSchema } from "../contracts/fields.js";
 import type { JsonPath, JsonValue, MetadataEntry } from "../contracts/json.js";
 import type { GalleryAttribute } from "./types.js";
 import { readPath, writePath } from "../bindings/json-path.js";
+import { METADATA_FIELD_KEYS } from "../contracts/metadata.js";
+
+const SCALAR_FIELD_REFERENCES = [
+  METADATA_FIELD_KEYS.fieldName,
+  METADATA_FIELD_KEYS.condition,
+  METADATA_FIELD_KEYS.toggleMember,
+  METADATA_FIELD_KEYS.dataField,
+  METADATA_FIELD_KEYS.titleField,
+  METADATA_FIELD_KEYS.subtitleField,
+] as const;
+
+/** First suffix tried when a gallery field or group name is already in use. */
+export const INITIAL_DUPLICATE_SUFFIX = 2;
+
+/** Exact schema members replaced by the gallery's disposable metadata projection. */
+export const GALLERY_SCHEMA_MEMBER = Object.freeze({
+  appearance: "appearance",
+  fields: "fields",
+  metadata: "metadata",
+  operations: "operations",
+} as const);
 
 /** Base settings and independent metadata used to remove effects without retaining stale values. */
 export interface GalleryFieldDraft {
@@ -25,7 +46,7 @@ export function compileGalleryField(draft: GalleryFieldDraft, definitions: reado
   for (const { entry, definition } of ordered) {
     for (const effect of definition?.effects ?? []) {
       const value = effect.parameter ? entry.values[effect.parameter] : effect.value;
-      if (value === null && effect.path[0] === "value") {
+      if (value === null && effect.path[0] === FIELD_PROPERTY.value) {
         writePath(field, effect.path, undefined);
       } else if (value !== undefined) {
         setGalleryPath(field, effect.path, value);
@@ -44,7 +65,7 @@ export function setGalleryPath(target: unknown, path: JsonPath, value: JsonValue
 /** Selects an unused exact field identity without changing existing fields. */
 export function getUniqueGalleryFieldName(name: string, existing: readonly GalleryFieldDraft[]): string {
   let candidate = name,
-    suffix = 2;
+    suffix = INITIAL_DUPLICATE_SUFFIX;
   while (existing.some((field) => field.base.id === candidate)) {
     candidate = `${name}${suffix++}`;
   }
@@ -60,15 +81,16 @@ export function remapGalleryMetadata(
   return metadata.map((entry) => {
     const values = structuredClone(entry.values) as Record<string, JsonValue>;
 
-    for (const key of ["fieldName", "condition", "toggleMember", "dataField", "titleField", "subtitleField"]) {
+    for (const key of SCALAR_FIELD_REFERENCES) {
       const value = values[key];
       if (typeof value === "string" && names.has(value)) {
         values[key] = names.get(value)!;
       }
     }
 
-    if (Array.isArray(values.badgeFields)) {
-      values.badgeFields = values.badgeFields.map((value) =>
+    const badges = values[METADATA_FIELD_KEYS.badgeFields];
+    if (Array.isArray(badges)) {
+      values[METADATA_FIELD_KEYS.badgeFields] = badges.map((value) =>
         typeof value === "string" ? (names.get(value) ?? value) : value,
       );
     }

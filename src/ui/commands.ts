@@ -1,4 +1,8 @@
 import { isTextEditingTarget } from "./dom.js";
+import { DOM_EVENT } from "./runtime-values.js";
+
+const SHORTCUT_SEPARATOR = "+";
+const SHORTCUT_MODIFIER = { platform: "mod", shift: "shift", alt: "alt", control: "ctrl", meta: "meta" } as const;
 
 /** One command shared by menus, shortcuts and application integrations. */
 export interface EditorCommand<Context> {
@@ -98,10 +102,10 @@ export class CommandRegistry<Context> {
     const remove = () => {
       this.listeners.delete(entry);
       this.subscriptions.delete(remove);
-      signal?.removeEventListener("abort", remove);
+      signal?.removeEventListener(DOM_EVENT.abort, remove);
     };
     this.subscriptions.add(remove);
-    signal?.addEventListener("abort", remove, { once: true });
+    signal?.addEventListener(DOM_EVENT.abort, remove, { once: true });
 
     return remove;
   }
@@ -132,16 +136,17 @@ export class CommandRegistry<Context> {
 }
 
 function matchesShortcut(shortcut: string, event: KeyboardEvent): boolean {
-  const parts = shortcut.toLowerCase().split("+");
+  const parts = shortcut.toLowerCase().split(SHORTCUT_SEPARATOR);
   const key = parts.pop();
-  const mod = parts.includes("mod");
+  const mod = parts.includes(SHORTCUT_MODIFIER.platform);
 
   return (
     key === event.key.toLowerCase() &&
-    parts.includes("shift") === event.shiftKey &&
-    parts.includes("alt") === event.altKey &&
+    parts.includes(SHORTCUT_MODIFIER.shift) === event.shiftKey &&
+    parts.includes(SHORTCUT_MODIFIER.alt) === event.altKey &&
     (mod
       ? event.ctrlKey || event.metaKey
-      : parts.includes("ctrl") === event.ctrlKey && parts.includes("meta") === event.metaKey)
+      : parts.includes(SHORTCUT_MODIFIER.control) === event.ctrlKey &&
+        parts.includes(SHORTCUT_MODIFIER.meta) === event.metaKey)
   );
 }

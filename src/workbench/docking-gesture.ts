@@ -1,5 +1,12 @@
-import type { DockSide } from "../contracts/panels.js";
+import { DOCK_SIDE, type DockSide } from "../contracts/panels.js";
 import { clamp } from "../ui/dom.js";
+import { WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
+import {
+  DOCK_COMPASS_SIZE,
+  DOCK_TARGET_CENTER_OFFSET,
+  DOCK_TARGET_FAR_OFFSET,
+  DOCK_TARGET_SIZE,
+} from "./layout/dock-compass.js";
 import {
   hasPanelDragStarted,
   resolvePanelDockTarget,
@@ -11,16 +18,30 @@ import {
 } from "./layout/panel-docking.js";
 import { buildPanelResizeChanges, type Rect } from "./layout/panel-layout-placement.js";
 import {
+  CORNER_RESIZE_EDGE,
+  DOCK_PLACEMENT,
   DOCK_SIDES,
+  PANEL_DROP_KIND,
   getDockThicknessDimension,
   isDockSide,
   isDockSpanResizeEdge,
   type DockEdge,
+  type DockPlacement,
   type PanelDropTarget,
   type ResizeEdge,
 } from "./layout/types.js";
 import type { MutableUiState } from "./storage.js";
 import type { WorkbenchUiSnapshot } from "./types.js";
+
+const GESTURE_KIND = Object.freeze({ drag: "drag", resize: "resize" } as const);
+const EDGE_DROP_PREVIEW_MAX_SIZE = { width: 280, height: 240 } as const;
+const DOCK_TARGET_OFFSETS = {
+  [DOCK_SIDE.left]: { left: 0, top: DOCK_TARGET_CENTER_OFFSET },
+  [DOCK_SIDE.right]: { left: DOCK_TARGET_FAR_OFFSET, top: DOCK_TARGET_CENTER_OFFSET },
+  [DOCK_SIDE.top]: { left: DOCK_TARGET_CENTER_OFFSET, top: 0 },
+  [DOCK_SIDE.bottom]: { left: DOCK_TARGET_CENTER_OFFSET, top: DOCK_TARGET_FAR_OFFSET },
+} as const;
+const PANEL_RESIZE_MINIMUM = { width: 140, height: 100 } as const;
 
 interface DockingHost {
   readonly root: HTMLElement;
@@ -34,12 +55,12 @@ interface DockingHost {
   groupLeader(id: string): string;
   isCentral(id: string): boolean;
   renderLayout(): void;
-  dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: "before" | "after"): void;
+  dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: DockPlacement): void;
   changed(): void;
 }
 
 interface Gesture {
-  kind: "drag" | "resize";
+  kind: (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND];
   id: string;
   pointerId: number;
   start: { x: number; y: number };
@@ -62,15 +83,17 @@ export class DockingGesture {
     }
 
     const target = event.composedPath()[0] as Element;
-    const section = target.closest?.<HTMLElement>("[data-panel-id]");
+    const section = target.closest?.<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelId}]`);
     if (!section) {
       return;
     }
 
-    const id = this.host.groupLeader(section.dataset.panelId!);
-    const edgeValue = target.closest<HTMLElement>("[data-resize-edge]")?.dataset.resizeEdge;
-    const edge = edgeValue === "corner" || isDockSide(edgeValue) ? edgeValue : undefined;
-    const header = target.closest("[data-panel-header]");
+    const id = this.host.groupLeader(section.getAttribute(WORKBENCH_ATTRIBUTE.panelId)!);
+    const edgeValue = target
+      .closest<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.resizeEdge}]`)
+      ?.getAttribute(WORKBENCH_ATTRIBUTE.resizeEdge);
+    const edge = edgeValue === CORNER_RESIZE_EDGE || isDockSide(edgeValue) ? edgeValue : undefined;
+    const header = target.closest(`[${WORKBENCH_ATTRIBUTE.panelHeader}]`);
     if (!edge && (!header || target.closest("button,input,select,textarea"))) {
       return;
     }
@@ -82,7 +105,7 @@ export class DockingGesture {
     const rootRect = this.host.root.getBoundingClientRect(),
       rect = section.getBoundingClientRect();
     this.gesture = {
-      kind: edge ? "resize" : "drag",
+      kind: edge ? GESTURE_KIND.resize : GESTURE_KIND.drag,
       id,
       pointerId: event.pointerId,
       start: { x: event.clientX, y: event.clientY },
@@ -110,7 +133,7 @@ export class DockingGesture {
       return;
     }
 
-    if (gesture.kind === "drag") {
+    if (gesture.kind === GESTURE_KIND.drag) {
       this.updateDrag(gesture, event);
     } else {
       this.updateResize(gesture, event.clientX - gesture.start.x, event.clientY - gesture.start.y);
@@ -149,8 +172,8 @@ export class DockingGesture {
     const rootRect = this.host.root.getBoundingClientRect();
     const point = { x: event.clientX - rootRect.left, y: event.clientY - rootRect.top };
     const graph = this.host.geometry().graphRect;
-    const left = graph.left + (graph.width - 150) / 2,
-      top = graph.top + (graph.height - 150) / 2;
+    const left = graph.left + (graph.width - DOCK_COMPASS_SIZE) / 2,
+      top = graph.top + (graph.height - DOCK_COMPASS_SIZE) / 2;
     this.host.compass.style.left = `${left}px`;
     this.host.compass.style.top = `${top}px`;
     this.host.compass.hidden = false;
@@ -158,19 +181,20 @@ export class DockingGesture {
     const targets = DOCK_SIDES.map((side) => ({
       dockTo: side,
       rect: {
-        left: left + (side === "left" ? 0 : side === "right" ? 106 : 53),
-        top: top + (side === "top" ? 0 : side === "bottom" ? 106 : 53),
-        width: 44,
-        height: 44,
+        left: left + DOCK_TARGET_OFFSETS[side].left,
+        top: top + DOCK_TARGET_OFFSETS[side].top,
+        width: DOCK_TARGET_SIZE,
+        height: DOCK_TARGET_SIZE,
       },
     }));
     const dock = resolvePanelDockTarget(point, targets);
     gesture.drop = dock
-      ? { kind: "dock", dockTo: dock }
+      ? { kind: PANEL_DROP_KIND.dock, dockTo: dock }
       : resolvePanelReorderTarget(point, this.host.geometry().panels, gesture.id);
 
     for (const target of this.host.compass.children) {
-      target.classList.toggle("is-active", (target as HTMLElement).dataset.dock === gesture.drop?.dockTo);
+      const side = target.getAttribute(WORKBENCH_ATTRIBUTE.dock) ?? undefined;
+      target.classList.toggle(WORKBENCH_CLASS.dockTargetActive, side === gesture.drop?.dockTo);
     }
   }
 
@@ -180,32 +204,32 @@ export class DockingGesture {
     if (gesture.drop) {
       const drop = gesture.drop;
       const target =
-        drop.kind === "panel"
+        drop.kind === PANEL_DROP_KIND.panel
           ? this.host.geometry().panels.find((panel) => panel.panelKey === drop.panelKey)!.rect
           : graph;
-      const vertical = drop.dockTo === "left" || drop.dockTo === "right";
+      const vertical = drop.dockTo === DOCK_SIDE.left || drop.dockTo === DOCK_SIDE.right;
       const rect = { ...target };
 
-      if (drop.kind === "panel") {
+      if (drop.kind === PANEL_DROP_KIND.panel) {
         if (vertical) {
           rect.height /= 2;
-          if (drop.placement === "after") {
+          if (drop.placement === DOCK_PLACEMENT.after) {
             rect.top += rect.height;
           }
         } else {
           rect.width /= 2;
-          if (drop.placement === "after") {
+          if (drop.placement === DOCK_PLACEMENT.after) {
             rect.left += rect.width;
           }
         }
       } else if (vertical) {
-        rect.width = Math.min(280, rect.width / 2);
-        if (drop.dockTo === "right") {
+        rect.width = Math.min(EDGE_DROP_PREVIEW_MAX_SIZE.width, rect.width / 2);
+        if (drop.dockTo === DOCK_SIDE.right) {
           rect.left += target.width - rect.width;
         }
       } else {
-        rect.height = Math.min(240, rect.height / 2);
-        if (drop.dockTo === "bottom") {
+        rect.height = Math.min(EDGE_DROP_PREVIEW_MAX_SIZE.height, rect.height / 2);
+        if (drop.dockTo === DOCK_SIDE.bottom) {
           rect.top += target.height - rect.height;
         }
       }
@@ -230,7 +254,7 @@ export class DockingGesture {
     const layout = this.host.ui().panels.get(gesture.id)!.layout;
     const edge = gesture.edge!;
     const limits = (_id: string, dimension: "width" | "height") => ({
-      minimum: dimension === "width" ? 140 : 100,
+      minimum: PANEL_RESIZE_MINIMUM[dimension],
       maximum:
         dimension === "width" ? this.host.root.clientWidth : this.host.root.clientHeight - this.host.toolbarHeight(),
     });
@@ -250,8 +274,8 @@ export class DockingGesture {
       }
     } else {
       const dimension = getDockThicknessDimension(side);
-      const requested =
-        gesture.rect[dimension] + (edge === "left" ? -dx : edge === "right" ? dx : edge === "top" ? -dy : dy);
+      const delta = edge === DOCK_SIDE.left ? -dx : edge === DOCK_SIDE.right ? dx : edge === DOCK_SIDE.top ? -dy : dy;
+      const requested = gesture.rect[dimension] + delta;
       const result = resolveDockThicknessResize(gesture.docked, side, requested, limits);
       if (result) {
         for (const id of result.panelKeys) {
@@ -274,12 +298,12 @@ export class DockingGesture {
     Object.assign(layout, changes);
     layout.width = clamp(
       layout.width ?? gesture.rect.width,
-      Math.min(140, this.host.root.clientWidth),
+      Math.min(PANEL_RESIZE_MINIMUM.width, this.host.root.clientWidth),
       this.host.root.clientWidth,
     );
     layout.height = clamp(
       layout.height ?? gesture.rect.height,
-      Math.min(100, this.host.root.clientHeight),
+      Math.min(PANEL_RESIZE_MINIMUM.height, this.host.root.clientHeight),
       this.host.root.clientHeight,
     );
     layout.autoPosition = false;
@@ -296,9 +320,9 @@ export class DockingGesture {
     this.host.compass.hidden = true;
     this.host.preview.hidden = true;
 
-    if (gesture.kind === "drag" && gesture.moved && gesture.drop) {
+    if (gesture.kind === GESTURE_KIND.drag && gesture.moved && gesture.drop) {
       const source = gesture.before.panels[gesture.id].layout;
-      if (gesture.drop.kind === "panel" && source.dockTo === gesture.drop.dockTo) {
+      if (gesture.drop.kind === PANEL_DROP_KIND.panel && source.dockTo === gesture.drop.dockTo) {
         this.host.ui().panelOrder = [...gesture.before.panelOrder];
         this.host.ui().panels.get(gesture.id)!.layout.dockTo = source.dockTo;
         this.host.geometry().panels = gesture.docked;
@@ -307,8 +331,8 @@ export class DockingGesture {
       this.host.dockPanel(
         gesture.id,
         gesture.drop.dockTo,
-        gesture.drop.kind === "panel" ? gesture.drop.panelKey : undefined,
-        gesture.drop.kind === "panel" ? gesture.drop.placement : undefined,
+        gesture.drop.kind === PANEL_DROP_KIND.panel ? gesture.drop.panelKey : undefined,
+        gesture.drop.kind === PANEL_DROP_KIND.panel ? gesture.drop.placement : undefined,
       );
     } else {
       this.host.changed();

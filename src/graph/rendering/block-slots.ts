@@ -1,9 +1,12 @@
-import type { BlockDocument, EditorSelection } from "../../contracts/document.js";
+import { ARIA_ATTRIBUTE, HTML_TAG, INPUT_TYPE } from "../../ui/runtime-values.js";
+import { ELEMENT_KIND, type BlockDocument, type EditorSelection } from "../../contracts/document.js";
 import type { EditorSchema, BlockSlotSchema } from "../../contracts/schema.js";
 import { blockSummary, feedbackFor, selected } from "../presentation.js";
 import { orderChildren, setText } from "./dom.js";
 import type { GraphRenderView } from "./types.js";
 import { getSchemaIndex } from "../../core/indexes.js";
+import { GRAPH_BLOCK_ACTIONS } from "../commands.js";
+import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES, GRAPH_STYLE_PROPERTIES } from "../dom-hooks.js";
 
 interface BlockRow {
   readonly element: HTMLElement;
@@ -29,11 +32,11 @@ export class BlockSlots {
 
   constructor(
     private readonly document: Document,
-    private readonly owner: { readonly kind: "node" | "connection"; readonly id: string },
+    private readonly owner: { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string },
   ) {
-    this.element = document.createElement("div");
-    this.element.className = "fg-block-slots";
-    this.element.dataset.graphBlockScroll = "";
+    this.element = document.createElement(HTML_TAG.div);
+    this.element.className = GRAPH_DOM_CLASSES.blockSlots;
+    this.element.setAttribute(GRAPH_DOM_ATTRIBUTES.blockScroll, "");
   }
 
   update(
@@ -69,23 +72,23 @@ export class BlockSlots {
   private slot(id: string): SlotElements {
     let slot = this.slots.get(id);
     if (!slot) {
-      const element = this.document.createElement("section");
-      element.className = "fg-block-slot";
+      const element = this.document.createElement(HTML_TAG.section);
+      element.className = GRAPH_DOM_CLASSES.blockSlot;
       element.dataset.slotId = id;
-      const header = this.document.createElement("div");
-      header.className = "fg-slot-header";
-      const title = this.document.createElement("span");
-      const add = this.action("+", "add-block");
+      const header = this.document.createElement(HTML_TAG.div);
+      header.className = GRAPH_DOM_CLASSES.slotHeader;
+      const title = this.document.createElement(HTML_TAG.span);
+      const add = this.action("+", GRAPH_BLOCK_ACTIONS.add);
       add.dataset.slotId = id;
       add.dataset.ownerKind = this.owner.kind;
       add.dataset.ownerId = this.owner.id;
       header.append(title, add);
-      const list = this.document.createElement("div");
-      list.className = "fg-slot-list";
+      const list = this.document.createElement(HTML_TAG.div);
+      list.className = GRAPH_DOM_CLASSES.slotList;
       list.dataset.graphBlockList = "";
-      list.dataset.graphBlockScroll = "";
-      const overflow = this.document.createElement("small");
-      overflow.className = "fg-block-overflow";
+      list.setAttribute(GRAPH_DOM_ATTRIBUTES.blockScroll, "");
+      const overflow = this.document.createElement(HTML_TAG.small);
+      overflow.className = GRAPH_DOM_CLASSES.blockOverflow;
       overflow.dataset.blockOverflow = "";
       element.append(header, list, overflow);
       slot = { element, title, add, list, overflow, blocks: new Map() };
@@ -104,25 +107,25 @@ export class BlockSlots {
     schema: EditorSchema,
   ): void {
     setText(slot.title, definition?.label || id);
-    slot.element.dataset.empty = String(authored.length === 0);
-    slot.element.dataset.unsupported = String(!definition);
+    slot.element.setAttribute(GRAPH_DOM_ATTRIBUTES.empty, String(authored.length === 0));
+    slot.element.setAttribute(GRAPH_DOM_ATTRIBUTES.unsupported, String(!definition));
     slot.add.title = `Add block to ${definition?.label || id}`;
-    slot.add.setAttribute("aria-label", slot.add.title);
+    slot.add.setAttribute(ARIA_ATTRIBUTE.label, slot.add.title);
 
     const eligibleDefinition = definition?.allowedTypes.some((type) => {
       const block = getSchemaIndex(schema).block(type);
-      return block !== undefined && (this.owner.kind !== "connection" || block.allowAsEffect === true);
+      return block !== undefined && (this.owner.kind !== ELEMENT_KIND.connection || block.allowAsEffect === true);
     });
     slot.add.disabled =
       !eligibleDefinition || (definition?.maxItems !== undefined && authored.length >= definition.maxItems);
 
     const summary = blockSummary(authored, schema);
-    slot.list.style.setProperty("--fg-visible-blocks", String(Math.max(summary.entries.length, 1)));
-    slot.list.setAttribute("aria-label", `Blocks: ${summary.fullText}`);
+    slot.list.style.setProperty(GRAPH_STYLE_PROPERTIES.visibleBlocks, String(Math.max(summary.entries.length, 1)));
+    slot.list.setAttribute(ARIA_ATTRIBUTE.label, `Blocks: ${summary.fullText}`);
     slot.overflow.hidden = summary.overflowCount === 0;
     setText(slot.overflow, `+${summary.overflowCount} more`);
     slot.overflow.title = summary.fullText;
-    slot.overflow.setAttribute("aria-label", `${summary.overflowCount} additional blocks; scroll the list to view`);
+    slot.overflow.setAttribute(ARIA_ATTRIBUTE.label, `${summary.overflowCount} additional blocks; scroll the list to view`);
   }
 
   private updateRows(
@@ -150,20 +153,20 @@ export class BlockSlots {
   private row(slot: SlotElements, id: string): BlockRow {
     let row = slot.blocks.get(id);
     if (!row) {
-      const element = this.document.createElement("div");
-      element.className = "fg-block-row";
+      const element = this.document.createElement(HTML_TAG.div);
+      element.className = GRAPH_DOM_CLASSES.blockRow;
       element.dataset.graphBlockRow = "";
       element.dataset.graphBlock = "";
-      element.dataset.blockId = id;
-      const label = this.document.createElement("button");
-      label.type = "button";
-      label.className = "fg-block-label";
-      label.dataset.blockId = id;
-      const up = this.action("↑", "move-block-up", id),
-        down = this.action("↓", "move-block-down", id);
-      const remove = this.action("×", "delete-block", id);
-      const feedback = this.document.createElement("span");
-      feedback.className = "fg-block-feedback";
+      element.setAttribute(GRAPH_DOM_ATTRIBUTES.blockId, id);
+      const label = this.document.createElement(HTML_TAG.button);
+      label.type = INPUT_TYPE.button;
+      label.className = GRAPH_DOM_CLASSES.blockLabel;
+      label.setAttribute(GRAPH_DOM_ATTRIBUTES.blockId, id);
+      const up = this.action("↑", GRAPH_BLOCK_ACTIONS.moveUp, id),
+        down = this.action("↓", GRAPH_BLOCK_ACTIONS.moveDown, id);
+      const remove = this.action("×", GRAPH_BLOCK_ACTIONS.delete, id);
+      const feedback = this.document.createElement(HTML_TAG.span);
+      feedback.className = GRAPH_DOM_CLASSES.blockFeedback;
       element.append(label, up, down, remove, feedback);
       row = { element, label, feedback, up, down };
       slot.blocks.set(id, row);
@@ -187,37 +190,40 @@ export class BlockSlots {
     const label = definition?.label || block.type;
     setText(row.label, label);
     row.label.title = label;
-    row.label.setAttribute("aria-label", `Select block ${label}`);
-    row.element.dataset.unsupported = String(!definition);
-    row.element.classList.toggle("is-selected", selected(selection, { kind: "block", id: block.id }));
+    row.label.setAttribute(ARIA_ATTRIBUTE.label, `Select block ${label}`);
+    row.element.setAttribute(GRAPH_DOM_ATTRIBUTES.unsupported, String(!definition));
+    row.element.classList.toggle(
+      GRAPH_DOM_CLASSES.selected,
+      selected(selection, { kind: ELEMENT_KIND.block, id: block.id }),
+    );
     row.up.disabled = index === 0;
     row.down.disabled = index === count - 1;
 
-    const feedback = feedbackFor({ kind: "block", id: block.id }, view.annotations, view.diagnostics, view.feedback);
-    row.label.setAttribute("aria-description", feedback.labels.join(" · "));
-    row.element.dataset.tone = feedback.tone;
+    const feedback = feedbackFor({ kind: ELEMENT_KIND.block, id: block.id }, view.annotations, view.diagnostics, view.feedback);
+    row.label.setAttribute(ARIA_ATTRIBUTE.description, feedback.labels.join(" · "));
+    row.element.setAttribute(GRAPH_DOM_ATTRIBUTES.tone, feedback.tone);
     row.element.title = feedback.labels.join(" · ");
     setText(row.feedback, feedback.labels.join(" · "));
     row.feedback.hidden = feedback.labels.length === 0;
   }
 
   private action(label: string, action: string, blockId?: string): HTMLButtonElement {
-    const button = this.document.createElement("button");
-    button.type = "button";
-    button.className = "fg-block-action";
+    const button = this.document.createElement(HTML_TAG.button);
+    button.type = INPUT_TYPE.button;
+    button.className = GRAPH_DOM_CLASSES.blockAction;
     button.textContent = label;
-    button.dataset.graphAction = action;
+    button.setAttribute(GRAPH_DOM_ATTRIBUTES.action, action);
     if (blockId !== undefined) {
-      button.dataset.blockId = blockId;
+      button.setAttribute(GRAPH_DOM_ATTRIBUTES.blockId, blockId);
     }
 
     button.setAttribute(
-      "aria-label",
-      action === "move-block-up"
+      ARIA_ATTRIBUTE.label,
+      action === GRAPH_BLOCK_ACTIONS.moveUp
         ? "Move block up"
-        : action === "move-block-down"
+        : action === GRAPH_BLOCK_ACTIONS.moveDown
           ? "Move block down"
-          : action === "delete-block"
+          : action === GRAPH_BLOCK_ACTIONS.delete
             ? "Delete block"
             : "Add block",
     );

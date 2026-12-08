@@ -1,9 +1,10 @@
-import type { PanelSchema } from "../contracts/panels.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
 import type { JsonObject } from "../contracts/json.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
 import { GraphController } from "../graph/interaction-controller.js";
+import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
 import { GraphCatalog } from "../graph/catalog.js";
-import { InspectorController } from "../inspector/controller.js";
+import { INSPECTOR_MODE, InspectorController } from "../inspector/controller.js";
 import { CustomPanelController } from "../panels/controller.js";
 import type { PanelContentFactory, PanelContext, PanelView, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
 import { EditorServices } from "../services/editor-services.js";
@@ -51,27 +52,29 @@ export class BuiltinPanelFactories {
 
     return [
       builtin(
-        "builtin:graph",
-        (definition) => definition.kind === "builtin" && definition.role === "graph",
+        `${PANEL_KIND.builtin}:${PANEL_ROLE.graph}`,
+        (definition) => definition.kind === PANEL_KIND.builtin && definition.role === PANEL_ROLE.graph,
         (body, _definition, context) => this.createGraphView(body, context),
       ),
       builtin(
-        "builtin:catalog",
-        (definition) => definition.kind === "builtin" && definition.role === "catalog",
+        `${PANEL_KIND.builtin}:${PANEL_ROLE.catalog}`,
+        (definition) => definition.kind === PANEL_KIND.builtin && definition.role === PANEL_ROLE.catalog,
         (body) => this.createCatalogView(body),
       ),
       builtin(
-        "builtin:inspector",
-        (definition) => definition.kind === "builtin" && ["inspector", "document"].includes(definition.role),
+        `${PANEL_KIND.builtin}:${PANEL_ROLE.inspector}`,
+        (definition) =>
+          definition.kind === PANEL_KIND.builtin &&
+          (definition.role === PANEL_ROLE.inspector || definition.role === PANEL_ROLE.document),
         (body, definition, context) => this.createInspectorView(body, definition, context),
       ),
       builtin(
-        "custom",
-        (definition) => definition.kind === "custom",
+        PANEL_KIND.custom,
+        (definition) => definition.kind === PANEL_KIND.custom,
         (body, definition, context) => this.createCustomView(body, definition, context),
       ),
       builtin(
-        "builtin:empty",
+        `${PANEL_KIND.builtin}:empty`,
         () => true,
         () => ({ update() {}, setVisible() {}, layout() {}, dispose() {} }) satisfies PanelView,
       ),
@@ -83,7 +86,7 @@ export class BuiltinPanelFactories {
     this.graph = graph;
     let annotations = context.annotations,
       diagnostics = context.diagnostics;
-    let connectionStyle = context.preferences.connectionStyle ?? "curved";
+    let connectionStyle = context.preferences.connectionStyle ?? GRAPH_CONNECTION_STYLE.curved;
     graph.setAnnotations(annotations);
     graph.setDiagnostics(diagnostics);
 
@@ -107,7 +110,7 @@ export class BuiltinPanelFactories {
           graph.setDiagnostics(diagnostics);
         }
 
-        const nextStyle = ctx.preferences.connectionStyle ?? "curved";
+        const nextStyle = ctx.preferences.connectionStyle ?? GRAPH_CONNECTION_STYLE.curved;
         if (nextStyle !== connectionStyle) {
           connectionStyle = nextStyle;
           graph.refresh();
@@ -148,7 +151,7 @@ export class BuiltinPanelFactories {
 
     return {
       update: (ctx) =>
-        catalog.refresh(ctx.model.snapshot, ctx.definition.kind === "builtin" ? ctx.definition.catalog : undefined),
+        catalog.refresh(ctx.model.snapshot, ctx.definition.kind === PANEL_KIND.builtin ? ctx.definition.catalog : undefined),
       setVisible() {},
       layout() {},
       dispose: () => catalog.dispose(),
@@ -157,8 +160,11 @@ export class BuiltinPanelFactories {
 
   private createInspectorView(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView {
     const inspector = new InspectorController(body, context.model, {
-      target: definition.kind === "builtin" && definition.role === "document" ? "document" : "selection",
-      fields: definition.kind === "builtin" ? definition.fields : undefined,
+      target:
+        definition.kind === PANEL_KIND.builtin && definition.role === PANEL_ROLE.document
+          ? INSPECTOR_MODE.document
+          : INSPECTOR_MODE.selection,
+      fields: definition.kind === PANEL_KIND.builtin ? definition.fields : undefined,
       metadataHints: this.host.options.metadataHints,
       services: this.services,
       dataOptions: this.host.options.dataOptions,
@@ -177,7 +183,7 @@ export class BuiltinPanelFactories {
   }
 
   private createCustomView(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView {
-    if (definition.kind !== "custom") {
+    if (definition.kind !== PANEL_KIND.custom) {
       throw new TypeError("Custom panel definition required.");
     }
 
@@ -195,7 +201,7 @@ export class BuiltinPanelFactories {
 
     return {
       update: (ctx) => {
-        if (ctx.definition.kind === "custom") {
+        if (ctx.definition.kind === PANEL_KIND.custom) {
           panel.sync(ctx.definition, visible);
         }
       },

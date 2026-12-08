@@ -1,5 +1,8 @@
 /** Connection geometry used by one graph view. */
-export type GraphConnectionStyle = "orthogonal" | "curved";
+export const GRAPH_CONNECTION_STYLE = Object.freeze({ orthogonal: "orthogonal", curved: "curved" } as const);
+
+/** Supported graph connection geometry. */
+export type GraphConnectionStyle = (typeof GRAPH_CONNECTION_STYLE)[keyof typeof GRAPH_CONNECTION_STYLE];
 
 /** Instance canvas transform; authored coordinates remain independent of pan and zoom. */
 export interface GraphViewport {
@@ -7,6 +10,9 @@ export interface GraphViewport {
   readonly y: number;
   readonly scale: number;
 }
+
+/** Default canvas transform before panning or zooming. */
+export const INITIAL_GRAPH_VIEWPORT: GraphViewport = Object.freeze({ x: 0, y: 0, scale: 1 });
 
 /** Detached graph navigation state, outside authored history and stored documents. */
 export interface GraphViewSnapshot {

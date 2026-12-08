@@ -7,6 +7,12 @@ export const MIN_GRAPH_SCALE = 0.45;
 /** Largest supported interactive canvas scale. */
 export const MAX_GRAPH_SCALE = 1.8;
 
+/** Canvas padding used when fitting the entire graph. */
+export const GRAPH_FIT_PADDING = 28;
+
+const WHEEL_ZOOM_FACTORS = { in: 1.08, out: 0.92 } as const;
+const VIEWPORT_PROPERTIES = ["x", "y", "scale"] as const;
+
 /** Reads a detached finite transform, rejecting unsupported scales and inherited coordinates. */
 export function parseGraphViewport(value: unknown): GraphViewport | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -14,7 +20,7 @@ export function parseGraphViewport(value: unknown): GraphViewport | null {
   }
 
   const candidate = value as Record<string, unknown>;
-  if (!["x", "y", "scale"].every((key) => Object.hasOwn(candidate, key))) {
+  if (!VIEWPORT_PROPERTIES.every((key) => Object.hasOwn(candidate, key))) {
     return null;
   }
 
@@ -35,7 +41,8 @@ export function parseGraphViewport(value: unknown): GraphViewport | null {
 
 /** Changes zoom around a fixed canvas point while preserving its world position. */
 export function zoomAt(viewport: GraphViewport, point: Point, deltaY: number): GraphViewport {
-  const scale = Math.max(MIN_GRAPH_SCALE, Math.min(MAX_GRAPH_SCALE, viewport.scale * (deltaY < 0 ? 1.08 : 0.92)));
+  const factor = deltaY < 0 ? WHEEL_ZOOM_FACTORS.in : WHEEL_ZOOM_FACTORS.out;
+  const scale = Math.max(MIN_GRAPH_SCALE, Math.min(MAX_GRAPH_SCALE, viewport.scale * factor));
   const world = worldPoint(point, viewport);
   return { x: point.x - world.x * scale, y: point.y - world.y * scale, scale };
 }
@@ -57,7 +64,7 @@ export function fitBounds(
   bounds: { left: number; top: number; width: number; height: number },
   width: number,
   height: number,
-  padding = 28,
+  padding: number = GRAPH_FIT_PADDING,
 ): GraphViewport {
   const scale = Math.max(
     MIN_GRAPH_SCALE,

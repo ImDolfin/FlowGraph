@@ -1,3 +1,6 @@
+import { WIRE_FORMAT_VERSION } from "@flowgraph/editor";
+import { assetPanelOperations } from "./operations.mjs";
+
 const literal = value => ({ source: "literal", value });
 const input = (...path) => ({ source: "panel", path });
 const request = properties => ({ source: "object", properties });
@@ -5,7 +8,7 @@ const field = (id, label, binding, extra = {}) => ({ id, label, binding, control
 
 /** Standalone authoring declarations; operation IDs contain no transport routes or handlers. */
 export const schema = {
-  kind: "schema", formatVersion: "1.0", id: "assignment-example", fields: [],
+  kind: "schema", formatVersion: WIRE_FORMAT_VERSION, id: "assignment-example", fields: [],
   nodes: [{ type: "station", label: "Station", fields: [
     field("title", "Title", ["label"]), field("asset", "Assigned asset", ["values", "asset"], { readOnly: true })
   ], rules: { ports: [{ id: "in", label: "Input", direction: "input" }, { id: "out", label: "Output", direction: "output" }], blockSlots: [] }, appearance: { badges: [["values", "asset"]] } }],
@@ -17,24 +20,68 @@ export const schema = {
       field("query", "Find assets", ["values", "query"], { placeholder: "Search by name" }),
       field("connection", "Connection", ["observation", "status"], { readOnly: true })
     ], lists: [{ id: "matches", label: "Assets", items: input("results", "search"), rowKey: ["id"], columns: [{ id: "name", label: "Asset", value: ["name"] }] }],
-    reads: [{ id: "search", operation: { operationId: "assets.search", request: request({ query: input("values", "query"), nodeId: { source: "selection", path: ["primary", "id"] } }) }, refresh: ["open", "selection", "input", "manual"] }],
-    actions: [{ id: "assign", label: "Assign selected asset", operation: { operationId: "assets.assign", request: request({ nodeId: { source: "selection", path: ["primary", "id"] }, assetId: input("selection", "matches", 0) }) } }],
+    reads: [{
+      id: "search",
+      operation: {
+        operationId: assetPanelOperations.search,
+        request: request({ query: input("values", "query"), nodeId: { source: "selection", path: ["primary", "id"] } })
+      },
+      refresh: ["open", "selection", "input", "manual"]
+    }],
+    actions: [{
+      id: "assign", label: "Assign selected asset",
+      operation: {
+        operationId: assetPanelOperations.assign,
+        request: request({
+          nodeId: { source: "selection", path: ["primary", "id"] }, assetId: input("selection", "matches", 0)
+        })
+      }
+    }],
     layout: [{ kind: "field", id: "query" }, { kind: "list", id: "matches" }, { kind: "action", id: "assign" }, { kind: "field", id: "connection" }] },
     { id: "review", kind: "custom", title: "Review note", dock: "right", initialValues: { note: "" }, fields: [
       field("note", "Note", ["values", "note"], { multiline: true }),
       field("receipt", "Receipt", ["results", "submit", "message"], { readOnly: true })
-    ], lists: [], reads: [], actions: [{ id: "submit", label: "Submit note", operation: { operationId: "notes.submit", request: request({ text: input("values", "note"), category: literal("review") }) }, enabledWhen: { kind: "compare", operator: "truthy", input: input("values", "note") } }] }
+    ], lists: [], reads: [], actions: [{
+      id: "submit", label: "Submit note",
+      operation: {
+        operationId: assetPanelOperations.submitNote,
+        request: request({ text: input("values", "note"), category: literal("review") })
+      },
+      enabledWhen: { kind: "compare", operator: "truthy", input: input("values", "note") }
+    }] }
   ],
   operations: [
-    { id: "assets.search", effect: "read", request: { type: "object", properties: { query: { type: "string" }, nodeId: { type: "string" } }, required: ["query", "nodeId"] }, response: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" } }, required: ["id", "name"] } } },
-    { id: "assets.assign", effect: "command", request: { type: "object", properties: { nodeId: { type: "string" }, assetId: { type: "string" } }, required: ["nodeId", "assetId"] }, response: { type: "object", properties: { assigned: { type: "boolean" } } } },
-    { id: "notes.submit", effect: "command", request: { type: "object", properties: { text: { type: "string" }, category: { type: "string" } }, required: ["text", "category"] }, response: { type: "object", properties: { message: { type: "string" } } } }
+    {
+      id: assetPanelOperations.search, effect: "read",
+      request: {
+        type: "object", properties: { query: { type: "string" }, nodeId: { type: "string" } }, required: ["query", "nodeId"]
+      },
+      response: {
+        type: "array", items: {
+          type: "object", properties: { id: { type: "string" }, name: { type: "string" } }, required: ["id", "name"]
+        }
+      }
+    },
+    {
+      id: assetPanelOperations.assign, effect: "command",
+      request: {
+        type: "object", properties: { nodeId: { type: "string" }, assetId: { type: "string" } }, required: ["nodeId", "assetId"]
+      },
+      response: { type: "object", properties: { assigned: { type: "boolean" } } }
+    },
+    {
+      id: assetPanelOperations.submitNote, effect: "command",
+      request: {
+        type: "object", properties: { text: { type: "string" }, category: { type: "string" } }, required: ["text", "category"]
+      },
+      response: { type: "object", properties: { message: { type: "string" } } }
+    }
   ]
 };
 
 /** Authored graph data is separate from panel inputs and endpoint result state. */
 export const documentValue = {
-  kind: "document", formatVersion: "1.0", id: "asset-assignment", schemaId: schema.id, values: {},
+  kind: "document", formatVersion: WIRE_FORMAT_VERSION, id: "asset-assignment", schemaId: schema.id, values: {},
   nodes: [
     { id: "review", type: "station", label: "Review station", position: { x: 40, y: 60 }, values: {}, blocks: {} },
     { id: "archive", type: "station", label: "Archive station", position: { x: 380, y: 90 }, values: {}, blocks: {} }

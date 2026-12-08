@@ -1,23 +1,29 @@
-import type { Condition, ValueBinding } from "../contracts/bindings.js";
+import {
+  BINDING_SOURCE,
+  CONDITION_KIND,
+  CONDITION_OPERATOR,
+  type Condition,
+  type ValueBinding,
+} from "../contracts/bindings.js";
 import type { JsonObject, JsonValue } from "../contracts/json.js";
 import { cloneJson } from "../contracts/serialization.js";
 import { equalJson, readPath } from "./json-path.js";
 
 /** Captured roots for declarative bindings; absent roots remain missing rather than null. */
 export interface BindingContext {
-  readonly document?: unknown;
-  readonly target?: unknown;
-  readonly selection?: unknown;
-  readonly panel?: unknown;
+  readonly [BINDING_SOURCE.document]?: unknown;
+  readonly [BINDING_SOURCE.target]?: unknown;
+  readonly [BINDING_SOURCE.selection]?: unknown;
+  readonly [BINDING_SOURCE.panel]?: unknown;
 }
 
 /** Resolves exact paths and finite compositions without scripts, coercion or prototype lookup. */
 export function resolveBinding(binding: ValueBinding, context: BindingContext): { found: boolean; value?: JsonValue } {
-  if (binding.source === "literal") {
+  if (binding.source === BINDING_SOURCE.literal) {
     return { found: true, value: cloneJson(binding.value) };
   }
 
-  if (binding.source === "array") {
+  if (binding.source === BINDING_SOURCE.array) {
     const values: JsonValue[] = [];
     for (const item of binding.items) {
       const resolved = resolveBinding(item, context);
@@ -31,7 +37,7 @@ export function resolveBinding(binding: ValueBinding, context: BindingContext): 
     return { found: true, value: values };
   }
 
-  if (binding.source === "object") {
+  if (binding.source === BINDING_SOURCE.object) {
     const values: Record<string, JsonValue> = {};
     for (const [key, item] of Object.entries(binding.properties)) {
       const resolved = resolveBinding(item, context);
@@ -65,36 +71,36 @@ export function matchesCondition(condition: Condition | undefined, context: Bind
     return true;
   }
 
-  if (condition.kind === "all") {
+  if (condition.kind === CONDITION_KIND.all) {
     return condition.conditions.every((item) => matchesCondition(item, context));
   }
 
-  if (condition.kind === "any") {
+  if (condition.kind === CONDITION_KIND.any) {
     return condition.conditions.some((item) => matchesCondition(item, context));
   }
 
-  if (condition.kind === "not") {
+  if (condition.kind === CONDITION_KIND.not) {
     return !matchesCondition(condition.condition, context);
   }
 
-  if (condition.kind !== "compare") {
+  if (condition.kind !== CONDITION_KIND.compare) {
     throw new TypeError("Unknown condition kind.");
   }
 
   const resolved = resolveBinding(condition.input, context);
-  if (condition.operator === "exists") {
+  if (condition.operator === CONDITION_OPERATOR.exists) {
     return resolved.found;
   }
 
-  if (condition.operator === "truthy") {
+  if (condition.operator === CONDITION_OPERATOR.truthy) {
     return resolved.found && Boolean(resolved.value);
   }
 
-  if (condition.operator === "equals") {
+  if (condition.operator === CONDITION_OPERATOR.equals) {
     return resolved.found && equalJson(resolved.value, condition.value);
   }
 
-  if (condition.operator === "not-equals") {
+  if (condition.operator === CONDITION_OPERATOR.notEquals) {
     return !resolved.found || !equalJson(resolved.value, condition.value);
   }
 

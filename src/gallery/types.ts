@@ -3,6 +3,16 @@ import type { EditorDocument, ElementTarget } from "../contracts/document.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import type { JsonObject, JsonPath, JsonValue } from "../contracts/json.js";
 import type { ActionProvider, DataOptionsProvider } from "../contracts/providers.js";
+import { GALLERY_LAYOUT } from "../ui/gallery-preview.js";
+
+export { GALLERY_LAYOUT } from "../ui/gallery-preview.js";
+
+/** Additional representations used by the metadata parameter editor. */
+export const GALLERY_PARAMETER = Object.freeze({
+  optional: "optional",
+  fieldReference: "field",
+  colorFormat: "color",
+} as const);
 
 /** Typed input description used by a metadata parameter. */
 export interface GalleryParameter {
@@ -13,9 +23,9 @@ export interface GalleryParameter {
   readonly max?: number;
   readonly step?: number;
   readonly options?: readonly string[];
-  readonly reference?: "field";
+  readonly reference?: typeof GALLERY_PARAMETER.fieldReference;
   readonly itemDefault?: JsonValue;
-  readonly format?: "color";
+  readonly format?: typeof GALLERY_PARAMETER.colorFormat;
 }
 
 /** Declarative metadata normalization applied to a detached field draft. */
@@ -63,7 +73,7 @@ export interface GalleryCatalog {
 export interface InspectorGalleryOptions {
   readonly catalog: GalleryCatalog;
   /** Overlay preserves the floating detail view; columns separates examples, preview and metadata into responsive panes. */
-  readonly layout?: "overlay" | "columns";
+  readonly layout?: (typeof GALLERY_LAYOUT)[keyof typeof GALLERY_LAYOUT];
   readonly initialCaseId?: string;
   readonly initialContext?: string;
   readonly dataOptions?: DataOptionsProvider;

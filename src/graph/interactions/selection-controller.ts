@@ -1,4 +1,4 @@
-import type { EditorDocument, EditorSelection, ElementTarget } from "../../contracts/document.js";
+import { ELEMENT_KIND, type EditorDocument, type EditorSelection, type ElementTarget } from "../../contracts/document.js";
 
 /** Owns group marks and their synchronization with external model selection changes. */
 export class SelectionController {
@@ -26,20 +26,22 @@ export class SelectionController {
     }
 
     const targets: ElementTarget[] = [
-      ...(additive ? current.targets.filter((target) => target.kind !== "node" && target.kind !== "document") : []),
-      ...[...this.marks].map((id) => ({ kind: "node" as const, id })),
+      ...(additive
+        ? current.targets.filter((target) => target.kind !== ELEMENT_KIND.node && target.kind !== ELEMENT_KIND.document)
+        : []),
+      ...[...this.marks].map((id) => ({ kind: ELEMENT_KIND.node, id })),
     ];
-    if (!targets.some((target) => target.kind === "node" && target.id === primaryId)) {
-      targets.push({ kind: "node", id: primaryId });
+    if (!targets.some((target) => target.kind === ELEMENT_KIND.node && target.id === primaryId)) {
+      targets.push({ kind: ELEMENT_KIND.node, id: primaryId });
     }
 
-    return { targets, primary: { kind: "node", id: primaryId } };
+    return { targets, primary: { kind: ELEMENT_KIND.node, id: primaryId } };
   }
 
   /** Toggles group membership while retaining the primary inspector target. */
   toggle(selection: EditorSelection): EditorSelection | undefined {
     const primary = selection.primary;
-    if (primary?.kind !== "node") {
+    if (primary?.kind !== ELEMENT_KIND.node) {
       return undefined;
     }
 
@@ -54,7 +56,7 @@ export class SelectionController {
       ids.push(primary.id);
     }
 
-    return { targets: ids.map((id) => ({ kind: "node", id })), primary };
+    return { targets: ids.map((id) => ({ kind: ELEMENT_KIND.node, id })), primary };
   }
 
   clear(selection: EditorSelection): EditorSelection {
@@ -67,7 +69,7 @@ export class SelectionController {
     if (JSON.stringify(before) !== JSON.stringify(after)) {
       this.marks.clear();
       for (const target of after.targets) {
-        if (target.kind === "node") {
+        if (target.kind === ELEMENT_KIND.node) {
           this.marks.add(target.id);
         }
       }
@@ -82,7 +84,7 @@ export class SelectionController {
       if (JSON.stringify(selection) !== JSON.stringify(this.observed)) {
         this.marks.clear();
         for (const target of selection.targets) {
-          if (target.kind === "node") {
+          if (target.kind === ELEMENT_KIND.node) {
             this.marks.add(target.id);
           }
         }
@@ -100,7 +102,7 @@ export class SelectionController {
   }
 
   select(selection: EditorSelection): void {
-    if (!selection.targets.length || selection.primary?.kind !== "node") {
+    if (!selection.targets.length || selection.primary?.kind !== ELEMENT_KIND.node) {
       this.marks.clear();
     }
   }

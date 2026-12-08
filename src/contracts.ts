@@ -1,5 +1,6 @@
 /** JSON contracts and serialization helpers, usable without browser globals. */
 export * from "./contracts/json.js";
+export { METADATA_NAMES } from "./contracts/metadata.js";
 export * from "./contracts/version.js";
 export * from "./contracts/document.js";
 export * from "./contracts/bindings.js";

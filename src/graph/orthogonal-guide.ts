@@ -1,5 +1,5 @@
 import type { Point } from "../contracts/document.js";
-import type { GraphRect } from "./geometry.js";
+import { ROUTE_AXIS, type GraphRect } from "./geometry.js";
 
 /** Inputs for a cardinal route through a freely attached steering disk. */
 export interface OrthogonalGuideRequest {
@@ -39,6 +39,14 @@ export interface OrthogonalContact {
 
 const EPSILON = 1e-7;
 const BEND_COST = 24;
+const DIRECT_ROUTE_BEND_ALLOWANCE = 2;
+const SEARCH_OBSTACLE_LIMIT = 64;
+const OUTER_DETOUR_MARGIN = 24;
+
+const HEADING = { right: 0, down: 1, left: 2, up: 3, invalid: -1 } as const;
+const HEADING_COUNT = 4;
+const CONTACT_STATES_PER_HEADING = 2;
+const STATES_PER_VERTEX = HEADING_COUNT * CONTACT_STATES_PER_HEADING;
 
 /** Finds the closest point on an orthogonal polyline.
  * @param points Ordered line vertices.
@@ -79,13 +87,13 @@ export function validOrthogonalGuide(points: readonly Point[], request: Orthogon
   if (
     points.length < 2 ||
     (request.center && (!contact || contact.distance > request.radius + EPSILON)) ||
-    direction(points[0], points[1]) !== 0 ||
-    direction(points[points.length - 2], points[points.length - 1]) !== 0
+    direction(points[0], points[1]) !== HEADING.right ||
+    direction(points[points.length - 2], points[points.length - 1]) !== HEADING.right
   ) {
     return false;
   }
 
-  let previous = 0;
+  let previous: number = HEADING.right;
   for (let index = 1; index < points.length; ++index) {
     const heading = direction(points[index - 1], points[index]);
     if (heading < 0 || opposite(previous, heading)) {
@@ -116,7 +124,7 @@ export function planOrthogonalGuide(request: OrthogonalGuideRequest): readonly P
   const { start, end, exit, entry, center, radius, obstacles } = request;
   const nearest = [...obstacles]
     .sort((a, b) => rectangleDistance(a, exit, entry, center) - rectangleDistance(b, exit, entry, center))
-    .slice(0, 64);
+    .slice(0, SEARCH_OBSTACLE_LIMIT);
   const { xs, ys } = guideAxes(request, nearest);
 
   let best: readonly Point[] | undefined;
@@ -139,7 +147,7 @@ export function planOrthogonalGuide(request: OrthogonalGuideRequest): readonly P
 
   const contacts = considerGuideCandidates(request, xs, ys, consider);
   const minimum = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
-  if (best && bestCost <= minimum + BEND_COST * 2 + EPSILON) {
+  if (best && bestCost <= minimum + BEND_COST * DIRECT_ROUTE_BEND_ALLOWANCE + EPSILON) {
     return best;
   }
 
@@ -263,8 +271,8 @@ function guideSearchVertices(
 ): readonly Point[] {
   const { exit, entry, center, radius, obstacles } = request;
   const outerYs = [
-    Math.min(exit.y, entry.y, ...(center ? [center.y - radius] : [])) - 24,
-    Math.max(exit.y, entry.y, ...(center ? [center.y + radius] : [])) + 24,
+    Math.min(exit.y, entry.y, ...(center ? [center.y - radius] : [])) - OUTER_DETOUR_MARGIN,
+    Math.max(exit.y, entry.y, ...(center ? [center.y + radius] : [])) + OUTER_DETOUR_MARGIN,
   ];
   const outerXs = [exit.x, entry.x, ...(center ? [center.x - radius, center.x, center.x + radius] : [])];
   const candidates = unique([
@@ -295,7 +303,7 @@ function contactQuality(points: readonly Point[], center: Point, radius: number)
       continue;
     }
 
-    const axis = vertical ? "y" : "x";
+    const axis = vertical ? ROUTE_AXIS.y : ROUTE_AXIS.x;
     const low = Math.min(from[axis], to[axis]);
     const high = Math.max(from[axis], to[axis]);
     const reach = radius ? radius * Math.sqrt(Math.max(0, 1 - (offset / radius) ** 2)) : 0;
@@ -320,7 +328,7 @@ function search(vertices: readonly Point[], request: OrthogonalGuideRequest): re
     !request.center ||
     (orthogonalContact([request.start, request.exit], request.center)?.distance ?? Infinity) <=
       request.radius + EPSILON;
-  const origin = searchKey(0, 0, initiallyReached);
+  const origin = searchKey(0, HEADING.right, initiallyReached);
   const distances = new Map<number, number>([[origin, 0]]);
   const previous = new Map<number, { readonly state: number; readonly points: readonly Point[] }>();
   const open = new Set([origin]);
@@ -336,16 +344,16 @@ function search(vertices: readonly Point[], request: OrthogonalGuideRequest): re
       break;
     }
 
-    const vertex = Math.floor(current / 8);
-    const heading = Math.floor((current % 8) / 2);
-    const reached = current % 2 === 1;
+    const vertex = Math.floor(current / STATES_PER_VERTEX);
+    const heading = Math.floor((current % STATES_PER_VERTEX) / CONTACT_STATES_PER_HEADING);
+    const reached = current % CONTACT_STATES_PER_HEADING === 1;
     const finallyReached =
       reached ||
       !request.center ||
       (orthogonalContact([request.entry, request.end], request.center)?.distance ?? Infinity) <=
         request.radius + EPSILON;
-    if (vertex === 1 && !opposite(heading, 0) && finallyReached) {
-      const cost = distances.get(current)! + (heading === 0 ? 0 : BEND_COST);
+    if (vertex === 1 && !opposite(heading, HEADING.right) && finallyReached) {
+      const cost = distances.get(current)! + (heading === HEADING.right ? 0 : BEND_COST);
       if (cost < goalCost) {
         goal = current;
         goalCost = cost;
@@ -393,7 +401,7 @@ interface GuideSearchState {
 }
 
 function searchKey(vertex: number, heading: number, reached: boolean): number {
-  return vertex * 8 + heading * 2 + Number(reached);
+  return vertex * STATES_PER_VERTEX + heading * CONTACT_STATES_PER_HEADING + Number(reached);
 }
 
 function nextSearchState(
@@ -405,7 +413,7 @@ function nextSearchState(
   let current = -1;
   let score = Infinity;
   for (const state of open) {
-    const point = vertices[Math.floor(state / 8)];
+    const point = vertices[Math.floor(state / STATES_PER_VERTEX)];
     const estimate = distances.get(state)! + Math.abs(point.x - entry.x) + Math.abs(point.y - entry.y);
     if (current < 0 || estimate < score || (estimate === score && state < current)) {
       current = state;
@@ -425,7 +433,7 @@ function expandSearch(
   state: GuideSearchState,
 ): void {
   const { distances, previous, open, links, closed } = state;
-  const vertex = Math.floor(current / 8);
+  const vertex = Math.floor(current / STATES_PER_VERTEX);
   for (let next = 0; next < vertices.length; ++next) {
     if (next === vertex) {
       continue;
@@ -486,14 +494,14 @@ function visibleLinks(start: Point, end: Point, request: OrthogonalGuideRequest)
 
 function direction(start: Point, end: Point): number {
   if (start.y === end.y && start.x !== end.x) {
-    return end.x > start.x ? 0 : 2;
+    return end.x > start.x ? HEADING.right : HEADING.left;
   }
 
-  return start.x === end.x && start.y !== end.y ? (end.y > start.y ? 1 : 3) : -1;
+  return start.x === end.x && start.y !== end.y ? (end.y > start.y ? HEADING.down : HEADING.up) : HEADING.invalid;
 }
 
 function opposite(first: number, second: number): boolean {
-  return first >= 0 && second >= 0 && (first + 2) % 4 === second;
+  return first >= 0 && second >= 0 && (first + HEADING_COUNT / 2) % HEADING_COUNT === second;
 }
 
 /** Measures whole-route Manhattan length plus the planner's cardinal bend cost.
@@ -502,7 +510,7 @@ function opposite(first: number, second: number): boolean {
  */
 export function orthogonalPathCost(points: readonly Point[]): number {
   let cost = 0;
-  let previous = -1;
+  let previous: number = HEADING.invalid;
   for (let index = 1; index < points.length; ++index) {
     const heading = direction(points[index - 1], points[index]);
     cost += Math.abs(points[index].x - points[index - 1].x) + Math.abs(points[index].y - points[index - 1].y);

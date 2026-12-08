@@ -1,7 +1,10 @@
 import { DocumentModel, parseContract, serializeContract } from "@flowgraph/editor";
 
-// Application persistence stays outside the editor and its preference storage.
-export const draftKey = id => `flowgraph.playground.draft.v1:${id}`;
+const DRAFT_STORAGE_PREFIX = "flowgraph.playground.draft.v1:";
+const JSON_EXPORT_INDENT = 2;
+
+/** Returns the browser storage key for a sample's authored draft. */
+export const draftKey = id => `${DRAFT_STORAGE_PREFIX}${id}`;
 
 export function readDocument(text, schema) {
   const value = parseContract(text);
@@ -12,7 +15,7 @@ export function readDocument(text, schema) {
 }
 
 export function exportDocument(document) {
-  return JSON.stringify(JSON.parse(serializeContract(document)), null, 2) + "\n";
+  return JSON.stringify(JSON.parse(serializeContract(document)), null, JSON_EXPORT_INDENT) + "\n";
 }
 
 export function loadDraft(storage, sample) {

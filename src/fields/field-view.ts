@@ -1,6 +1,17 @@
+import { DOM_BOOLEAN, HTML_TAG, HTML_TAG_NAME, VALUE_CONTROL_TAG_NAMES } from "../ui/runtime-values.js";
+import { FIELD_CONTROL, type FieldControl } from "../contracts/fields.js";
+import { FIELD_ATTRIBUTES, FIELD_SELECTORS, FIELD_CLASSES } from "./dom-hooks.js";
+import { METADATA_NAMES } from "../contracts/metadata.js";
 import { equalJson } from "../bindings/json-path.js";
 import { createFieldControl, syncFieldControlBaseline, type FieldControlOptions } from "./controls.js";
 import { hasMetadata } from "./metadata.js";
+
+const ELEMENT_NODE_TYPE = 1;
+const TEXT_NODE_TYPE = 3;
+const RETAINED_CONTROLS: readonly FieldControl[] = [
+  FIELD_CONTROL.text, FIELD_CONTROL.boolean, FIELD_CONTROL.number,
+  FIELD_CONTROL.range, FIELD_CONTROL.json, FIELD_CONTROL.select,
+];
 
 /** Pure inputs to a retained schema control. Context-sensitive callbacks are replaced on every update. */
 export interface FieldViewModel extends FieldControlOptions {
@@ -16,8 +27,8 @@ export class FieldView {
 
   constructor(document: Document, model: FieldViewModel) {
     this.current = model;
-    this.element = document.createElement("div");
-    this.element.className = "fg-field-view";
+    this.element = document.createElement(HTML_TAG.div);
+    this.element.className = FIELD_CLASSES.view;
     this.control = this.create(model);
     this.element.append(this.control);
     this.applyEnabled();
@@ -48,15 +59,16 @@ export class FieldView {
   /** Applies group editability after the retained control has joined the current layout. */
   applyEnabled(): void {
     const groupDisabled =
-      this.element.closest<HTMLElement>("[data-inspector-group-disabled]")?.dataset.inspectorGroupDisabled === "true";
+      this.element.closest<HTMLElement>(FIELD_SELECTORS.groupDisabled)?.getAttribute(FIELD_ATTRIBUTES.groupDisabled) ===
+      DOM_BOOLEAN.true;
 
-    for (const input of this.element.querySelectorAll<HTMLInputElement>("input,button,select,textarea")) {
+    for (const input of this.element.querySelectorAll<HTMLInputElement>(FIELD_SELECTORS.disableViewControls)) {
       input.disabled =
         !this.current.enabled ||
         Boolean(this.current.unavailable) ||
         groupDisabled ||
-        input.dataset.inspectorIntrinsicDisabled === "true";
-      if (input.tagName !== "BUTTON") {
+        input.getAttribute(FIELD_ATTRIBUTES.intrinsicDisabled) === DOM_BOOLEAN.true;
+      if (input.tagName !== HTML_TAG_NAME.button) {
         input.required = Boolean(this.current.field.required);
       }
     }
@@ -76,9 +88,9 @@ export class FieldView {
 
   private scalar(model: FieldViewModel): boolean {
     return (
-      ["text", "boolean", "number", "range", "json", "select"].includes(model.field.control) &&
-      !hasMetadata(model.field, "EnumToggleButtons") &&
-      !hasMetadata(model.field, "EnumPaging")
+      RETAINED_CONTROLS.includes(model.field.control) &&
+      !hasMetadata(model.field, METADATA_NAMES.EnumToggleButtons) &&
+      !hasMetadata(model.field, METADATA_NAMES.EnumPaging)
     );
   }
 }
@@ -102,8 +114,8 @@ export class FieldViewPool {
       this.views.set(key, new FieldView(document, model));
     }
 
-    const placeholder = document.createElement("div");
-    placeholder.dataset.fieldViewPlaceholder = key;
+    const placeholder = document.createElement(HTML_TAG.div);
+    placeholder.setAttribute(FIELD_ATTRIBUTES.viewPlaceholder, key);
     // Layout can inspect the next controls before the live control is moved into place.
     placeholder.append(this.views.get(key)!.element.cloneNode(true));
 
@@ -112,8 +124,8 @@ export class FieldViewPool {
 
   /** Resolves placeholders in an attached layout, preserving native focus when moveBefore is supported. */
   mount(container: HTMLElement): void {
-    for (const placeholder of container.querySelectorAll<HTMLElement>("[data-field-view-placeholder]")) {
-      const view = this.views.get(placeholder.dataset.fieldViewPlaceholder!);
+    for (const placeholder of container.querySelectorAll<HTMLElement>(FIELD_SELECTORS.viewPlaceholder)) {
+      const view = this.views.get(placeholder.getAttribute(FIELD_ATTRIBUTES.viewPlaceholder)!);
       const parent = placeholder.parentElement;
       if (!view || !parent) {
         continue;
@@ -178,17 +190,17 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
     }
   }
 
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(current.tagName)) {
+  if (VALUE_CONTROL_TAG_NAMES.includes(current.tagName)) {
     const input = current as HTMLInputElement;
     if (input.value !== nextValue) {
       input.value = nextValue;
     }
 
-    if (current.tagName === "INPUT") {
+    if (current.tagName === HTML_TAG_NAME.input) {
       input.checked = nextChecked;
     }
 
-    if (resetBaseline && current.tagName !== "SELECT") {
+    if (resetBaseline && current.tagName !== HTML_TAG_NAME.select) {
       syncFieldControlBaseline(input);
     }
   }
@@ -199,9 +211,13 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
       continue;
     }
 
-    if (node.nodeType === 1 && replacement.nodeType === 1) {
+    if (node.nodeType === ELEMENT_NODE_TYPE && replacement.nodeType === ELEMENT_NODE_TYPE) {
       syncScalar(node as HTMLElement, replacement as HTMLElement, resetBaseline);
-    } else if (node.nodeType === 3 && replacement.nodeType === 3 && node.textContent !== replacement.textContent) {
+    } else if (
+      node.nodeType === TEXT_NODE_TYPE &&
+      replacement.nodeType === TEXT_NODE_TYPE &&
+      node.textContent !== replacement.textContent
+    ) {
       node.textContent = replacement.textContent;
     }
   }

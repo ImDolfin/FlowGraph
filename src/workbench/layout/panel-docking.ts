@@ -1,10 +1,14 @@
+import { DOCK_SIDE } from "../../contracts/panels.js";
 import type { Rect } from "./panel-layout-placement.js";
 import { assertFiniteGeometry } from "./numbers.js";
 import {
+  DOCK_PLACEMENT,
+  PANEL_DROP_KIND,
   getDockSpanDimension,
   getDockThicknessDimension,
   isVerticalDock,
   type DockEdge,
+  type DockPlacement,
   type PanelDimension,
   type PanelKey,
   type PanelDropTarget,
@@ -103,10 +107,10 @@ export function resolvePanelReorderTarget(
   const targetSpan = isVertical ? target.rect.height : target.rect.width;
 
   return {
-    kind: "panel",
+    kind: PANEL_DROP_KIND.panel,
     panelKey: target.panelKey,
     dockTo: target.dockTo,
-    placement: pointerPosition < targetStart + targetSpan / 2 ? "before" : "after",
+    placement: pointerPosition < targetStart + targetSpan / 2 ? DOCK_PLACEMENT.before : DOCK_PLACEMENT.after,
   };
 }
 
@@ -115,7 +119,7 @@ export function buildReorderedPanelKeys(
   panelOrder: PanelKey[],
   draggedPanelKey: PanelKey,
   targetPanelKey: PanelKey,
-  placement: "before" | "after",
+  placement: DockPlacement,
 ): PanelKey[] {
   const nextOrder = panelOrder.filter((panelKey) => panelKey !== draggedPanelKey);
   const targetIndex = nextOrder.indexOf(targetPanelKey);
@@ -123,7 +127,7 @@ export function buildReorderedPanelKeys(
     return [...nextOrder, draggedPanelKey];
   }
 
-  nextOrder.splice(targetIndex + (placement === "after" ? 1 : 0), 0, draggedPanelKey);
+  nextOrder.splice(targetIndex + (placement === DOCK_PLACEMENT.after ? 1 : 0), 0, draggedPanelKey);
   return nextOrder;
 }
 
@@ -171,8 +175,8 @@ export function resolveSharedDockResize<TPanelKey extends string>(
 
   const isVertical = isVerticalDock(panel.dockTo);
   const dimension = getDockSpanDimension(panel.dockTo);
-  const isLeadingEdge = isVertical ? edge === "top" : edge === "left";
-  const isTrailingEdge = isVertical ? edge === "bottom" : edge === "right";
+  const isLeadingEdge = isVertical ? edge === DOCK_SIDE.top : edge === DOCK_SIDE.left;
+  const isTrailingEdge = isVertical ? edge === DOCK_SIDE.bottom : edge === DOCK_SIDE.right;
   if (!isLeadingEdge && !isTrailingEdge) {
     return null;
   }
@@ -276,18 +280,18 @@ export function resolvePanelDockLayout<TPanelKey extends string>(
   const viewportWidth = Math.max(Math.round(viewportSize.width), 0);
   const viewportHeight = Math.max(Math.round(viewportSize.height), 0);
   const protectedTop = clamp(Math.round(taskbarClearance), 0, Math.max(viewportHeight - MINIMUM_GRAPH_HEIGHT, 0));
-  const leftPanels = panels.filter((panel) => panel.dockTo === "left");
-  const rightPanels = panels.filter((panel) => panel.dockTo === "right");
-  const topPanels = panels.filter((panel) => panel.dockTo === "top");
-  const bottomPanels = panels.filter((panel) => panel.dockTo === "bottom");
+  const leftPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.left);
+  const rightPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.right);
+  const topPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.top);
+  const bottomPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.bottom);
   const [leftWidth, rightWidth] = fitDockPair(
-    getStripSize(leftPanels, "left"),
-    getStripSize(rightPanels, "right"),
+    getStripSize(leftPanels, DOCK_SIDE.left),
+    getStripSize(rightPanels, DOCK_SIDE.right),
     Math.max(viewportWidth - MINIMUM_GRAPH_WIDTH, 0),
   );
   const [topHeight, bottomHeight] = fitDockPair(
-    getStripSize(topPanels, "top"),
-    getStripSize(bottomPanels, "bottom"),
+    getStripSize(topPanels, DOCK_SIDE.top),
+    getStripSize(bottomPanels, DOCK_SIDE.bottom),
     Math.max(viewportHeight - protectedTop - MINIMUM_GRAPH_HEIGHT, 0),
   );
   const centerLeft = leftWidth;
@@ -306,10 +310,10 @@ export function resolvePanelDockLayout<TPanelKey extends string>(
   return {
     graphRect,
     panels: [
-      ...splitDockedPanels(leftPanels, stripRects.left, "left"),
-      ...splitDockedPanels(rightPanels, stripRects.right, "right"),
-      ...splitDockedPanels(topPanels, stripRects.top, "top"),
-      ...splitDockedPanels(bottomPanels, stripRects.bottom, "bottom"),
+      ...splitDockedPanels(leftPanels, stripRects.left, DOCK_SIDE.left),
+      ...splitDockedPanels(rightPanels, stripRects.right, DOCK_SIDE.right),
+      ...splitDockedPanels(topPanels, stripRects.top, DOCK_SIDE.top),
+      ...splitDockedPanels(bottomPanels, stripRects.bottom, DOCK_SIDE.bottom),
     ],
   };
 }

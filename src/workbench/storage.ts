@@ -1,7 +1,11 @@
-import type { PanelSchema } from "../contracts/panels.js";
-import { isDockSide, type PanelLayoutState } from "./layout/types.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
+import { PANEL_GEOMETRY_FIELD, isDockSide, type PanelLayoutState } from "./layout/types.js";
 import { restoreWorkbenchPreferences } from "./preferences.js";
 import type { WorkbenchOptions, WorkbenchPreferences } from "./types.js";
+
+const UI_STORAGE_PREFIX = "flowgraph.workbench.v1:";
+const INITIAL_PANEL_RECT = { left: 16, top: 38, width: 256, height: 250 } as const;
+const INITIAL_INSPECTOR_WIDTH = 302;
 
 export interface MutablePanelState {
   visible: boolean;
@@ -22,10 +26,11 @@ export function initialPanel(definition: PanelSchema): MutablePanelState {
   return {
     visible: definition.visible !== false,
     layout: {
-      left: 16,
-      top: 38,
-      width: definition.kind === "builtin" && definition.role === "inspector" ? 302 : 256,
-      height: 250,
+      ...INITIAL_PANEL_RECT,
+      width:
+        definition.kind === PANEL_KIND.builtin && definition.role === PANEL_ROLE.inspector
+          ? INITIAL_INSPECTOR_WIDTH
+          : INITIAL_PANEL_RECT.width,
       dockSpan: null,
       autoPosition: true,
       dockTo,
@@ -57,7 +62,7 @@ export function restoreUi(state: MutableUiState, options: WorkbenchOptions): voi
   }
 
   try {
-    const raw = options.storage.getItem(`flowgraph.workbench.v1:${options.storageKey}`);
+    const raw = options.storage.getItem(`${UI_STORAGE_PREFIX}${options.storageKey}`);
     const saved: unknown = raw === null ? null : JSON.parse(raw);
     restoreSavedUi(state, saved);
   } catch {
@@ -122,13 +127,13 @@ function restorePanels(state: MutableUiState, panels: Record<string, unknown>): 
     }
 
     const layout = entry.layout;
-    for (const key of ["left", "top"] as const) {
+  for (const key of [PANEL_GEOMETRY_FIELD.left, PANEL_GEOMETRY_FIELD.top] as const) {
       if (typeof layout[key] === "number" && Number.isFinite(layout[key])) {
         panel.layout[key] = layout[key];
       }
     }
 
-    for (const key of ["width", "height", "dockSpan"] as const) {
+  for (const key of [PANEL_GEOMETRY_FIELD.width, PANEL_GEOMETRY_FIELD.height, PANEL_GEOMETRY_FIELD.dockSpan] as const) {
       if (
         layout[key] === null ||
         (typeof layout[key] === "number" && Number.isFinite(layout[key]) && layout[key] > 0)
@@ -158,7 +163,7 @@ export function saveUi(state: MutableUiState, options: WorkbenchOptions): void {
 
   try {
     options.storage.setItem(
-      `flowgraph.workbench.v1:${options.storageKey}`,
+      `${UI_STORAGE_PREFIX}${options.storageKey}`,
       JSON.stringify({
         panels: Object.fromEntries(state.panels),
         panelOrder: state.panelOrder,

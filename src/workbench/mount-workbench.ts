@@ -1,18 +1,33 @@
+import {
+  HTML_TAG,
+  TAB_INDEX,
+  ARIA_ATTRIBUTE,
+  DOM_EVENT,
+  HTML_TAG_NAME,
+  KEYBOARD_KEY,
+  ARIA_ROLE,
+  INPUT_TYPE,
+  CSS_VALUE,
+  SLOT_ATTRIBUTE,
+  TAB_NAVIGATION_KEYS,
+} from "../ui/runtime-values.js";
 import { DockingGesture } from "./docking-gesture.js";
+import { RUNTIME_EVENT } from "../contracts/runtime-values.js";
 import { createWorkbenchToolbar } from "./toolbar.js";
 import { createPanelShell, type PanelElements } from "./panel-shell.js";
-import type { DockSide, PanelSchema } from "../contracts/panels.js";
+import { DOCK_SIDE, PANEL_KIND, PANEL_ROLE, type DockSide, type PanelSchema } from "../contracts/panels.js";
 import { DocumentModel } from "../editing/document-model.js";
 import { EditorServices } from "../services/editor-services.js";
 import { shareFrozen } from "../core/immutable.js";
-import { element as createElement, clamp } from "../ui/dom.js";
+import { element as createElement, clamp, randomDomIdSuffix } from "../ui/dom.js";
 import { cloneJson } from "../contracts/serialization.js";
 import type { Annotation, Diagnostic, ObservationFrame } from "../contracts/providers.js";
 import type { JsonObject } from "../contracts/json.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
 import { CUSTOM_PANEL_CSS } from "../panels/styles.js";
+import { PANEL_CSS_PROPERTY } from "../panels/dom-hooks.js";
 import { WorkbenchObservations } from "./observations.js";
-import type { GraphViewSnapshot, GraphViewport } from "../graph/types.js";
+import { GRAPH_CONNECTION_STYLE, type GraphViewSnapshot, type GraphViewport } from "../graph/types.js";
 import { INSPECTOR_CSS } from "../inspector/styles.js";
 import {
   buildReorderedPanelKeys,
@@ -21,14 +36,33 @@ import {
   type PanelDockLayout,
 } from "./layout/panel-docking.js";
 import type { Rect } from "./layout/panel-layout-placement.js";
-import { DOCK_SIDES, isDockSide, type DockEdge } from "./layout/types.js";
+import {
+  DOCK_PLACEMENT,
+  DOCK_SIDES,
+  PANEL_GEOMETRY_FIELD,
+  isDockSide,
+  type DockEdge,
+  type DockPlacement,
+} from "./layout/types.js";
 import { createKeyboardShortcutHandler } from "./keyboard-shortcuts.js";
 import { restoreWorkbenchPreferences } from "./preferences.js";
 import { initialPanel, initialUi, restoreUi, saveUi, type MutableUiState } from "./storage.js";
 import { PanelContentRegistry } from "./panel-content.js";
 import { BuiltinPanelFactories } from "./panel-factories.js";
 import { CommandRegistry } from "../ui/commands.js";
+import { registerWorkbenchCommands, TOOLBAR_COMMANDS } from "./command-bindings.js";
+import {
+  PREFERENCE_CONTROL,
+  TOOLBAR_COLLAPSE_LABEL,
+  TOOLBAR_START_SLOT,
+  WORKBENCH_ACTION,
+  WORKBENCH_ATTRIBUTE,
+  WORKBENCH_CLASS,
+  WORKBENCH_CSS_PROPERTY,
+  type WorkbenchAction,
+} from "./dom-hooks.js";
 import { WORKBENCH_CSS } from "./styles.js";
+import { WORKBENCH_EVENT } from "./types.js";
 import type {
   Workbench,
   WorkbenchOptions,
@@ -38,16 +72,12 @@ import type {
   WorkbenchEventMap,
 } from "./types.js";
 
-const TOOLBAR_COMMANDS: Readonly<Record<string, string>> = {
-  undo: "model.undo",
-  redo: "model.redo",
-  "add-node": "graph.add",
-  copy: "graph.copy",
-  paste: "graph.paste",
-  mark: "graph.mark",
-  "clear-recent": "graph.clear-recent",
-  "reset-layout": "workbench.reset-layout",
-};
+const COMPACT_WORKBENCH_MAX_WIDTH = 860;
+const PANEL_FALLBACK_SIZE = { width: 280, height: 240 } as const;
+const FLOATING_PANEL_CASCADE = { inset: 24, step: 24 } as const;
+const TOOLBAR_MENU_BOUNDS = { horizontalInset: 8, bottomInset: 12, minimumHeight: 80 } as const;
+const WORKBENCH_ID_PREFIX = "flowgraph-";
+const PANEL_ID_AFFIX = "-panel-";
 
 /** Mounts an independently owned schema-defined workbench shell under the supplied container. */
 export function mountWorkbench(container: HTMLElement, options: WorkbenchOptions): Workbench {
@@ -118,14 +148,14 @@ class MountedWorkbench implements Workbench {
     this.ui = this.createInitialUi(options);
     restoreUi(this.ui, options);
     this.listeners = new this.window.AbortController();
-    this.prefix = `flowgraph-${this.window.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+    this.prefix = `${WORKBENCH_ID_PREFIX}${this.window.crypto?.randomUUID?.() ?? randomDomIdSuffix()}`;
 
-    this.root = this.element("div", "flowgraph-workbench");
+    this.root = this.element(HTML_TAG.div, WORKBENCH_CLASS.root);
     this.configureRoot();
     this.shadow = this.root.attachShadow({ mode: "open" });
-    const style = this.element("style");
+    const style = this.element(HTML_TAG.style);
     style.textContent = WORKBENCH_CSS + INSPECTOR_CSS + CUSTOM_PANEL_CSS;
-    this.frame = this.element("div", "frame");
+    this.frame = this.element(HTML_TAG.div, WORKBENCH_CLASS.frame);
     ({
       toolbar: this.toolbar,
       toolbarControls: this.toolbarControls,
@@ -139,12 +169,12 @@ class MountedWorkbench implements Workbench {
       motion: this.motion,
       observationStatus: this.observationStatus,
     } = createWorkbenchToolbar(this.document));
-    this.workspace = this.element("div", "workspace");
-    this.compass = this.element("div", "compass");
+    this.workspace = this.element(HTML_TAG.div, WORKBENCH_CLASS.workspace);
+    this.compass = this.element(HTML_TAG.div, WORKBENCH_CLASS.compass);
     this.compass.hidden = true;
     this.populateCompass();
-    this.preview = this.element("div", "dock-preview");
-    this.preview.setAttribute("data-dock-preview", "");
+    this.preview = this.element(HTML_TAG.div, WORKBENCH_CLASS.dockPreview);
+    this.preview.setAttribute(WORKBENCH_ATTRIBUTE.dockPreview, "");
     this.preview.hidden = true;
     this.frame.append(this.toolbar, this.workspace, this.preview, this.compass);
     this.shadow.append(style, this.frame);
@@ -159,9 +189,9 @@ class MountedWorkbench implements Workbench {
   }
 
   private configureRoot(): void {
-    this.root.setAttribute("data-flowgraph-workbench", "");
-    this.root.tabIndex = -1;
-    this.root.setAttribute("aria-label", "Graph editor");
+    this.root.setAttribute(WORKBENCH_ATTRIBUTE.root, "");
+    this.root.tabIndex = TAB_INDEX.programmaticOnly;
+    this.root.setAttribute(ARIA_ATTRIBUTE.label, "Graph editor");
   }
 
   private createBuiltinFactories(): BuiltinPanelFactories {
@@ -171,10 +201,10 @@ class MountedWorkbench implements Workbench {
       preferences: () => this.ui.preferences,
       navigationBody: () =>
         [...this.panels.values()].find(
-          (panel) => panel.definition.kind === "builtin" && panel.definition.role === "navigation",
+          (panel) => panel.definition.kind === PANEL_KIND.builtin && panel.definition.role === PANEL_ROLE.navigation,
         )?.body,
       graphChanged: () => this.scheduleModelUpdate(false),
-      viewportChanged: (viewport) => this.emit("viewport", viewport),
+      viewportChanged: (viewport) => this.emit(WORKBENCH_EVENT.viewport, viewport),
     });
   }
 
@@ -199,9 +229,9 @@ class MountedWorkbench implements Workbench {
   private populateCompass(): void {
     const symbols = { top: "↑", left: "←", right: "→", bottom: "↓" };
     for (const dock of DOCK_SIDES) {
-      const target = this.element("div", "dock-target");
-      target.dataset.dock = dock;
-      target.dataset.dockSide = dock;
+      const target = this.element(HTML_TAG.div, WORKBENCH_CLASS.dockTarget);
+      target.setAttribute(WORKBENCH_ATTRIBUTE.dock, dock);
+      target.setAttribute(WORKBENCH_ATTRIBUTE.dockSide, dock);
       target.textContent = symbols[dock];
       this.compass.append(target);
     }
@@ -213,24 +243,24 @@ class MountedWorkbench implements Workbench {
           element: options.toolbarStart,
           parent: options.toolbarStart.parentNode,
           next: options.toolbarStart.nextSibling,
-          slot: options.toolbarStart.getAttribute("slot"),
+          slot: options.toolbarStart.getAttribute(SLOT_ATTRIBUTE),
         }
       : null;
 
     try {
       container.append(this.root);
       this.commands.subscribe(() => this.scheduleLayout(), this.listeners.signal);
-      this.registerCommands();
+      registerWorkbenchCommands(this.commands);
       this.bind();
       this.refresh();
       this.model.subscribe((change) => {
         this.scheduleModelUpdate(change.schemaChanged);
-        this.emit("change", change);
+        this.emit(WORKBENCH_EVENT.change, change);
       }, this.listeners.signal);
       this.observeLayout(container);
 
       if (toolbarSource) {
-        toolbarSource.element.slot = "toolbar-start";
+        toolbarSource.element.slot = TOOLBAR_START_SLOT;
         this.root.append(toolbarSource.element);
       }
     } catch (error) {
@@ -246,9 +276,9 @@ class MountedWorkbench implements Workbench {
         }
 
         if (toolbarSource.slot === null) {
-          toolbarSource.element.removeAttribute("slot");
+          toolbarSource.element.removeAttribute(SLOT_ATTRIBUTE);
         } else {
-          toolbarSource.element.setAttribute("slot", toolbarSource.slot);
+          toolbarSource.element.setAttribute(SLOT_ATTRIBUTE, toolbarSource.slot);
         }
       }
 
@@ -334,10 +364,10 @@ class MountedWorkbench implements Workbench {
     const remove = () => {
       listeners!.delete(entry);
       this.eventSubscriptions.delete(remove);
-      signal?.removeEventListener("abort", remove);
+      signal?.removeEventListener(RUNTIME_EVENT.abort, remove);
     };
     this.eventSubscriptions.add(remove);
-    signal?.addEventListener("abort", remove, { once: true });
+    signal?.addEventListener(RUNTIME_EVENT.abort, remove, { once: true });
 
     return remove;
   }
@@ -387,55 +417,6 @@ class MountedWorkbench implements Workbench {
     });
   }
 
-  private registerCommands(): void {
-    this.commands.register({
-      id: "model.undo",
-      label: "Undo",
-      shortcut: ["Mod+Z"],
-      enabled: (ctx) => ctx.model.canUndo,
-      run: (ctx) => {
-        ctx.model.undo();
-      },
-    });
-    this.commands.register({
-      id: "model.redo",
-      label: "Redo",
-      shortcut: ["Mod+Shift+Z", "Mod+Y"],
-      enabled: (ctx) => ctx.model.canRedo,
-      run: (ctx) => {
-        ctx.model.redo();
-      },
-    });
-
-    for (const [id, label, action] of [
-      ["add", "Add node", "add-node"],
-      ["copy", "Copy selection", "copy"],
-      ["paste", "Paste selection", "paste"],
-      ["mark", "Mark selection", "mark"],
-      ["clear-marks", "Clear marks", "clear-marks"],
-      ["layout", "Arrange nodes", "layout"],
-      ["fit", "Fit all", "fit-all"],
-      ["fit-selection", "Fit selection", "fit-selection"],
-      ["delete", "Delete selection", "delete-selection"],
-      ["clear-recent", "Clear recent additions", "clear-recent"],
-    ]) {
-      this.commands.register({
-        id: `graph.${id}`,
-        label,
-        enabled: (ctx) => !!ctx.graph?.canExecute(action),
-        run: (ctx) => {
-          ctx.graph?.execute(action);
-        },
-      });
-    }
-
-    this.commands.register({
-      id: "workbench.reset-layout",
-      label: "Reset panel layout",
-      run: (ctx) => ctx.resetLayout(),
-    });
-  }
-
   refresh(): void {
     this.checkActive();
     const definitions = this.model.snapshot.schema.panels;
@@ -458,7 +439,7 @@ class MountedWorkbench implements Workbench {
       }
 
       if (!elements) {
-        const section = createPanelShell(this.document, definition, `${this.prefix}-panel-${++this.nextPanelId}`);
+        const section = createPanelShell(this.document, definition, `${this.prefix}${PANEL_ID_AFFIX}${++this.nextPanelId}`);
         elements = section;
         this.panels.set(definition.id, elements);
         this.workspace.append(elements.element);
@@ -467,10 +448,13 @@ class MountedWorkbench implements Workbench {
         this.panels.set(definition.id, elements);
       }
 
-      elements.header.querySelector("h2")!.textContent = definition.tabGroup?.title ?? definition.title;
-      elements.header.querySelector("[data-action=hide-panel]")!.setAttribute("aria-label", `Hide ${definition.title}`);
-      elements.element.dataset.panelRole = definition.kind === "builtin" ? definition.role : "custom";
-      elements.element.setAttribute("aria-label", definition.title);
+      elements.header.querySelector(HTML_TAG.h2)!.textContent = definition.tabGroup?.title ?? definition.title;
+      elements.header
+        .querySelector(`[${WORKBENCH_ATTRIBUTE.action}=${WORKBENCH_ACTION.hidePanel}]`)!
+        .setAttribute(ARIA_ATTRIBUTE.label, `Hide ${definition.title}`);
+      const role = definition.kind === PANEL_KIND.builtin ? definition.role : PANEL_KIND.custom;
+      elements.element.setAttribute(WORKBENCH_ATTRIBUTE.panelRole, role);
+      elements.element.setAttribute(ARIA_ATTRIBUTE.label, definition.title);
     }
 
     this.synchronizeGroups();
@@ -593,7 +577,7 @@ class MountedWorkbench implements Workbench {
     this.changed();
   }
 
-  dockPanel(id: string, side: DockSide, relativeTo?: string, placement: "before" | "after" = "after"): void {
+  dockPanel(id: string, side: DockSide, relativeTo?: string, placement: DockPlacement = DOCK_PLACEMENT.after): void {
     this.checkActive();
     this.panel(id);
     id = this.groupLeader(id);
@@ -613,10 +597,15 @@ class MountedWorkbench implements Workbench {
     const sourceSpans = Object.fromEntries(
       this.geometry.panels
         .filter((panel) => panel.dockTo === side)
-        .map((panel) => [panel.panelKey, panel.rect[side === "left" || side === "right" ? "height" : "width"]]),
+        .map((panel) => {
+          const dimension = side === DOCK_SIDE.left || side === DOCK_SIDE.right
+            ? PANEL_GEOMETRY_FIELD.height
+            : PANEL_GEOMETRY_FIELD.width;
+          return [panel.panelKey, panel.rect[dimension]];
+        }),
     );
 
-    layout.dockTo = side === "floating" ? null : side;
+    layout.dockTo = side === DOCK_SIDE.floating ? null : side;
     layout.preferredDockTo = layout.dockTo;
     layout.autoPosition = false;
 
@@ -641,19 +630,19 @@ class MountedWorkbench implements Workbench {
     id: string,
     side: DockSide,
     relativeTo: string | undefined,
-    placement: "before" | "after",
+    placement: DockPlacement,
   ): void {
-    if (side !== "floating" && !isDockSide(side)) {
+    if (side !== DOCK_SIDE.floating && !isDockSide(side)) {
       throw new TypeError("Unknown docking side.");
     }
 
-    if (placement !== "before" && placement !== "after") {
+    if (placement !== DOCK_PLACEMENT.before && placement !== DOCK_PLACEMENT.after) {
       throw new TypeError("Unknown panel placement.");
     }
 
     if (relativeTo !== undefined) {
       this.panel(relativeTo);
-      if (relativeTo !== id && (side === "floating" || this.ui.panels.get(relativeTo)!.layout.dockTo !== side)) {
+      if (relativeTo !== id && (side === DOCK_SIDE.floating || this.ui.panels.get(relativeTo)!.layout.dockTo !== side)) {
         throw new TypeError("Relative panel must occupy the destination edge.");
       }
     }
@@ -713,18 +702,18 @@ class MountedWorkbench implements Workbench {
 
   private bind(): void {
     const signal = this.listeners.signal;
-    this.shadow.addEventListener("click", (event) => this.handleClick(event), { signal });
-    this.shadow.addEventListener("change", (event) => this.handleChange(event), { signal });
+    this.shadow.addEventListener(DOM_EVENT.click, (event) => this.handleClick(event), { signal });
+    this.shadow.addEventListener(DOM_EVENT.change, (event) => this.handleChange(event), { signal });
     this.shadow.addEventListener(
-      "toggle",
+      DOM_EVENT.toggle,
       (event) => {
         const menu = event.target as HTMLDetailsElement;
-        if (menu.tagName !== "DETAILS" || !menu.closest(".toolbar")) {
+        if (menu.tagName !== HTML_TAG_NAME.details || !menu.closest(`.${WORKBENCH_CLASS.toolbar}`)) {
           return;
         }
 
         if (menu.open) {
-          for (const other of this.toolbar.querySelectorAll("details")) {
+          for (const other of this.toolbar.querySelectorAll(HTML_TAG.details)) {
             if (other !== menu) {
               other.open = false;
             }
@@ -735,22 +724,22 @@ class MountedWorkbench implements Workbench {
       },
       { capture: true, signal },
     );
-    this.shadow.addEventListener("pointerdown", (event) => this.docking.beginPointer(event as PointerEvent), {
+    this.shadow.addEventListener(DOM_EVENT.pointerDown, (event) => this.docking.beginPointer(event as PointerEvent), {
       signal,
     });
 
     this.bindDocumentEvents(signal);
     this.bindKeyboard(signal);
 
-    this.window.addEventListener("resize", () => this.scheduleLayout(), { signal });
-    this.window.visualViewport?.addEventListener("resize", () => this.scheduleLayout(), { signal });
+    this.window.addEventListener(DOM_EVENT.resize, () => this.scheduleLayout(), { signal });
+    this.window.visualViewport?.addEventListener(DOM_EVENT.resize, () => this.scheduleLayout(), { signal });
   }
 
   private bindDocumentEvents(signal: AbortSignal): void {
-    this.document.addEventListener("pointermove", (event) => this.docking.movePointer(event), { signal });
-    this.document.addEventListener("pointerup", (event) => this.docking.endPointer(event), { signal });
+    this.document.addEventListener(DOM_EVENT.pointerMove, (event) => this.docking.movePointer(event), { signal });
+    this.document.addEventListener(DOM_EVENT.pointerUp, (event) => this.docking.endPointer(event), { signal });
     this.document.addEventListener(
-      "pointercancel",
+      DOM_EVENT.pointerCancel,
       (event) => {
         if (this.gesture?.pointerId === event.pointerId) {
           this.docking.cancelGesture();
@@ -760,10 +749,10 @@ class MountedWorkbench implements Workbench {
     );
 
     this.document.addEventListener(
-      "click",
+      DOM_EVENT.click,
       (event) => {
         if (!event.composedPath().includes(this.root)) {
-          for (const menu of this.toolbar.querySelectorAll("details")) {
+          for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
             menu.open = false;
           }
         }
@@ -775,12 +764,12 @@ class MountedWorkbench implements Workbench {
   private bindKeyboard(signal: AbortSignal): void {
     const keyboard = createKeyboardShortcutHandler([
       {
-        key: "Escape",
+        key: KEYBOARD_KEY.escape,
         allowInTextInput: true,
-        when: () => this.gesture !== null || [...this.toolbar.querySelectorAll("details")].some((menu) => menu.open),
+        when: () => this.gesture !== null || [...this.toolbar.querySelectorAll(HTML_TAG.details)].some((menu) => menu.open),
         execute: () => {
           this.docking.cancelGesture();
-          for (const menu of this.toolbar.querySelectorAll("details")) {
+          for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
             menu.open = false;
           }
         },
@@ -788,7 +777,7 @@ class MountedWorkbench implements Workbench {
     ]);
 
     this.root.addEventListener(
-      "keydown",
+      DOM_EVENT.keydown,
       (event) => {
         if (!keyboard(event)) {
           this.commands.handleKey(event);
@@ -800,38 +789,40 @@ class MountedWorkbench implements Workbench {
 
   private handleClick(event: Event): void {
     const target = event.composedPath()[0] as Element;
-    if (!target.closest?.("details")) {
-      for (const menu of this.toolbar.querySelectorAll("details")) {
+    if (!target.closest?.(HTML_TAG.details)) {
+      for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
         menu.open = false;
       }
     }
 
-    const button = target.closest?.("button");
+    const button = target.closest?.(HTML_TAG.button);
     if (!button) {
       return;
     }
 
-    const action = button.getAttribute("data-action");
-    if (action === "hide-panel") {
-      this.setPanelVisible(button.closest<HTMLElement>("[data-panel-id]")!.dataset.panelId!, false);
-    } else if (action === "toggle-panel") {
-      const id = button.getAttribute("data-panel-toggle")!;
+    const action = button.getAttribute(WORKBENCH_ATTRIBUTE.action);
+    const command = action ? TOOLBAR_COMMANDS[action] : undefined;
+    if (action === WORKBENCH_ACTION.hidePanel) {
+      const panel = button.closest<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelId}]`)!;
+      this.setPanelVisible(panel.getAttribute(WORKBENCH_ATTRIBUTE.panelId)!, false);
+    } else if (action === WORKBENCH_ACTION.togglePanel) {
+      const id = button.getAttribute(WORKBENCH_ATTRIBUTE.panelToggle)!;
       this.setPanelVisible(this.activePanel(id), !this.ui.panels.get(id)!.visible);
-    } else if (action === "activate-tab") {
-      const id = button.dataset.panelTab!;
+    } else if (action === WORKBENCH_ACTION.activateTab) {
+      const id = button.getAttribute(WORKBENCH_ATTRIBUTE.panelTab)!;
       this.setPanelVisible(id, true);
-    } else if (action && TOOLBAR_COMMANDS[action]) {
-      this.commands.execute(TOOLBAR_COMMANDS[action]);
-    } else if (action === "restore-visibility") {
+    } else if (command) {
+      this.commands.execute(command);
+    } else if (action === WORKBENCH_ACTION.restoreVisibility) {
       for (const panel of this.panels.values()) {
         this.ui.panels.get(panel.definition.id)!.visible = panel.definition.visible !== false;
       }
 
       this.changed();
-    } else if (action === "collapse-toolbar") {
+    } else if (action === WORKBENCH_ACTION.collapseToolbar) {
       this.ui.toolbarCollapsed = !this.ui.toolbarCollapsed;
       if (this.ui.toolbarCollapsed) {
-        for (const menu of this.toolbar.querySelectorAll("details")) {
+        for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
           menu.open = false;
         }
       }
@@ -842,25 +833,25 @@ class MountedWorkbench implements Workbench {
 
   private handleChange(event: Event): void {
     const control = event.composedPath()[0] as HTMLInputElement;
-    const preference = control.dataset?.preference;
+    const preference = control.getAttribute?.(WORKBENCH_ATTRIBUTE.preference);
 
-    if (preference === "snap-grid") {
+    if (preference === PREFERENCE_CONTROL.snapGrid) {
       this.setPreferences({ snapNodesToGrid: this.snap.checked });
     }
 
-    if (preference === "grid-size") {
+    if (preference === PREFERENCE_CONTROL.gridSize) {
       this.setPreferences({ graphGridSize: Number(this.grid.value) });
     }
 
-    if (preference === "connection-style") {
+    if (preference === PREFERENCE_CONTROL.connectionStyle) {
       this.setPreferences({ connectionStyle: this.connectionStyle.value as WorkbenchPreferences["connectionStyle"] });
     }
 
-    if (preference === "reduce-motion") {
+    if (preference === PREFERENCE_CONTROL.reduceMotion) {
       this.setPreferences({ reduceMotion: this.motion.checked });
     }
 
-    if (preference === "timeline-rows") {
+    if (preference === PREFERENCE_CONTROL.listRows) {
       this.setPreferences({ listVisibleRows: Number(this.timelineRows.value) });
     }
   }
@@ -876,8 +867,8 @@ class MountedWorkbench implements Workbench {
 
       shown.add(id);
       const panel = this.panel(id);
-      const toggle = this.button(panel.definition.tabGroup?.title ?? panel.definition.title, "toggle-panel");
-      toggle.setAttribute("data-panel-toggle", id);
+      const toggle = this.button(panel.definition.tabGroup?.title ?? panel.definition.title, WORKBENCH_ACTION.togglePanel);
+      toggle.setAttribute(WORKBENCH_ATTRIBUTE.panelToggle, id);
       this.toggles.append(toggle);
     }
   }
@@ -890,13 +881,13 @@ class MountedWorkbench implements Workbench {
     const width = this.root.clientWidth,
       height = this.root.clientHeight;
     const wasCompact = this.ui.compact;
-    this.ui.compact = width <= 860;
+    this.ui.compact = width <= COMPACT_WORKBENCH_MAX_WIDTH;
     if (wasCompact !== this.ui.compact && this.gesture) {
       this.docking.cancelGesture();
     }
 
-    this.frame.classList.toggle("is-compact", this.ui.compact);
-    this.frame.classList.toggle("reduce-motion", this.ui.preferences.reduceMotion);
+    this.frame.classList.toggle(WORKBENCH_CLASS.compact, this.ui.compact);
+    this.frame.classList.toggle(WORKBENCH_CLASS.reduceMotion, this.ui.preferences.reduceMotion);
     this.synchronizeGroups();
     this.updateToolbarLayout(width);
 
@@ -912,7 +903,10 @@ class MountedWorkbench implements Workbench {
             {
               panelKey: id,
               dockTo: panel.layout.dockTo,
-              preferredSize: { width: panel.layout.width ?? 280, height: panel.layout.height ?? 240 },
+              preferredSize: {
+                width: panel.layout.width ?? PANEL_FALLBACK_SIZE.width,
+                height: panel.layout.height ?? PANEL_FALLBACK_SIZE.height,
+              },
               dockSpan: panel.layout.dockSpan,
             },
           ]
@@ -927,38 +921,40 @@ class MountedWorkbench implements Workbench {
   }
 
   private updateToggleVisibility(): void {
-    for (const toggle of this.toggles.querySelectorAll<HTMLButtonElement>("button")) {
-      const id = toggle.getAttribute("data-panel-toggle")!,
+    for (const toggle of this.toggles.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
+      const id = toggle.getAttribute(WORKBENCH_ATTRIBUTE.panelToggle)!,
         visible = this.ui.panels.get(id)!.visible;
-      toggle.setAttribute("aria-pressed", String(visible));
+      toggle.setAttribute(ARIA_ATTRIBUTE.pressed, String(visible));
       const title = this.panel(id).definition.tabGroup?.title ?? this.panel(id).definition.title;
       toggle.textContent = `[${visible ? "x" : " "}] ${title}`;
     }
   }
 
   private updateToolbarLayout(width: number): void {
-    this.root.style.setProperty("--grid-size", `${this.ui.preferences.graphGridSize}px`);
-    this.root.style.setProperty("--fg-list-rows", String(this.ui.preferences.listVisibleRows));
-    this.root.style.setProperty("--execution-timeline-rows", String(this.ui.preferences.listVisibleRows));
-    this.root.style.setProperty("--workbench-width", `${width}px`);
+    this.root.style.setProperty(WORKBENCH_CSS_PROPERTY.gridSize, `${this.ui.preferences.graphGridSize}px`);
+    this.root.style.setProperty(PANEL_CSS_PROPERTY.listRows, String(this.ui.preferences.listVisibleRows));
+    this.root.style.setProperty(WORKBENCH_CSS_PROPERTY.legacyListRows, String(this.ui.preferences.listVisibleRows));
+    this.root.style.setProperty(WORKBENCH_CSS_PROPERTY.workbenchWidth, `${width}px`);
 
     this.toolbarControls.hidden = this.ui.toolbarCollapsed;
-    const collapse = this.toolbar.querySelector<HTMLButtonElement>("[data-action=collapse-toolbar]")!;
+    const collapse = this.toolbar.querySelector<HTMLButtonElement>(
+      `[${WORKBENCH_ATTRIBUTE.action}=${WORKBENCH_ACTION.collapseToolbar}]`,
+    )!;
     collapse.textContent = this.ui.toolbarCollapsed ? "+" : "−";
-    collapse.setAttribute("aria-label", this.ui.toolbarCollapsed ? "Expand toolbar" : "Collapse toolbar");
-    collapse.setAttribute("aria-expanded", String(!this.ui.toolbarCollapsed));
-    this.toolbar.classList.toggle("is-collapsed", this.ui.toolbarCollapsed);
-    this.toolbar.querySelector<HTMLElement>(".toolbar-start")!.hidden = this.ui.toolbarCollapsed;
+    collapse.setAttribute(ARIA_ATTRIBUTE.label, this.ui.toolbarCollapsed ? "Expand toolbar" : TOOLBAR_COLLAPSE_LABEL);
+    collapse.setAttribute(ARIA_ATTRIBUTE.expanded, String(!this.ui.toolbarCollapsed));
+    this.toolbar.classList.toggle(WORKBENCH_CLASS.toolbarCollapsed, this.ui.toolbarCollapsed);
+    this.toolbar.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.toolbarStart}`)!.hidden = this.ui.toolbarCollapsed;
 
     this.snap.checked = this.ui.preferences.snapNodesToGrid;
     this.grid.value = String(this.ui.preferences.graphGridSize);
     this.grid.disabled = !this.snap.checked;
-    this.connectionStyle.value = this.ui.preferences.connectionStyle ?? "curved";
+    this.connectionStyle.value = this.ui.preferences.connectionStyle ?? GRAPH_CONNECTION_STYLE.curved;
     this.motion.checked = this.ui.preferences.reduceMotion;
     this.timelineRows.value = String(this.ui.preferences.executionTimelineRows);
 
-    for (const button of this.toolbar.querySelectorAll<HTMLButtonElement>("button[data-action]")) {
-      const id = TOOLBAR_COMMANDS[button.dataset.action!];
+    for (const button of this.toolbar.querySelectorAll<HTMLButtonElement>(`button[${WORKBENCH_ATTRIBUTE.action}]`)) {
+      const id = TOOLBAR_COMMANDS[button.getAttribute(WORKBENCH_ATTRIBUTE.action)!];
       if (id) {
         button.disabled = !this.commands.enabled(id);
       }
@@ -983,11 +979,11 @@ class MountedWorkbench implements Workbench {
     }
 
     panel.element.hidden = !state.visible || this.activePanel(id) !== id;
-    panel.element.classList.toggle("graph", this.isCentral(id));
-    panel.element.classList.toggle("panel", !this.isCentral(id));
+    panel.element.classList.toggle(WORKBENCH_CLASS.graphPanel, this.isCentral(id));
+    panel.element.classList.toggle(WORKBENCH_CLASS.panel, !this.isCentral(id));
     panel.header.hidden = this.isCentral(id);
-    panel.element.classList.toggle("is-floating", !state.layout.dockTo && !this.isCentral(id));
-    panel.element.classList.toggle("is-dragging", this.gesture?.id === id && this.gesture.moved);
+    panel.element.classList.toggle(WORKBENCH_CLASS.panelFloating, !state.layout.dockTo && !this.isCentral(id));
+    panel.element.classList.toggle(WORKBENCH_CLASS.panelDragging, this.gesture?.id === id && this.gesture.moved);
 
     if (this.ui.compact) {
       return;
@@ -999,12 +995,14 @@ class MountedWorkbench implements Workbench {
     } else if (resolved) {
       this.applyRect(panel.element, resolved);
     } else {
-      const panelWidth = Math.min(state.layout.width ?? 280, Math.max(width, 0));
-      const panelHeight = Math.min(state.layout.height ?? 240, Math.max(height - clearance, 0));
+      const panelWidth = Math.min(state.layout.width ?? PANEL_FALLBACK_SIZE.width, Math.max(width, 0));
+      const panelHeight = Math.min(state.layout.height ?? PANEL_FALLBACK_SIZE.height, Math.max(height - clearance, 0));
       if (state.layout.autoPosition) {
         const index = this.ui.panelOrder.indexOf(id);
-        state.layout.left = 24 + index * 24;
-        state.layout.top = clearance + 24 + index * 24;
+        const { inset, step } = FLOATING_PANEL_CASCADE;
+        const shift = index * step;
+        state.layout.left = inset + shift;
+        state.layout.top = clearance + inset + shift;
       }
 
       const rect = {
@@ -1031,15 +1029,15 @@ class MountedWorkbench implements Workbench {
     );
 
     for (const panel of this.panels.values()) {
-      if (panel.definition.kind === "builtin" && panel.definition.role === "inspector") {
-        panel.header.querySelector("h2")!.textContent =
-          panel.body.querySelector("h3")?.textContent ?? panel.definition.title;
+      if (panel.definition.kind === PANEL_KIND.builtin && panel.definition.role === PANEL_ROLE.inspector) {
+        panel.header.querySelector(HTML_TAG.h2)!.textContent =
+          panel.body.querySelector(HTML_TAG.h3)?.textContent ?? panel.definition.title;
       }
     }
   }
 
   private panelContentKind(definition: PanelSchema): string {
-    return definition.kind === "custom" ? "custom" : definition.role;
+    return definition.kind === PANEL_KIND.custom ? PANEL_KIND.custom : definition.role;
   }
 
   private retirePanelContents(id: string): void {
@@ -1085,8 +1083,8 @@ class MountedWorkbench implements Workbench {
     const panel = this.panel(id),
       layout = this.ui.panels.get(id)!.layout;
     return (
-      panel.definition.kind === "builtin" &&
-      panel.definition.role === "graph" &&
+      panel.definition.kind === PANEL_KIND.builtin &&
+      panel.definition.role === PANEL_ROLE.graph &&
       panel.definition.dock === undefined &&
       layout.autoPosition &&
       layout.dockTo === null
@@ -1131,7 +1129,7 @@ class MountedWorkbench implements Workbench {
     for (const [id, panel] of this.panels) {
       const group = panel.definition.tabGroup;
       if (!group) {
-        panel.header.querySelector(".panel-tabs")?.remove();
+        panel.header.querySelector(`.${WORKBENCH_CLASS.panelTabs}`)?.remove();
         continue;
       }
 
@@ -1146,10 +1144,10 @@ class MountedWorkbench implements Workbench {
       const active = this.activePanel(id);
       this.setActiveTab(group.id, active);
       const tabs = this.ensureGroupTabs(panel, group.title, members);
-      for (const tab of tabs.querySelectorAll<HTMLButtonElement>("button")) {
-        const selected = tab.dataset.panelTab === active;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
+      for (const tab of tabs.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
+        const selected = tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === active;
+        tab.setAttribute(ARIA_ATTRIBUTE.selected, String(selected));
+        tab.tabIndex = selected ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
       }
     }
   }
@@ -1159,23 +1157,23 @@ class MountedWorkbench implements Workbench {
     title: string,
     members: ReturnType<MountedWorkbench["groupMembers"]>,
   ): HTMLElement {
-    let tabs = panel.header.querySelector<HTMLElement>(".panel-tabs");
+    let tabs = panel.header.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.panelTabs}`);
     const key = JSON.stringify(members.map((member) => [member.definition.id, member.definition.title]));
-    if (!tabs || tabs.dataset.members !== key) {
+    if (!tabs || tabs.getAttribute(WORKBENCH_ATTRIBUTE.tabMembers) !== key) {
       tabs?.remove();
-      tabs = this.element("div", "panel-tabs");
-      tabs.setAttribute("role", "tablist");
-      tabs.setAttribute("aria-label", title);
-      tabs.dataset.members = key;
+      tabs = this.element(HTML_TAG.div, WORKBENCH_CLASS.panelTabs);
+      tabs.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tablist);
+      tabs.setAttribute(ARIA_ATTRIBUTE.label, title);
+      tabs.setAttribute(WORKBENCH_ATTRIBUTE.tabMembers, key);
       for (const member of members) {
-        const tab = this.button(member.definition.title, "activate-tab");
-        tab.dataset.panelTab = member.definition.id;
-        tab.setAttribute("role", "tab");
-        tab.addEventListener("keydown", (event) => this.handleTabKey(event, members, member));
+        const tab = this.button(member.definition.title, WORKBENCH_ACTION.activateTab);
+        tab.setAttribute(WORKBENCH_ATTRIBUTE.panelTab, member.definition.id);
+        tab.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tab);
+        tab.addEventListener(DOM_EVENT.keydown, (event) => this.handleTabKey(event, members, member));
         tabs.append(tab);
       }
 
-      panel.header.insertBefore(tabs, panel.header.querySelector("button"));
+      panel.header.insertBefore(tabs, panel.header.querySelector(HTML_TAG.button));
     }
 
     return tabs;
@@ -1186,22 +1184,24 @@ class MountedWorkbench implements Workbench {
     members: ReturnType<MountedWorkbench["groupMembers"]>,
     member: PanelElements,
   ): void {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+    if (!TAB_NAVIGATION_KEYS.includes(event.key)) {
       return;
     }
 
     event.preventDefault();
     const index = members.findIndex((candidate) => candidate.definition.id === member.definition.id);
     const next =
-      event.key === "Home"
+      event.key === KEYBOARD_KEY.home
         ? 0
-        : event.key === "End"
+        : event.key === KEYBOARD_KEY.end
           ? members.length - 1
-          : (index + (event.key === "ArrowLeft" ? -1 : 1) + members.length) % members.length;
+          : (index + (event.key === KEYBOARD_KEY.arrowLeft ? -1 : 1) + members.length) % members.length;
 
     this.setPanelVisible(members[next]!.definition.id, true);
     this.panel(members[next]!.definition.id)
-      .header.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(members[next]!.definition.id)}"]`)
+      .header.querySelector<HTMLElement>(
+        `[${WORKBENCH_ATTRIBUTE.panelTab}="${CSS.escape(members[next]!.definition.id)}"]`,
+      )
       ?.focus();
   }
 
@@ -1219,7 +1219,7 @@ class MountedWorkbench implements Workbench {
     this.renderLayout();
 
     saveUi(this.ui, this.options);
-    this.emit("ui", this.uiSnapshot);
+    this.emit(WORKBENCH_EVENT.ui, this.uiSnapshot);
     this.commands.invalidate();
   }
 
@@ -1264,7 +1264,7 @@ class MountedWorkbench implements Workbench {
         throw new TypeError("Tab groups need nonempty identities and titles.");
       }
 
-      if (panel.kind === "builtin" && panel.role === "graph") {
+      if (panel.kind === PANEL_KIND.builtin && panel.role === PANEL_ROLE.graph) {
         graphCount++;
       }
     }
@@ -1278,11 +1278,11 @@ class MountedWorkbench implements Workbench {
     return createElement(this.document, tag, className);
   }
 
-  private button(text: string, action: string): HTMLButtonElement {
-    const button = this.element("button");
-    button.type = "button";
+  private button(text: string, action: WorkbenchAction): HTMLButtonElement {
+    const button = this.element(HTML_TAG.button);
+    button.type = INPUT_TYPE.button;
     button.textContent = text;
-    button.dataset.action = action;
+    button.setAttribute(WORKBENCH_ATTRIBUTE.action, action);
     return button;
   }
 
@@ -1295,21 +1295,23 @@ class MountedWorkbench implements Workbench {
 
   private positionMenus(): void {
     const rootRect = this.root.getBoundingClientRect();
-    for (const details of this.toolbar.querySelectorAll("details")) {
+    for (const details of this.toolbar.querySelectorAll(HTML_TAG.details)) {
       if (!details.open) {
         continue;
       }
 
-      const menu = details.querySelector<HTMLElement>(".menu")!,
+      const menu = details.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.menu}`)!,
         rect = details.getBoundingClientRect();
-      const left =
-        clamp(rect.left - rootRect.left, 8, Math.max(this.root.clientWidth - menu.offsetWidth - 8, 8)) -
-        (rect.left - rootRect.left);
+      const { horizontalInset, bottomInset, minimumHeight } = TOOLBAR_MENU_BOUNDS;
+      const anchorLeft = rect.left - rootRect.left;
+      const maximumLeft = Math.max(this.root.clientWidth - menu.offsetWidth - horizontalInset, horizontalInset);
+      const left = clamp(anchorLeft, horizontalInset, maximumLeft) - anchorLeft;
 
       menu.style.left = `${left}px`;
-      menu.style.right = "auto";
-      menu.style.maxHeight = `${Math.max(this.root.clientHeight - this.toolbar.offsetHeight - 12, 80)}px`;
-      menu.style.overflow = "auto";
+      menu.style.right = CSS_VALUE.auto;
+      const maximumHeight = Math.max(this.root.clientHeight - this.toolbar.offsetHeight - bottomInset, minimumHeight);
+      menu.style.maxHeight = `${maximumHeight}px`;
+      menu.style.overflow = CSS_VALUE.auto;
     }
   }
 }

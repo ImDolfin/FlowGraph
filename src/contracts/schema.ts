@@ -1,7 +1,10 @@
 import type { FieldSchema } from "./fields.js";
 import type { JsonObject, JsonPath, MetadataEntry } from "./json.js";
 import type { OperationSchema, PanelAction, PanelSchema } from "./panels.js";
-import type { WireFormatVersion } from "./version.js";
+import type { CONTRACT_KIND, WireFormatVersion } from "./version.js";
+
+/** Declares whether a port receives or originates a connection. */
+export const PORT_DIRECTION = Object.freeze({ input: "input", output: "output" } as const);
 
 /** Named block attachment rules; no runtime block categories are built into the editor. */
 export interface BlockSlotSchema {
@@ -16,7 +19,7 @@ export interface BlockSlotSchema {
 export interface PortSchema {
   readonly id: string;
   readonly label: string;
-  readonly direction: "input" | "output";
+  readonly direction: (typeof PORT_DIRECTION)[keyof typeof PORT_DIRECTION];
   readonly connectionTypes?: readonly string[];
   readonly minConnections?: number;
   readonly maxConnections?: number;
@@ -79,7 +82,7 @@ export interface InstanceRules {
 
 /** Single authoring catalog and panel/operation contract, separate from authored graph values. */
 export interface EditorSchema {
-  readonly kind: "schema";
+  readonly kind: typeof CONTRACT_KIND.schema;
   readonly formatVersion: WireFormatVersion;
   readonly id: string;
   readonly revision?: string;

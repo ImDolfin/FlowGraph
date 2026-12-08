@@ -1,9 +1,13 @@
+import { PANEL_OPERATION_STATUS } from "./types.js";
+import { PANEL_ATTRIBUTES, PANEL_CLASSES, PANEL_CSS_PROPERTY } from "./dom-hooks.js";
+
+import { FIELD_CLASSES } from "../fields/dom-hooks.js";
 /** Generated-panel presentation shares the existing field controls inside the workbench shadow root. */
 export const CUSTOM_PANEL_CSS = `
-.fg-custom-panel {
+.${PANEL_CLASSES.custom} {
   min-width: 0;
 }
-.fg-panel-read {
+.${PANEL_CLASSES.read} {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -12,175 +16,175 @@ export const CUSTOM_PANEL_CSS = `
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.fg-panel-read[data-status="error"],
-.fg-panel-read[data-status="unavailable"] {
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.error}"],
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.unavailable}"] {
   color: #ffb3ad;
 }
-.fg-panel-read[data-status="loading"] {
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.loading}"] {
   color: #c9dff5;
 }
-.fg-panel-read button {
+.${PANEL_CLASSES.read} button {
   flex-shrink: 0;
 }
-.fg-panel-list {
+.${PANEL_CLASSES.list} {
   min-width: 0;
   margin-bottom: 14px;
 }
-.fg-panel-list h3,
-.fg-panel-layout-group > h3 {
+.${PANEL_CLASSES.list} h3,
+.${PANEL_CLASSES.layoutGroup} > h3 {
   margin: 0 0 8px;
   font-size: 13px;
 }
-.fg-panel-table {
+.${PANEL_CLASSES.table} {
   overflow: auto;
   min-width: 0;
 }
-.fg-panel-table table {
+.${PANEL_CLASSES.table} table {
   border-collapse: collapse;
   width: 100%;
   font: inherit;
   font-size: 12px;
 }
-.fg-panel-table th,
-.fg-panel-table td {
+.${PANEL_CLASSES.table} th,
+.${PANEL_CLASSES.table} td {
   padding: 6px;
   text-align: left;
   border-bottom: 1px solid #43536a;
   overflow-wrap: anywhere;
 }
-.fg-panel-table th:has(input),
-.fg-panel-table td:has(input) {
+.${PANEL_CLASSES.table} th:has(input),
+.${PANEL_CLASSES.table} td:has(input) {
   width: 1%;
   white-space: nowrap;
   overflow-wrap: normal;
 }
-.fg-panel-table table:has(td input[type="checkbox"]) th:first-child {
+.${PANEL_CLASSES.table} table:has(td input[type="checkbox"]) th:first-child {
   width: 4.5em;
   white-space: nowrap;
   overflow-wrap: normal;
 }
-.fg-panel-table tr:has(input:checked) {
+.${PANEL_CLASSES.table} tr:has(input:checked) {
   background: #315574;
 }
-.fg-panel-layout-group {
+.${PANEL_CLASSES.layoutGroup} {
   border: 1px solid #43536a;
   border-radius: 5px;
   padding: 9px;
   min-width: 0;
   margin-bottom: 12px;
 }
-.fg-panel-empty {
+.${PANEL_CLASSES.empty} {
   font-size: 12px;
   color: #adbaca;
 }
-.fg-custom-panel > .fg-inspector-error {
+.${PANEL_CLASSES.custom} > .${FIELD_CLASSES.error} {
   margin-bottom: 10px;
 }
-.fg-panel-read {
+.${PANEL_CLASSES.read} {
   color: var(--muted);
   font-size: 0.72rem;
 }
-.fg-panel-read[data-status="error"],
-.fg-panel-read[data-status="unavailable"] {
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.error}"],
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.unavailable}"] {
   color: var(--danger);
 }
-.fg-panel-read[data-status="loading"] {
+.${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.loading}"] {
   color: var(--accent);
 }
-.fg-panel-table th,
-.fg-panel-table td,
-.fg-panel-layout-group {
+.${PANEL_CLASSES.table} th,
+.${PANEL_CLASSES.table} td,
+.${PANEL_CLASSES.layoutGroup} {
   border-color: var(--panel-card-border);
 }
-.fg-panel-table tr:has(input:checked) {
+.${PANEL_CLASSES.table} tr:has(input:checked) {
   background: var(--panel-active-bg);
 }
-.fg-panel-layout-group {
+.${PANEL_CLASSES.layoutGroup} {
   background: var(--panel-card-bg-light);
 }
-.fg-panel-empty {
+.${PANEL_CLASSES.empty} {
   color: var(--muted);
 }
-.fg-panel-table {
-  max-height: calc(var(--fg-list-rows, var(--execution-timeline-rows, 5)) * 2.1rem + 2.5rem);
+.${PANEL_CLASSES.table} {
+  max-height: calc(var(${PANEL_CSS_PROPERTY.listRows}, var(--execution-timeline-rows, 5)) * 2.1rem + 2.5rem);
 }
-.fg-panel-layout-unboxed {
+.${PANEL_CLASSES.layoutUnboxed} {
   padding: 0;
   border: 0;
   background: transparent;
   border-radius: 0;
 }
-.fg-panel-layout-row {
+.${PANEL_CLASSES.layoutRow} {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 0.6rem 0.5rem;
   margin-bottom: 0.75rem;
 }
-.fg-panel-layout-row > h3 {
+.${PANEL_CLASSES.layoutRow} > h3 {
   flex-basis: 100%;
 }
-.fg-panel-layout-row > .fg-inspector-field {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} {
   flex: 1 1 180px;
   min-width: 0;
 }
-.fg-panel-layout-row > .fg-inspector-field:has(textarea) {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field}:has(textarea) {
   flex-basis: 240px;
 }
-.fg-panel-layout-row > .fg-inspector-field:has(.fg-inspector-display) {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field}:has(.${FIELD_CLASSES.display}) {
   flex: 0 1 auto;
   min-width: 5rem;
   max-width: 100%;
 }
-.fg-panel-layout-row > .fg-panel-action {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} {
   flex: none;
 }
-.fg-panel-layout-row > .fg-panel-layout-group {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.layoutGroup} {
   flex: 1 1 240px;
   margin: 0;
 }
-.fg-panel-layout-group > summary {
+.${PANEL_CLASSES.layoutGroup} > summary {
   padding: 0.15rem 0.35rem;
   font-size: 0.75rem;
   font-weight: 600;
 }
-.fg-panel-layout-group > summary::before {
+.${PANEL_CLASSES.layoutGroup} > summary::before {
   content: "▸";
   margin-right: 0.35rem;
 }
-.fg-panel-layout-group[open] > summary::before {
+.${PANEL_CLASSES.layoutGroup}[open] > summary::before {
   content: "▾";
 }
-.fg-panel-layout-group[open] > .fg-panel-layout-content {
+.${PANEL_CLASSES.layoutGroup}[open] > .${PANEL_CLASSES.layoutContent} {
   padding-top: 0.45rem;
 }
-.fg-panel-layout-row > .fg-inspector-field {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} {
   margin: 0;
   gap: 0.2rem;
 }
-.fg-panel-layout-row > .fg-inspector-field > .fg-inspector-label {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} > .${FIELD_CLASSES.label} {
   margin-bottom: 0;
 }
-.fg-panel-layout-row > .fg-inspector-field .fg-inspector-control input:not([type="checkbox"]):not([type="range"]),
-.fg-panel-layout-row > .fg-inspector-field .fg-inspector-control select,
-.fg-panel-layout-row > .fg-inspector-field .fg-inspector-control textarea {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} .${FIELD_CLASSES.control} input:not([type="checkbox"]):not([type="range"]),
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} .${FIELD_CLASSES.control} select,
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} .${FIELD_CLASSES.control} textarea {
   min-height: 2rem;
   padding: 0.3rem 0.5rem;
 }
-.fg-panel-layout-row > .fg-inspector-field .fg-inspector-control textarea {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} .${FIELD_CLASSES.control} textarea {
   display: block;
 }
-.fg-panel-layout-row > .fg-inspector-field > .fg-inspector-field-actions:empty {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} > .${FIELD_CLASSES.actions}:empty {
   display: none;
 }
-.fg-panel-layout-row > .fg-inspector-field .fg-inspector-display {
+.${PANEL_CLASSES.layoutRow} > .${FIELD_CLASSES.field} .${FIELD_CLASSES.display} {
   display: flex;
   align-items: center;
   min-height: 2rem;
   padding: 0.3rem 0.34rem;
   overflow-wrap: anywhere;
 }
-.fg-panel-layout-row > .fg-panel-action {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} {
   position: relative;
   display: flex;
   align-items: center;
@@ -189,16 +193,16 @@ export const CUSTOM_PANEL_CSS = `
   max-width: 100%;
   gap: 0.3rem 0.5rem;
 }
-.fg-panel-layout-row > .fg-panel-action > button {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} > button {
   min-height: 2rem;
   padding: 0.3rem 0.5rem;
 }
-.fg-panel-layout-row > .fg-panel-action > small {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} > small {
   max-width: 16rem;
   font-size: 0.68rem;
   overflow-wrap: anywhere;
 }
-.fg-panel-layout-row > .fg-panel-action > small[data-status="success"] {
+.${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} > small[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.success}"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -208,7 +212,7 @@ export const CUSTOM_PANEL_CSS = `
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.fg-panel-layout-row > h3 {
+.${PANEL_CLASSES.layoutRow} > h3 {
   margin-bottom: 0;
   font-size: 0.72rem;
 }

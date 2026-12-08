@@ -12,12 +12,13 @@ import { verifyCustomPanelBrowser } from "./helpers/custom-panel-browser.mjs";
 import { verifyGalleryBrowser } from "./helpers/gallery-browser.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const PACKAGE_COMMAND_TIMEOUT_MS = 120_000;
 
 function run(script, args, cwd) {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd,
     encoding: "utf8",
-    timeout: 120_000
+    timeout: PACKAGE_COMMAND_TIMEOUT_MS
   });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stdout + result.stderr);

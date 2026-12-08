@@ -1,5 +1,8 @@
 import type { JsonObject, JsonValue } from "./json.js";
-import { isSupportedWireVersion } from "./version.js";
+import { CONTRACT_KIND, isSupportedWireVersion } from "./version.js";
+import { RUNTIME_PROPERTY } from "./runtime-values.js";
+
+const ARRAY_INDEX_PATTERN = /^(0|[1-9][0-9]*)$/;
 
 /** Checks strict JSON data without evaluating accessors or converting runtime values. */
 export function assertJson(value: unknown, ancestors = new Set<object>()): asserts value is JsonValue {
@@ -53,15 +56,15 @@ function assertJsonMembers(value: object, ancestors: Set<object>): void {
   }
 
   for (const [key, descriptor] of Object.entries(descriptors)) {
-    if (array && key === "length") {
+    if (array && key === RUNTIME_PROPERTY.arrayLength) {
       continue;
     }
 
-    if (!descriptor.enumerable || !("value" in descriptor)) {
+    if (!descriptor.enumerable || !(RUNTIME_PROPERTY.descriptorValue in descriptor)) {
       throw new TypeError("JSON members must be enumerable data properties.");
     }
 
-    if (array && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= value.length)) {
+    if (array && (!ARRAY_INDEX_PATTERN.test(key) || Number(key) >= value.length)) {
       throw new TypeError("JSON arrays cannot contain named properties.");
     }
 
@@ -86,7 +89,7 @@ function assertEnvelope(value: JsonValue): asserts value is JsonObject {
     throw new TypeError("Unsupported contract wire version.");
   }
 
-  if (envelope.kind !== "schema" && envelope.kind !== "document") {
+  if (envelope.kind !== CONTRACT_KIND.schema && envelope.kind !== CONTRACT_KIND.document) {
     throw new TypeError("Unknown contract envelope kind.");
   }
 

@@ -1,5 +1,19 @@
+import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "../ui/runtime-values.js";
+import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
 import { element as createElement } from "../ui/dom.js";
 import { GRAPH_GRID_SIZE_OPTIONS, LIST_VISIBLE_ROW_OPTIONS } from "./preferences.js";
+import {
+  PREFERENCE_CONTROL,
+  TOOLBAR_COLLAPSE_LABEL,
+  TOOLBAR_START_SLOT,
+  WORKBENCH_ACTION,
+  WORKBENCH_ATTRIBUTE,
+  WORKBENCH_CLASS,
+  type PreferenceControl,
+  type WorkbenchAction,
+} from "./dom-hooks.js";
+
+const WORKSPACE_OPTIONS_TITLE = "Workspace Options";
 
 /** Builds owned toolbar controls; dispatch belongs to the command registry. */
 export function createWorkbenchToolbar(document: Document) {
@@ -11,20 +25,20 @@ class WorkbenchToolbarBuilder {
 
   /** Creates the toolbar and its independently addressable controls. */
   create() {
-    const toolbar = this.element("div", "toolbar");
-    toolbar.setAttribute("data-toolbar", "");
-    toolbar.setAttribute("role", "toolbar");
-    toolbar.setAttribute("aria-label", "Workspace controls");
+    const toolbar = this.element(HTML_TAG.div, WORKBENCH_CLASS.toolbar);
+    toolbar.setAttribute(WORKBENCH_ATTRIBUTE.toolbar, "");
+    toolbar.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.toolbar);
+    toolbar.setAttribute(ARIA_ATTRIBUTE.label, "Workspace controls");
     const controls = this.createControls();
-    const observationStatus = this.element("span");
+    const observationStatus = this.element(HTML_TAG.span);
     observationStatus.hidden = true;
-    observationStatus.dataset.observationStatus = "";
-    observationStatus.setAttribute("role", "status");
+    observationStatus.setAttribute(WORKBENCH_ATTRIBUTE.observationStatus, "");
+    observationStatus.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.status);
 
     toolbar.append(
       this.toolbarStart(),
       controls.toolbarControls,
-      this.iconButton("−", "Collapse toolbar", "collapse-toolbar"),
+      this.iconButton("−", TOOLBAR_COLLAPSE_LABEL, WORKBENCH_ACTION.collapseToolbar),
       observationStatus,
     );
 
@@ -32,21 +46,21 @@ class WorkbenchToolbarBuilder {
   }
 
   private createControls() {
-    const toolbarControls = this.element("div", "toolbar-group");
-    const undoButton = this.iconButton("↶", "Undo", "undo");
-    const redoButton = this.iconButton("↷", "Redo", "redo");
-    const toggles = this.element("div", "toolbar-group");
-    toggles.setAttribute("aria-label", "Panels");
+    const toolbarControls = this.element(HTML_TAG.div, WORKBENCH_CLASS.toolbarGroup);
+    const undoButton = this.iconButton("↶", "Undo", WORKBENCH_ACTION.undo);
+    const redoButton = this.iconButton("↷", "Redo", WORKBENCH_ACTION.redo);
+    const toggles = this.element(HTML_TAG.div, WORKBENCH_CLASS.toolbarGroup);
+    toggles.setAttribute(ARIA_ATTRIBUTE.label, "Panels");
     const { details, ...preferences } = this.createOptions();
 
     toolbarControls.append(
       details,
-      this.iconButton("⊕", "Add node", "add-node"),
+      this.iconButton("⊕", "Add node", WORKBENCH_ACTION.addNode),
       undoButton,
       redoButton,
-      this.iconButton("▣", "Copy selection", "copy"),
-      this.iconButton("▧", "Paste selection", "paste"),
-      this.iconButton("◆", "Mark selection", "mark"),
+      this.iconButton("▣", "Copy selection", WORKBENCH_ACTION.copy),
+      this.iconButton("▧", "Paste selection", WORKBENCH_ACTION.paste),
+      this.iconButton("◆", "Mark selection", WORKBENCH_ACTION.mark),
       toggles,
     );
 
@@ -55,10 +69,10 @@ class WorkbenchToolbarBuilder {
 
   private createOptions() {
     const optionsMenu = this.menu("⚙");
-    optionsMenu.details.querySelector("summary")!.setAttribute("aria-label", "Workspace Options");
-    optionsMenu.details.querySelector("summary")!.title = "Workspace Options";
-    const title = this.element("strong");
-    title.textContent = "Workspace Options";
+    optionsMenu.details.querySelector(HTML_TAG.summary)!.setAttribute(ARIA_ATTRIBUTE.label, WORKSPACE_OPTIONS_TITLE);
+    optionsMenu.details.querySelector(HTML_TAG.summary)!.title = WORKSPACE_OPTIONS_TITLE;
+    const title = this.element(HTML_TAG.strong);
+    title.textContent = WORKSPACE_OPTIONS_TITLE;
     const graph = this.fieldset("Graph");
     const controls = this.fieldset("Interface");
     optionsMenu.body.append(title, graph, controls);
@@ -66,25 +80,25 @@ class WorkbenchToolbarBuilder {
     const graphPreferences = this.graphPreferences(graph);
     const interfacePreferences = this.interfacePreferences(controls);
     optionsMenu.body.append(
-      this.button("Reset panel layout", "reset-layout"),
-      this.button("Restore default panels", "restore-visibility"),
-      this.button("Clear recent additions", "clear-recent"),
+      this.button("Reset panel layout", WORKBENCH_ACTION.resetLayout),
+      this.button("Restore default panels", WORKBENCH_ACTION.restoreVisibility),
+      this.button("Clear recent additions", WORKBENCH_ACTION.clearRecent),
     );
 
     return { details: optionsMenu.details, ...graphPreferences, ...interfacePreferences };
   }
 
   private graphPreferences(parent: HTMLElement) {
-    const snap = this.checkbox("Snap dragged nodes", parent, "snap-grid");
+    const snap = this.checkbox("Snap dragged nodes", parent, PREFERENCE_CONTROL.snapGrid);
     const grid = this.select(
       parent,
       "Grid size",
-      "grid-size",
+      PREFERENCE_CONTROL.gridSize,
       GRAPH_GRID_SIZE_OPTIONS.map((size) => [String(size), String(size)]),
     );
-    const connectionStyle = this.select(parent, "Connection style", "connection-style", [
-      ["curved", "Curved"],
-      ["orthogonal", "Orthogonal"],
+    const connectionStyle = this.select(parent, "Connection style", PREFERENCE_CONTROL.connectionStyle, [
+      [GRAPH_CONNECTION_STYLE.curved, "Curved"],
+      [GRAPH_CONNECTION_STYLE.orthogonal, "Orthogonal"],
     ]);
     return { snap, grid, connectionStyle };
   }
@@ -93,22 +107,22 @@ class WorkbenchToolbarBuilder {
     const timelineRows = this.select(
       parent,
       "List rows visible",
-      "timeline-rows",
+      PREFERENCE_CONTROL.listRows,
       LIST_VISIBLE_ROW_OPTIONS.map((size) => [String(size), size + " rows"]),
     );
-    const motion = this.checkbox("Reduce motion", parent, "reduce-motion");
+    const motion = this.checkbox("Reduce motion", parent, PREFERENCE_CONTROL.reduceMotion);
     return { timelineRows, motion };
   }
 
-  private select(parent: HTMLElement, title: string, preference: string, entries: readonly (readonly string[])[]) {
-    const label = this.element("label");
+  private select(parent: HTMLElement, title: string, preference: PreferenceControl, entries: readonly (readonly string[])[]) {
+    const label = this.element(HTML_TAG.label);
     label.textContent = title;
-    const select = this.element("select");
-    select.setAttribute("aria-label", title);
-    select.dataset.preference = preference;
+    const select = this.element(HTML_TAG.select);
+    select.setAttribute(ARIA_ATTRIBUTE.label, title);
+    select.setAttribute(WORKBENCH_ATTRIBUTE.preference, preference);
 
     for (const [value, text] of entries) {
-      const option = this.element("option");
+      const option = this.element(HTML_TAG.option);
       option.value = value!;
       option.textContent = text!;
       select.append(option);
@@ -120,17 +134,17 @@ class WorkbenchToolbarBuilder {
   }
 
   private fieldset(title: string): HTMLFieldSetElement {
-    const fieldset = this.element("fieldset");
-    const legend = this.element("legend");
+    const fieldset = this.element(HTML_TAG.fieldset);
+    const legend = this.element(HTML_TAG.legend);
     legend.textContent = title;
     fieldset.append(legend);
     return fieldset;
   }
 
   private toolbarStart(): HTMLElement {
-    const start = this.element("div", "toolbar-start");
-    const slot = this.element("slot");
-    slot.name = "toolbar-start";
+    const start = this.element(HTML_TAG.div, WORKBENCH_CLASS.toolbarStart);
+    const slot = this.element(HTML_TAG.slot);
+    slot.name = TOOLBAR_START_SLOT;
     start.append(slot);
     return start;
   }
@@ -139,36 +153,36 @@ class WorkbenchToolbarBuilder {
     return createElement(this.document, tag, className);
   }
 
-  private button(text: string, action: string): HTMLButtonElement {
-    const value = this.element("button");
-    value.type = "button";
+  private button(text: string, action: WorkbenchAction): HTMLButtonElement {
+    const value = this.element(HTML_TAG.button);
+    value.type = INPUT_TYPE.button;
     value.textContent = text;
-    value.dataset.action = action;
+    value.setAttribute(WORKBENCH_ATTRIBUTE.action, action);
     return value;
   }
 
-  private iconButton(symbol: string, label: string, action: string): HTMLButtonElement {
+  private iconButton(symbol: string, label: string, action: WorkbenchAction): HTMLButtonElement {
     const value = this.button(symbol, action);
-    value.setAttribute("aria-label", label);
+    value.setAttribute(ARIA_ATTRIBUTE.label, label);
     value.title = label;
     return value;
   }
 
   private menu(title: string) {
-    const details = this.element("details");
-    const summary = this.element("summary");
-    const body = this.element("div", "menu");
+    const details = this.element(HTML_TAG.details);
+    const summary = this.element(HTML_TAG.summary);
+    const body = this.element(HTML_TAG.div, WORKBENCH_CLASS.menu);
     summary.textContent = title;
     details.append(summary, body);
     return { details, body };
   }
 
-  private checkbox(title: string, parent: HTMLElement, preference: string): HTMLInputElement {
-    const label = this.element("label");
-    const input = this.element("input");
-    input.type = "checkbox";
-    input.setAttribute("aria-label", title);
-    input.dataset.preference = preference;
+  private checkbox(title: string, parent: HTMLElement, preference: PreferenceControl): HTMLInputElement {
+    const label = this.element(HTML_TAG.label);
+    const input = this.element(HTML_TAG.input);
+    input.type = INPUT_TYPE.checkbox;
+    input.setAttribute(ARIA_ATTRIBUTE.label, title);
+    input.setAttribute(WORKBENCH_ATTRIBUTE.preference, preference);
     label.append(input, this.document.createTextNode(title));
     parent.append(label);
     return input;

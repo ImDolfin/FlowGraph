@@ -8,11 +8,13 @@ export const exampleAssets = Object.freeze([
   "examples/playground/index.html", "examples/playground/main.mjs",
   "examples/playground/documents.mjs", "examples/playground/samples.mjs",
   "examples/playground/style.css", "examples/playground/mark.svg",
-  "examples/shared/shell.mjs", "examples/shared/shell.css", "examples/shared/workbench-theme.css",
+  "examples/shared/shell.mjs", "examples/shared/viewport-key.mjs", "examples/shared/shell.css",
+  "examples/shared/workbench-theme.css",
   "examples/gallery/index.html", "examples/gallery/main.mjs", "examples/gallery/projection.mjs",
   "examples/gallery/catalog.json", "examples/gallery/option-sources.json", "examples/gallery/style.css",
   "examples/panels/index.html", "examples/panels/main.mjs", "examples/panels/schema.mjs",
-  "examples/panels/endpoints.mjs", "examples/panels/transport.mjs", "examples/panels/style.css",
+  "examples/panels/endpoints.mjs", "examples/panels/transport.mjs", "examples/panels/operations.mjs",
+  "examples/panels/style.css",
   "examples/workbench/index.html", "examples/workbench/main.mjs", "examples/workbench/style.css"
 ]);
 

@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { METADATA_NAMES } from "@flowgraph/editor/contracts";
 import { compileGalleryField, createGalleryFieldDraft, getUniqueGalleryFieldName, remapGalleryMetadata, DocumentModel, getInspectorGalleryAttributes } from "../dist/index.js";
 const catalog = { ...JSON.parse(readFileSync(new URL("../examples/gallery/catalog.json", import.meta.url), "utf8")), attributes: getInspectorGalleryAttributes() };
+
+test("built-in metadata names match the gallery declarations exactly", () => {
+  assert.ok(Object.isFrozen(METADATA_NAMES));
+  assert.deepEqual(Object.values(METADATA_NAMES).sort(), catalog.attributes.map(({ name }) => name).sort());
+});
+
 test("neutral gallery presets mount all declared contexts as independent documents", () => {
   assert.equal(catalog.presets.length, 51);
   for (const preset of catalog.presets) for (const context of preset.contexts) {

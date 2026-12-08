@@ -1,6 +1,8 @@
+import { ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "../ui/runtime-values.js";
 import type { PanelSchema } from "../contracts/panels.js";
 import { element } from "../ui/dom.js";
-import { DOCK_SIDES } from "./layout/types.js";
+import { CORNER_RESIZE_EDGE, DOCK_SIDES } from "./layout/types.js";
+import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 
 export interface PanelElements {
   readonly definition: PanelSchema;
@@ -11,29 +13,29 @@ export interface PanelElements {
 
 /** Creates panel chrome without constructing its content view. */
 export function createPanelShell(document: Document, definition: PanelSchema, titleId: string): PanelElements {
-  const section = element(document, "section", "panel");
-  section.dataset.panelId = definition.id;
-  section.setAttribute("role", "region");
-  section.setAttribute("aria-labelledby", titleId);
+  const section = element(document, "section", WORKBENCH_CLASS.panel);
+  section.setAttribute(WORKBENCH_ATTRIBUTE.panelId, definition.id);
+  section.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.region);
+  section.setAttribute(ARIA_ATTRIBUTE.labelledBy, titleId);
 
-  const header = element(document, "header", "panel-header");
-  header.setAttribute("data-panel-header", "");
+  const header = element(document, "header", WORKBENCH_CLASS.panelHeader);
+  header.setAttribute(WORKBENCH_ATTRIBUTE.panelHeader, "");
   const title = element(document, "h2");
   title.id = titleId;
   const close = element(document, "button");
-  close.type = "button";
+  close.type = INPUT_TYPE.button;
   close.textContent = "×";
-  close.dataset.action = "hide-panel";
-  close.setAttribute("aria-label", `Hide ${definition.title}`);
+  close.setAttribute(WORKBENCH_ATTRIBUTE.action, WORKBENCH_ACTION.hidePanel);
+  close.setAttribute(ARIA_ATTRIBUTE.label, `Hide ${definition.title}`);
   header.append(title, close);
-  const body = element(document, "div", "panel-body");
-  body.setAttribute("data-panel-body", "");
+  const body = element(document, "div", WORKBENCH_CLASS.panelBody);
+  body.setAttribute(WORKBENCH_ATTRIBUTE.panelBody, "");
   section.append(header, body);
 
-  for (const edge of [...DOCK_SIDES, "corner"] as const) {
-    const handle = element(document, "div", "panel-resize");
-    handle.dataset.edge = edge;
-    handle.dataset.resizeEdge = edge;
+  for (const edge of [...DOCK_SIDES, CORNER_RESIZE_EDGE] as const) {
+    const handle = element(document, "div", WORKBENCH_CLASS.panelResize);
+    handle.setAttribute(WORKBENCH_ATTRIBUTE.resizeHandleEdge, edge);
+    handle.setAttribute(WORKBENCH_ATTRIBUTE.resizeEdge, edge);
     section.append(handle);
   }
 

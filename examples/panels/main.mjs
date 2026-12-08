@@ -1,18 +1,24 @@
 import { mountWorkbench } from "@flowgraph/editor";
 import { schema, documentValue } from "./schema.mjs";
+import { assetPanelOperations } from "./operations.mjs";
 import { registerEndpoints } from "./endpoints.mjs";
 import { createTransport, createActions } from "./transport.mjs";
 import { mountExampleShell } from "../shared/shell.mjs";
 
 mountExampleShell({ active: "panels", title: "Panels & callbacks" });
 
+const COMPACT_EXAMPLE_MAX_WIDTH = 860;
 // The shared panel shell gives each task enough space and keeps the other one a tab away.
 const exampleSchema = structuredClone(schema);
 for (const panel of exampleSchema.panels) {
   if (panel.id === "assets" || panel.id === "review") panel.tabGroup = { id: "application", title: "Application panels" };
 }
 const assetNames = { valve: "Valve assembly", pump: "Pump housing", record: "Maintenance record" };
-const callbackLabels = { "assets.search": "Matching assets loaded", "assets.assign": "Assignment callback completed", "notes.submit": "Review note received" };
+const callbackLabels = Object.freeze({
+  [assetPanelOperations.search]: "Matching assets loaded",
+  [assetPanelOperations.assign]: "Assignment callback completed",
+  [assetPanelOperations.submitNote]: "Review note received"
+});
 let workbench;
 let lifetime = 0;
 let stopStatus = () => {};
@@ -75,7 +81,9 @@ function mount() {
 
 function revealPanel(id) {
   workbench.setPanelVisible(id, true);
-  if (workbench.root.clientWidth > 860) return;
+  if (workbench.root.clientWidth > COMPACT_EXAMPLE_MAX_WIDTH) {
+    return;
+  }
   const instance = workbench;
   const generation = lifetime;
   requestAnimationFrame(() => {

@@ -1,11 +1,30 @@
-import type { EditorDocument, EditorSelection } from "../contracts/document.js";
+import { RUNTIME_EVENT } from "../contracts/runtime-values.js";
+import {
+  AUTHORED_PROPERTY,
+  ELEMENT_KIND,
+  type EditorDocument,
+  type EditorSelection,
+  type IdentifiedElementKind,
+} from "../contracts/document.js";
+import { EDIT_POLICY_DECISION } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
 import { checkState, clone, equal, selectionFor } from "./data.js";
 import { checkEdits } from "./constraints.js";
 import { DocumentDraft } from "./document-draft.js";
 import { copyOwned, shareFrozen } from "../core/immutable.js";
-import { FlowGraphError } from "../contracts/error.js";
-import type { DocumentModelOptions, DocumentSnapshot, EditOutcome, GraphClipboard, ModelChange } from "./types.js";
+import { FLOW_GRAPH_ERROR_CODES, FlowGraphError } from "../contracts/error.js";
+import {
+  EDIT_OUTCOME_KIND,
+  MODEL_CHANGE_REASON,
+  type DocumentModelOptions,
+  type DocumentSnapshot,
+  type EditOutcome,
+  type GraphClipboard,
+  type ModelChange,
+} from "./types.js";
+
+const DEFAULT_HISTORY_LIMIT = 120;
+type TransactionReason = typeof MODEL_CHANGE_REASON.transaction | typeof MODEL_CHANGE_REASON.replace;
 
 interface State {
   readonly document: EditorDocument;
@@ -33,7 +52,7 @@ export class DocumentModel {
     checkState(schema, document);
     this.state = shareFrozen({ schema: copyOwned(schema), document: copyOwned(document), selection: { targets: [] } });
     this.currentSnapshot = Object.freeze({ ...this.state, changeId: "0" });
-    this.limit = options.historyLimit ?? 120;
+    this.limit = options.historyLimit ?? DEFAULT_HISTORY_LIMIT;
     if (!Number.isSafeInteger(this.limit) || this.limit < 0) {
       throw new RangeError("History limit must be a nonnegative integer.");
     }
@@ -78,10 +97,10 @@ export class DocumentModel {
     const registered = (change: ModelChange): void => listener(change);
     const unsubscribe = (): void => {
       this.listeners.delete(registered);
-      signal?.removeEventListener("abort", unsubscribe);
+      signal?.removeEventListener(RUNTIME_EVENT.abort, unsubscribe);
     };
     this.listeners.add(registered);
-    signal?.addEventListener("abort", unsubscribe, { once: true });
+    signal?.addEventListener(RUNTIME_EVENT.abort, unsubscribe, { once: true });
 
     return unsubscribe;
   }
@@ -104,12 +123,12 @@ export class DocumentModel {
       return;
     }
 
-    this.publish({ ...this.state, selection: shareFrozen(next, this.state.selection) }, "selection");
+    this.publish({ ...this.state, selection: shareFrozen(next, this.state.selection) }, MODEL_CHANGE_REASON.selection);
   }
 
   /** Proposes a detached action result through the same transaction and policy boundary as local edits. */
   propose(label: string, document: EditorDocument): EditOutcome {
-    return this.edit(label, (draft) => draft.replace(document), "replace");
+    return this.edit(label, (draft) => draft.replace(document), MODEL_CHANGE_REASON.replace);
   }
 
   /**
@@ -117,10 +136,10 @@ export class DocumentModel {
    * changes.
    */
   transact(label: string, edit: (draft: DocumentDraft) => void): EditOutcome {
-    return this.edit(label, edit, "transaction");
+    return this.edit(label, edit, MODEL_CHANGE_REASON.transaction);
   }
 
-  private edit(label: string, edit: (draft: DocumentDraft) => void, reason: "transaction" | "replace"): EditOutcome {
+  private edit(label: string, edit: (draft: DocumentDraft) => void, reason: TransactionReason): EditOutcome {
     this.checkIdle();
     this.busy = true;
     const before = this.state;
@@ -136,11 +155,11 @@ export class DocumentModel {
         const selection = selectionFor(before.document, candidate.selection);
         notification = this.installSelectionChange(before, selection, label);
 
-        return this.outcome("unchanged");
+        return this.outcome(EDIT_OUTCOME_KIND.unchanged);
       }
 
       const evaluated = this.evaluateEditPolicy(before, candidate, label);
-      if ("rejected" in evaluated) {
+      if (EDIT_OUTCOME_KIND.rejected in evaluated) {
         return evaluated.rejected;
       }
 
@@ -148,11 +167,11 @@ export class DocumentModel {
       if (equal(before.document, after.document) && equal(before.schema, after.schema)) {
         notification = this.installSelectionChange(before, after.selection, label);
 
-        return this.outcome("unchanged");
+        return this.outcome(EDIT_OUTCOME_KIND.unchanged);
       }
 
       notification = this.acceptEdit(before, after, label, reason);
-      return this.outcome("accepted");
+      return this.outcome(EDIT_OUTCOME_KIND.accepted);
     } finally {
       draft.discard();
       this.busy = false;
@@ -167,14 +186,18 @@ export class DocumentModel {
       return undefined;
     }
 
-    return this.install({ ...before, selection: shareFrozen(selection, before.selection) }, "selection", label);
+    return this.install(
+      { ...before, selection: shareFrozen(selection, before.selection) },
+      MODEL_CHANGE_REASON.selection,
+      label,
+    );
   }
 
   private checkSynchronousResult(result: unknown): void {
     if (result && typeof (result as PromiseLike<unknown>).then === "function") {
       // Retire invalid async callbacks without leaving a later expired-draft rejection unobserved.
       void Promise.resolve(result).catch(() => undefined);
-      throw new FlowGraphError("invalid-state", "Transaction callbacks must be synchronous.");
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Transaction callbacks must be synchronous.");
     }
   }
 
@@ -196,12 +219,12 @@ export class DocumentModel {
       schema: copyOwned(before.schema),
       selection: clone(candidate.selection),
     });
-    if (decision.kind === "reject") {
-      return { rejected: { ...this.outcome("rejected"), diagnostics: clone(decision.diagnostics) } };
+    if (decision.kind === EDIT_POLICY_DECISION.reject) {
+      return { rejected: { ...this.outcome(EDIT_OUTCOME_KIND.rejected), diagnostics: clone(decision.diagnostics) } };
     }
 
-    if (decision.kind !== "accept") {
-      throw new FlowGraphError("invalid-state", "Unknown edit policy decision.");
+    if (decision.kind !== EDIT_POLICY_DECISION.accept) {
+      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Unknown edit policy decision.");
     }
 
     return {
@@ -216,7 +239,10 @@ export class DocumentModel {
   private validateEditState(before: State, after: State, candidate: ReturnType<DocumentDraft["finish"]>): State {
     checkState(after.schema, after.document, this.options.policy !== undefined);
     if (after.document.id !== before.document.id && after.document.id !== candidate.requestedIdentity) {
-      throw new FlowGraphError("invalid-identity", "Document identity changes require an explicit rename edit.");
+      throw new FlowGraphError(
+        FLOW_GRAPH_ERROR_CODES.invalidIdentity,
+        "Document identity changes require an explicit rename edit.",
+      );
     }
 
     if (after.document.id !== before.document.id && after.schema.instanceRules?.documentId === before.document.id) {
@@ -232,7 +258,7 @@ export class DocumentModel {
     return after;
   }
 
-  private acceptEdit(before: State, after: State, label: string, reason: "transaction" | "replace"): ModelChange {
+  private acceptEdit(before: State, after: State, label: string, reason: TransactionReason): ModelChange {
     after = shareFrozen(after, before);
     this.history.splice(this.index);
     this.history.push({ before, after, label });
@@ -255,7 +281,7 @@ export class DocumentModel {
 
     const entry = this.history[--this.index]!;
     this.version++;
-    this.publish(entry.before, "undo", entry.label);
+    this.publish(entry.before, MODEL_CHANGE_REASON.undo, entry.label);
 
     return true;
   }
@@ -269,7 +295,7 @@ export class DocumentModel {
 
     const entry = this.history[this.index++]!;
     this.version++;
-    this.publish(entry.after, "redo", entry.label);
+    this.publish(entry.after, MODEL_CHANGE_REASON.redo, entry.label);
 
     return true;
   }
@@ -278,17 +304,19 @@ export class DocumentModel {
   copy(selection: EditorSelection = this.state.selection): GraphClipboard {
     const normalized = selectionFor(this.state.document, clone(selection));
     const nodeIds = new Set(
-      normalized.targets.filter((target) => target.kind === "node").map((target) => ("id" in target ? target.id : "")),
+      normalized.targets
+        .filter((target) => target.kind === ELEMENT_KIND.node)
+        .map((target) => (AUTHORED_PROPERTY.id in target ? target.id : "")),
     );
     const nodes = this.state.document.nodes.filter((node) => nodeIds.has(node.id));
     for (const target of normalized.targets) {
-      if (target.kind !== "connection") {
+      if (target.kind !== ELEMENT_KIND.connection) {
         continue;
       }
 
       const connection = this.state.document.connections.find((item) => item.id === target.id)!;
       if (!nodeIds.has(connection.source.nodeId) || !nodeIds.has(connection.target.nodeId)) {
-        throw new FlowGraphError("invalid-state", "Copy connections together with both endpoint nodes.");
+        throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidState, "Copy connections together with both endpoint nodes.");
       }
     }
 
@@ -304,8 +332,8 @@ export class DocumentModel {
     );
     const blockIds = new Set(
       normalized.targets
-        .filter((target) => target.kind === "block" && !owned.has(target.id))
-        .map((target) => ("id" in target ? target.id : "")),
+        .filter((target) => target.kind === ELEMENT_KIND.block && !owned.has(target.id))
+        .map((target) => (AUTHORED_PROPERTY.id in target ? target.id : "")),
     );
     const blocks = [...this.state.document.nodes, ...this.state.document.connections]
       .flatMap((owner) => Object.values(owner.blocks).flat())
@@ -368,7 +396,7 @@ export class DocumentModel {
     }
   }
 
-  private nextId(kind: "node" | "block" | "connection", occupied: ReadonlySet<string>): string {
+  private nextId(kind: IdentifiedElementKind, occupied: ReadonlySet<string>): string {
     if (this.options.idFactory) {
       return this.options.idFactory(kind);
     }

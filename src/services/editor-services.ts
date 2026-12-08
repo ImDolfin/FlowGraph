@@ -1,3 +1,4 @@
+import { RUNTIME_EVENT } from "../contracts/runtime-values.js";
 import type { EditorDocument } from "../contracts/document.js";
 import type {
   ActionProvider,
@@ -79,11 +80,11 @@ export class EditorServices {
     const dispose = () => {
       if (active) {
         active = false;
-        signal.removeEventListener("abort", dispose);
+        signal.removeEventListener(RUNTIME_EVENT.abort, dispose);
         cleanup();
       }
     };
-    signal.addEventListener("abort", dispose, { once: true });
+    signal.addEventListener(RUNTIME_EVENT.abort, dispose, { once: true });
     if (signal.aborted) {
       dispose();
     }

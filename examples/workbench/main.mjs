@@ -1,14 +1,19 @@
-import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
+import { WIRE_FORMAT_VERSION, mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
 import { mountExampleShell } from "../shared/shell.mjs";
+import { getExampleViewportKey } from "../shared/viewport-key.mjs";
+
+const LIST_ASSETS_OPERATION = "assets.list";
+const MARK_REVIEWED_OPERATION = "review.mark";
+const EXAMPLE_STORAGE_PREFIX = "examples:v2:";
 
 mountExampleShell({ active: "workbench", title: "Multiple workspaces" });
 
 const schema = {
-  kind: "schema", formatVersion: "1.0", id: "asset-review",
+  kind: "schema", formatVersion: WIRE_FORMAT_VERSION, id: "asset-review",
   fields: [{ id: "title", label: "Title", binding: ["values", "title"], control: "text", value: { type: "string" } }],
   operations: [
-    { id: "assets.list", effect: "read", request: { type: "any" }, response: { type: "any" } },
-    { id: "review.mark", effect: "command", request: { type: "any" }, response: { type: "any" } }
+    { id: LIST_ASSETS_OPERATION, effect: "read", request: { type: "any" }, response: { type: "any" } },
+    { id: MARK_REVIEWED_OPERATION, effect: "command", request: { type: "any" }, response: { type: "any" } }
   ],
   nodes: [
     {
@@ -17,11 +22,21 @@ const schema = {
         { id: "asset", label: "Asset", binding: ["values", "Asset.Name"], control: "text", value: { type: "string" }, defaultValue: "New asset", group: "Review" },
         { id: "summary", label: "Summary", binding: ["values", "summary"], control: "text", value: { type: "string" }, defaultValue: "Review supporting information", multiline: true, group: "Review" },
         { id: "priority", label: "Priority", binding: ["values", "priority"], control: "select", value: { type: "string" }, defaultValue: "normal", group: "Review", options: { kind: "static", items: [{ value: "normal", label: "Normal" }, { value: "high", label: "High priority" }] } },
-        { id: "reference", label: "Reference asset", binding: ["values", "reference"], control: "select", value: { type: "string" }, group: "Evidence", options: { kind: "operation", operation: { operationId: "assets.list", request: { source: "literal", value: {} } }, items: ["items"], value: ["id"], label: ["name"] } },
+        {
+          id: "reference", label: "Reference asset", binding: ["values", "reference"],
+          control: "select", value: { type: "string" }, group: "Evidence",
+          options: {
+            kind: "operation", operation: { operationId: LIST_ASSETS_OPERATION, request: { source: "literal", value: {} } },
+            items: ["items"], value: ["id"], label: ["name"]
+          }
+        },
         { id: "evidence", label: "Evidence", binding: ["values", "evidence"], control: "string-list", value: { type: "array", items: { type: "string" }, maxItems: 6 }, defaultValue: [], group: "Evidence" },
         { id: "reviewed", label: "Reviewed", binding: ["values", "reviewed"], control: "boolean", value: { type: "boolean" }, defaultValue: false, readOnly: true, group: "Review" }
       ],
-      actions: [{ id: "mark-reviewed", label: "Mark reviewed", operation: { operationId: "review.mark", request: { source: "target", path: ["id"] } } }],
+      actions: [{
+        id: "mark-reviewed", label: "Mark reviewed",
+        operation: { operationId: MARK_REVIEWED_OPERATION, request: { source: "target", path: ["id"] } }
+      }],
       rules: {
         ports: [{ id: "in", label: "Asset", direction: "input" }, { id: "ready", label: "Ready", direction: "output", connectionTypes: ["link"] }],
         blockSlots: [{ id: "checks", label: "Checks", allowedTypes: ["note", "check"], maxItems: 4 }]
@@ -56,7 +71,7 @@ const schema = {
   ]
 };
 const documentValue = {
-  kind: "document", formatVersion: "1.0", id: "asset-board", schemaId: schema.id,
+  kind: "document", formatVersion: WIRE_FORMAT_VERSION, id: "asset-board", schemaId: schema.id,
   values: { title: "Asset review" },
   nodes: [
     { id: "review", type: "review", position: { x: 40, y: 80 }, values: { "Asset.Name": "Valve assembly", summary: "Inspect the supporting evidence", priority: "high", reference: "maintenance", evidence: ["Maintenance record"], reviewed: false, hidden: { retained: [true, null] } }, blocks: { checks: [{ id: "check-1", type: "check", values: {} }, { id: "note-1", type: "note", values: { message: "Check the maintenance record" } }] } },
@@ -73,11 +88,11 @@ let storage;
 try { storage = localStorage; } catch { /* Examples remain usable without optional browser preferences. */ }
 const viewsToFit = new Set();
 const workbenches = new Map(["review", "comparison"].map(id => {
-  const storageKey = `examples:v2:${id}`;
+  const storageKey = `${EXAMPLE_STORAGE_PREFIX}${id}`;
   let hasSavedViewport = false;
   // Read before mounting: the editor may persist its initial navigation state.
   try {
-    const saved = JSON.parse(storage?.getItem(`flowgraph.viewport.v1:${storageKey}`) ?? "null");
+    const saved = JSON.parse(storage?.getItem(getExampleViewportKey(storageKey)) ?? "null");
     hasSavedViewport = saved?.documentId === documentValue.id && parseGraphViewport(saved.viewport) !== null;
   } catch { /* Invalid or unavailable navigation preferences get a fresh fit. */ }
   if (!hasSavedViewport) viewsToFit.add(id);

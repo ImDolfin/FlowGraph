@@ -1,13 +1,25 @@
-import type { BlockDocument, ElementTarget } from "../contracts/document.js";
-import type { FieldSchema, OptionItem, OptionSource } from "../contracts/fields.js";
+import {
+  ARIA_ATTRIBUTE, ARIA_LIVE, ARIA_ROLE, DOM_BOOLEAN, DOM_EVENT, HTML_TAG, INPUT_TYPE, TAB_INDEX,
+} from "../ui/runtime-values.js";
+import { FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_SELECTORS } from "../fields/dom-hooks.js";
+import { METADATA_NAMES } from "../contracts/metadata.js";
+import { ELEMENT_KIND, DOCUMENT_ID_PATH, type BlockDocument, type ElementTarget } from "../contracts/document.js";
+import {
+  FIELD_PROPERTY,
+  OPTION_SOURCE_KIND,
+  type FieldSchema,
+  type OptionItem,
+  type OptionSource,
+} from "../contracts/fields.js";
 import type { JsonValue } from "../contracts/json.js";
 import type { PanelAction } from "../contracts/panels.js";
-import type {
-  ActionProvider,
-  ActionResult,
-  DataOptionsProvider,
-  OperationProvider,
-  RequestContext,
+import {
+  DIAGNOSTIC_SEVERITY,
+  type ActionProvider,
+  type ActionResult,
+  type DataOptionsProvider,
+  type OperationProvider,
+  type RequestContext,
 } from "../contracts/providers.js";
 import type { BlockSlotSchema, ElementSchema } from "../contracts/schema.js";
 import { cloneJson } from "../contracts/serialization.js";
@@ -15,10 +27,11 @@ import { equalJson } from "../bindings/json-path.js";
 import type { BindingContext } from "../bindings/evaluate.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import { canCreateBlock } from "../editing/permissions.js";
-import type { DocumentSnapshot } from "../editing/types.js";
-import { getDocumentIndex, rulesFor } from "../core/indexes.js";
+import { EDIT_OUTCOME_KIND, type DocumentSnapshot } from "../editing/types.js";
+import { getDocumentIndex, rulesFor, type OwnerTarget } from "../core/indexes.js";
 import { EditorServices } from "../services/editor-services.js";
 import { RequestScope } from "../services/request-scope.js";
+import { supportsTextSelection, JSON_PREVIEW_INDENT } from "../ui/dom.js";
 import { resizeMultilineControls } from "../fields/controls.js";
 import { FieldViewPool } from "../fields/field-view.js";
 import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
@@ -35,6 +48,13 @@ import {
 import { InspectorOptions } from "../fields/options.js";
 import { appendControlSuffix, appendFieldHelp, appendFieldMessages, decorateField } from "../fields/field-frame.js";
 
+/** Determines whether an inspector follows selection or shows document fields. */
+export const INSPECTOR_MODE = Object.freeze({ document: "document", selection: "selection" } as const);
+
+const WAITING_FOR_VALUES = "Waiting for required values.";
+const EDIT_REJECTED = "Edit rejected.";
+const TARGET_ID_SEPARATOR = ":";
+
 /** Optional provider capabilities and notification boundary of one mounted inspector. */
 export interface InspectorControllerOptions {
   readonly dataOptions?: DataOptionsProvider;
@@ -44,7 +64,7 @@ export interface InspectorControllerOptions {
   readonly services?: EditorServices;
   readonly metadataHints?: MetadataHintRegistry;
   readonly onChange: () => void;
-  readonly target?: "document" | "selection";
+  readonly target?: (typeof INSPECTOR_MODE)[keyof typeof INSPECTOR_MODE];
   /** Optional document-field IDs for focused panels over the same document schema. */
   readonly fields?: readonly string[];
   /** Explicit target used by a nested block editor without changing global selection. */
@@ -100,7 +120,7 @@ export class InspectorController {
     private readonly options: InspectorControllerOptions,
   ) {
     this.document = body.ownerDocument;
-    this.body.tabIndex = -1;
+    this.body.tabIndex = TAB_INDEX.programmaticOnly;
     this.services = options.services ?? new EditorServices(options);
     this.loader = new InspectorOptions(this.services);
     this.model.subscribe(() => {
@@ -131,8 +151,8 @@ export class InspectorController {
     const focused = this.captureFocus();
     const scroll = this.body.scrollTop;
     this.usedChildren.clear();
-    for (const details of this.body.querySelectorAll<HTMLDetailsElement>("details.fg-inspector-foldout")) {
-      this.foldouts.set(details.dataset.inspectorGroup!, details.open);
+    for (const details of this.body.querySelectorAll<HTMLDetailsElement>(FIELD_SELECTORS.foldout)) {
+      this.foldouts.set(details.getAttribute(FIELD_ATTRIBUTES.group)!, details.open);
     }
 
     const previousChildren = [...this.body.childNodes];
@@ -158,13 +178,13 @@ export class InspectorController {
 
   private createField(field: FieldSchema, state: InspectorRenderState): HTMLElement | undefined {
     const { snapshot, resolved, context, requestContext } = state;
-    if (hasMetadata(field, "HideInInspector")) {
+    if (hasMetadata(field, METADATA_NAMES.HideInInspector)) {
       return undefined;
     }
 
-    const wrapper = this.element("div", "fg-inspector-field");
-    wrapper.dataset.inspectorField = field.id;
-    wrapper.dataset.inspectorControl = field.control;
+    const wrapper = this.element(HTML_TAG.div, FIELD_CLASSES.field);
+    wrapper.setAttribute(FIELD_ATTRIBUTES.id, field.id);
+    wrapper.setAttribute(FIELD_ATTRIBUTES.control, field.control);
     wrapper.hidden = !isFieldVisible(field, resolved.fields, context, context.target, this.options.metadataHints);
     const binding = readInspectorPath(resolved.entity, field.binding),
       value = binding.value;
@@ -173,11 +193,11 @@ export class InspectorController {
 
     decorateField(wrapper, field, this.options.metadataHints);
     this.appendFieldLabel(wrapper, field);
-    const content = this.element("div", "fg-inspector-control");
+    const content = this.element(HTML_TAG.div, FIELD_CLASSES.control);
     wrapper.append(content);
-    const error = this.element("div", "fg-inspector-error");
-    error.dataset.inspectorError = "";
-    error.setAttribute("role", "alert");
+    const error = this.element(HTML_TAG.div, FIELD_CLASSES.error);
+    error.setAttribute(FIELD_ATTRIBUTES.error, "");
+    error.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.alert);
     error.hidden = true;
     const showError = (message: string): void => {
       error.textContent = message;
@@ -190,14 +210,14 @@ export class InspectorController {
 
     const render = this.renderFieldControl(content, field, state, value, enabled, showError);
     const cachedItems =
-      field.options?.kind === "operation" && !binding.error
+      field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error
         ? this.loader.peek(field.options, snapshot.schema, context, requestContext)
         : undefined;
-    render(cachedItems, field.options?.kind === "operation" && cachedItems === undefined);
+    render(cachedItems, field.options?.kind === OPTION_SOURCE_KIND.operation && cachedItems === undefined);
     appendFieldHelp(wrapper, field);
     this.appendFieldActions(wrapper, field, state, enabled);
     wrapper.append(error);
-    if (field.options?.kind === "operation" && !binding.error) {
+    if (field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error) {
       this.loadFieldOptions(wrapper, field, field.options, state, render, showError);
     }
 
@@ -205,9 +225,9 @@ export class InspectorController {
   }
 
   private appendFieldLabel(wrapper: HTMLElement, field: FieldSchema): void {
-    const label = this.element("div", "fg-inspector-label");
+    const label = this.element(HTML_TAG.div, FIELD_CLASSES.label);
     label.textContent = field.label;
-    label.hidden = hasMetadata(field, "HideLabel");
+    label.hidden = hasMetadata(field, METADATA_NAMES.HideLabel);
     wrapper.append(label);
   }
 
@@ -229,7 +249,7 @@ export class InspectorController {
       const previous = [...content.childNodes];
       const control = this.fieldViews.control(
         this.document,
-        JSON.stringify([this.body.dataset.inspectorTarget, field.id]),
+        JSON.stringify([this.body.getAttribute(FIELD_ATTRIBUTES.target) ?? undefined, field.id]),
         {
           field,
           value,
@@ -256,17 +276,17 @@ export class InspectorController {
     enabled: boolean,
   ): void {
     const { snapshot, resolved, generation } = state;
-    const actions = this.element("div", "fg-inspector-field-actions");
-    const identity = resolved.target.kind === "document" && field.binding.length === 1 && field.binding[0] === "id";
+    const actions = this.element(HTML_TAG.div, FIELD_CLASSES.actions);
+    const identity = resolved.target.kind === ELEMENT_KIND.document && equalJson(field.binding, DOCUMENT_ID_PATH);
     if (
       !identity ||
-      (Object.hasOwn(field, "defaultValue") &&
+      (Object.hasOwn(field, FIELD_PROPERTY.defaultValue) &&
         typeof field.defaultValue === "string" &&
         field.defaultValue.trim().length > 0)
     ) {
       const reset = this.button("Reset", () => this.reset(field, resolved, snapshot, generation));
-      reset.dataset.inspectorReset = field.id;
-      reset.setAttribute("aria-label", `Reset ${field.label}`);
+      reset.setAttribute(FIELD_ATTRIBUTES.reset, field.id);
+      reset.setAttribute(ARIA_ATTRIBUTE.label, `Reset ${field.label}`);
       reset.disabled = !enabled;
       actions.append(reset);
     }
@@ -285,22 +305,22 @@ export class InspectorController {
   private loadFieldOptions(
     wrapper: HTMLElement,
     field: FieldSchema,
-    source: Extract<OptionSource, { kind: "operation" }>,
+    source: Extract<OptionSource, { kind: typeof OPTION_SOURCE_KIND.operation }>,
     state: InspectorRenderState,
     render: (items?: readonly OptionItem[], unavailable?: boolean) => void,
     showError: (message: string) => void,
   ): void {
     const { snapshot, generation, context, requestContext } = state;
-    const loading = this.element("small");
+    const loading = this.element(HTML_TAG.small);
     loading.textContent = "Loading options…";
-    loading.dataset.inspectorLoading = field.id;
+    loading.setAttribute(FIELD_ATTRIBUTES.loading, field.id);
     wrapper.append(loading);
     const retry = this.createOptionsRetry(field);
     wrapper.append(retry);
 
     const request = resolveInspectorBinding(source.operation.request, context);
     if (!request.found) {
-      loading.textContent = "Waiting for required values.";
+      loading.textContent = WAITING_FOR_VALUES;
       return;
     }
 
@@ -333,8 +353,8 @@ export class InspectorController {
       this.loader.refresh();
       this.refresh();
     });
-    retry.dataset.inspectorRetry = field.id;
-    retry.setAttribute("aria-label", `Retry ${field.label}`);
+    retry.setAttribute(FIELD_ATTRIBUTES.retry, field.id);
+    retry.setAttribute(ARIA_ATTRIBUTE.label, `Retry ${field.label}`);
     retry.hidden = true;
     return retry;
   }
@@ -369,7 +389,7 @@ export class InspectorController {
 
   private createFieldLayout(state: InspectorRenderState, elements: ReadonlyMap<string, HTMLElement>): HTMLElement {
     const { snapshot, resolved, generation, context } = state;
-    const fields = this.element("div", "fg-inspector-fields");
+    const fields = this.element(HTML_TAG.div, FIELD_CLASSES.fields);
     appendInspectorLayout(fields, {
       fields: resolved.fields,
       context,
@@ -389,17 +409,17 @@ export class InspectorController {
     elements: ReadonlyMap<string, HTMLElement>,
   ): void {
     const { snapshot, resolved } = state;
-    const card = this.element("section", "fg-inspector-card");
-    if (resolved.target.kind !== "document") {
-      const summary = this.element("div", "fg-inspector-identity");
-      const type = this.element("div");
+    const card = this.element(HTML_TAG.section, FIELD_CLASSES.card);
+    if (resolved.target.kind !== ELEMENT_KIND.document) {
+      const summary = this.element(HTML_TAG.div, FIELD_CLASSES.identity);
+      const type = this.element(HTML_TAG.div);
       type.textContent = `Type: ${resolved.definition?.label ?? (resolved.entity as { type?: string }).type ?? ""}`;
       const identity =
-        resolved.target.kind === "node"
+        resolved.target.kind === ELEMENT_KIND.node
           ? snapshot.schema.nodes.find((node) => node.type === (resolved.entity as { type?: string }).type)?.appearance
               ?.identity
           : undefined;
-      const id = this.element("div");
+      const id = this.element(HTML_TAG.div);
       id.textContent = `Id: ${identity ? displayValue(readInspectorPath(resolved.entity, identity).value) : resolved.target.id}`;
       summary.append(type, id);
       card.append(summary);
@@ -407,7 +427,7 @@ export class InspectorController {
       if (identity) {
         for (const field of resolved.fields) {
           if (
-            (field.readOnly || hasMetadata(field, "ReadOnly")) &&
+            (field.readOnly || hasMetadata(field, METADATA_NAMES.ReadOnly)) &&
             equalJson(field.binding, identity) &&
             !readInspectorPath(resolved.entity, field.binding).error
           ) {
@@ -435,18 +455,18 @@ export class InspectorController {
     }
 
     if (!resolved.fields.length) {
-      const empty = this.element("p");
+      const empty = this.element(HTML_TAG.p);
       empty.textContent = "No editable fields.";
       this.body.append(empty);
     }
 
     if (resolved.fields.some((field) => readInspectorPath(resolved.entity, field.binding).error)) {
-      const raw = this.element("details", "fg-inspector-authored");
-      const summary = this.element("summary");
+      const raw = this.element(HTML_TAG.details, FIELD_CLASSES.authored);
+      const summary = this.element(HTML_TAG.summary);
       summary.textContent = "Authored data";
-      const json = this.element("pre", "fg-inspector-raw");
-      json.dataset.inspectorRaw = "";
-      json.textContent = JSON.stringify(resolved.entity, null, 2);
+      const json = this.element(HTML_TAG.pre, FIELD_CLASSES.raw);
+      json.setAttribute(FIELD_ATTRIBUTES.raw, "");
+      json.textContent = JSON.stringify(resolved.entity, null, JSON_PREVIEW_INDENT);
       raw.append(summary, json);
       this.body.append(raw);
     }
@@ -458,7 +478,7 @@ export class InspectorController {
     this.renderedSnapshot = snapshot;
 
     const resolved =
-      this.options.fields && source.target.kind === "document"
+      this.options.fields && source.target.kind === ELEMENT_KIND.document
         ? { ...source, fields: this.options.fields.flatMap((id) => source.fields.filter((field) => field.id === id)) }
         : source;
 
@@ -473,28 +493,30 @@ export class InspectorController {
   }
 
   private appendHeading(resolved: ResolvedTarget): void {
-    this.body.classList.add("fg-inspector");
-    this.body.dataset.inspectorTarget =
-      resolved.target.kind === "document" ? "document" : `${resolved.target.kind}:${resolved.target.id}`;
-    const heading = this.element("h3");
+    this.body.classList.add(FIELD_CLASSES.root);
+    const targetAttribute = resolved.target.kind === ELEMENT_KIND.document
+      ? ELEMENT_KIND.document
+      : `${resolved.target.kind}${TARGET_ID_SEPARATOR}${resolved.target.id}`;
+    this.body.setAttribute(FIELD_ATTRIBUTES.target, targetAttribute);
+    const heading = this.element(HTML_TAG.h3);
     heading.textContent = resolved.label;
     this.body.append(heading);
-    const status = this.element("div", "fg-inspector-status");
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
+    const status = this.element(HTML_TAG.div, FIELD_CLASSES.status);
+    status.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.status);
+    status.setAttribute(ARIA_ATTRIBUTE.live, ARIA_LIVE.polite);
     status.hidden = true;
     this.status = status;
     this.body.append(status);
-    appendFieldMessages(this.body, resolved.definition?.metadata, "TypeInfoBox");
+    appendFieldMessages(this.body, resolved.definition?.metadata, METADATA_NAMES.TypeInfoBox);
   }
 
   private appendUnknown(resolved: ResolvedTarget, previousChildren: readonly ChildNode[]): void {
-    const text = this.element("p");
+    const text = this.element(HTML_TAG.p);
     text.textContent = "Definition unavailable. Authored data is preserved.";
-    const raw = this.element("pre", "fg-inspector-raw");
-    raw.dataset.inspectorRaw = "";
-    raw.textContent = JSON.stringify(resolved.entity, null, 2);
-    raw.tabIndex = 0;
+    const raw = this.element(HTML_TAG.pre, FIELD_CLASSES.raw);
+    raw.setAttribute(FIELD_ATTRIBUTES.raw, "");
+    raw.textContent = JSON.stringify(resolved.entity, null, JSON_PREVIEW_INDENT);
+    raw.tabIndex = TAB_INDEX.inOrder;
     this.body.append(text, raw);
     this.reconcileChildren();
     this.fieldViews.commit(this.body, previousChildren);
@@ -528,8 +550,8 @@ export class InspectorController {
     this.foldouts.clear();
     this.fieldViews.dispose();
     this.body.replaceChildren();
-    this.body.classList.remove("fg-inspector");
-    delete this.body.dataset.inspectorTarget;
+    this.body.classList.remove(FIELD_CLASSES.root);
+    this.body.removeAttribute(FIELD_ATTRIBUTES.target);
   }
 
   /** Remeasures visible multiline controls after panel visibility, width or docking changes. */
@@ -540,14 +562,14 @@ export class InspectorController {
   }
 
   private appendBlockSlots(target: ResolvedTarget, snapshot: DocumentSnapshot): void {
-    if (target.target.kind !== "node" && target.target.kind !== "connection") {
+    if (target.target.kind !== ELEMENT_KIND.node && target.target.kind !== ELEMENT_KIND.connection) {
       return;
     }
 
-    const owner: { kind: "node" | "connection"; id: string } = { kind: target.target.kind, id: target.target.id };
+    const owner: OwnerTarget = { kind: target.target.kind, id: target.target.id };
 
     const entity =
-      owner.kind === "node"
+      owner.kind === ELEMENT_KIND.node
         ? snapshot.document.nodes.find((node) => node.id === owner.id)
         : snapshot.document.connections.find((edge) => edge.id === owner.id);
     if (!entity) {
@@ -555,7 +577,7 @@ export class InspectorController {
     }
 
     const slots =
-      owner.kind === "node"
+      owner.kind === ELEMENT_KIND.node
         ? (rulesFor(snapshot.schema, snapshot.document, entity as (typeof snapshot.document.nodes)[number])
             ?.blockSlots ?? [])
         : (snapshot.schema.connections.find((definition) => definition.type === entity.type)?.blockSlots ?? []);
@@ -565,7 +587,7 @@ export class InspectorController {
   }
 
   private appendBlockSlot(
-    owner: { kind: "node" | "connection"; id: string },
+    owner: OwnerTarget,
     slot: BlockSlotSchema,
     blocks: readonly BlockDocument[],
     snapshot: DocumentSnapshot,
@@ -574,12 +596,12 @@ export class InspectorController {
       return;
     }
 
-    const section = this.element("section", "fg-inspector-blocks");
-    section.dataset.inspectorSlot = slot.id;
+    const section = this.element(HTML_TAG.section, FIELD_CLASSES.blocks);
+    section.setAttribute(FIELD_ATTRIBUTES.slot, slot.id);
     this.appendBlockPicker(section, owner, slot, snapshot);
 
     if (!blocks.length) {
-      const empty = this.element("p", "fg-inspector-empty");
+      const empty = this.element(HTML_TAG.p, FIELD_CLASSES.empty);
       empty.textContent = `No ${slot.label.toLowerCase()} configured.`;
       section.append(empty);
     }
@@ -594,19 +616,19 @@ export class InspectorController {
 
   private appendBlockPicker(
     section: HTMLElement,
-    owner: { kind: "node" | "connection"; id: string },
+    owner: OwnerTarget,
     slot: BlockSlotSchema,
     snapshot: DocumentSnapshot,
   ): void {
-    const header = this.element("div", "fg-inspector-slot-header"),
-      heading = this.element("h4");
+    const header = this.element(HTML_TAG.div, FIELD_CLASSES.slotHeader),
+      heading = this.element(HTML_TAG.h4);
     heading.textContent = slot.label;
-    const picker = this.element("div", "fg-inspector-block-picker");
+    const picker = this.element(HTML_TAG.div, FIELD_CLASSES.blockPicker);
     picker.hidden = true;
     const add = this.button(`Add ${slot.label}`, () => {
       picker.hidden = !picker.hidden;
     });
-    add.dataset.inspectorAddBlock = slot.id;
+    add.setAttribute(FIELD_ATTRIBUTES.addBlock, slot.id);
 
     const availableDefinitions = slot.allowedTypes.flatMap((type) => {
       const definition = snapshot.schema.blocks.find((block) => block.type === type);
@@ -636,11 +658,11 @@ export class InspectorController {
   }
 
   private appendBlock(section: HTMLElement, id: string, label: string, index: number, length: number): void {
-    const item = this.element("details", "fg-inspector-block");
+    const item = this.element(HTML_TAG.details, FIELD_CLASSES.block);
     item.open = true;
-    item.dataset.inspectorBlock = id;
-    const summary = this.element("summary");
-    const title = this.element("span");
+    item.setAttribute(FIELD_ATTRIBUTES.block, id);
+    const summary = this.element(HTML_TAG.summary);
+    const title = this.element(HTML_TAG.span);
     title.textContent = label;
     summary.append(title);
     for (const [symbol, command, next] of [
@@ -659,11 +681,11 @@ export class InspectorController {
     summary.append(
       this.blockButton("×", `Remove ${label}`, () =>
         this.editBlock(`Remove ${label}`, (draft) => {
-          draft.remove({ kind: "block", id });
+          draft.remove({ kind: ELEMENT_KIND.block, id });
         }),
       ),
     );
-    const content = this.element("div", "fg-inspector-block-content");
+    const content = this.element(HTML_TAG.div, FIELD_CLASSES.blockContent);
     item.append(summary, content);
     section.append(item);
     this.attachBlockInspector(id, content);
@@ -671,8 +693,8 @@ export class InspectorController {
 
   private blockButton(symbol: string, label: string, activate: () => void): HTMLButtonElement {
     const button = this.button(symbol, activate);
-    button.setAttribute("aria-label", label);
-    button.addEventListener("click", (event) => {
+    button.setAttribute(ARIA_ATTRIBUTE.label, label);
+    button.addEventListener(DOM_EVENT.click, (event) => {
       event.preventDefault();
       event.stopPropagation();
     });
@@ -683,7 +705,7 @@ export class InspectorController {
     this.usedChildren.add(id);
     const previous = this.children.get(id);
     if (previous) {
-      content.dataset.inspectorChildPlaceholder = id;
+      content.setAttribute(FIELD_ATTRIBUTES.childPlaceholder, id);
       previous.controller.refresh();
       return;
     }
@@ -692,9 +714,9 @@ export class InspectorController {
       body: content,
       controller: new InspectorController(content, this.model, {
         ...this.options,
-        target: "selection",
+        target: INSPECTOR_MODE.selection,
         fields: undefined,
-        elementTarget: { kind: "block", id },
+        elementTarget: { kind: ELEMENT_KIND.block, id },
         onChange: () => this.changed(),
       }),
     });
@@ -703,10 +725,10 @@ export class InspectorController {
   private editBlock(label: string, apply: Parameters<DocumentModel["transact"]>[1], accepted?: () => void): void {
     try {
       const result = this.model.transact(label, apply);
-      if (result.kind === "rejected") {
-        this.message(result.diagnostics.map((item) => item.message).join("\n") || "Edit rejected.", true);
+      if (result.kind === EDIT_OUTCOME_KIND.rejected) {
+        this.message(result.diagnostics.map((item) => item.message).join("\n") || EDIT_REJECTED, true);
       } else {
-        if (result.kind === "accepted") {
+        if (result.kind === EDIT_OUTCOME_KIND.accepted) {
           accepted?.();
         }
 
@@ -718,8 +740,8 @@ export class InspectorController {
   }
 
   private reconcileChildren(): void {
-    for (const placeholder of this.body.querySelectorAll<HTMLElement>("[data-inspector-child-placeholder]")) {
-      const child = this.children.get(placeholder.dataset.inspectorChildPlaceholder!);
+    for (const placeholder of this.body.querySelectorAll<HTMLElement>(FIELD_SELECTORS.childPlaceholder)) {
+      const child = this.children.get(placeholder.getAttribute(FIELD_ATTRIBUTES.childPlaceholder)!);
       const parent = placeholder.parentElement;
       if (!child || !parent) {
         continue;
@@ -769,8 +791,8 @@ export class InspectorController {
         }
       });
 
-      if (outcome.kind === "rejected") {
-        this.message(outcome.diagnostics.map((item) => item.message).join("\n") || "Edit rejected.", true);
+      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
+        this.message(outcome.diagnostics.map((item) => item.message).join("\n") || EDIT_REJECTED, true);
         return;
       }
 
@@ -795,7 +817,7 @@ export class InspectorController {
         }
       });
 
-      if (outcome.kind === "rejected") {
+      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
         this.message(outcome.diagnostics.map((item) => item.message).join("\n") || "Reset rejected.", true);
       } else {
         this.changed();
@@ -817,16 +839,16 @@ export class InspectorController {
       selection: snapshot.selection,
     };
 
-    const wrapper = [...this.body.querySelectorAll<HTMLElement>("[data-inspector-field]")].find(
-      (element) => element.dataset.inspectorField === field.id,
+    const wrapper = [...this.body.querySelectorAll<HTMLElement>(FIELD_SELECTORS.field)].find(
+      (element) => element.getAttribute(FIELD_ATTRIBUTES.id) === field.id,
     );
 
     return (
       !readInspectorPath(target.entity, field.binding).error &&
-      (groupHeader || wrapper?.dataset.inspectorGroupDisabled !== "true") &&
+      (groupHeader || wrapper?.getAttribute(FIELD_ATTRIBUTES.groupDisabled) !== DOM_BOOLEAN.true) &&
       isFieldVisible(field, target.fields, context, context.target, this.options.metadataHints) &&
       isFieldEnabled(field, target.fields, context, context.target, this.options.metadataHints) &&
-      !hasMetadata(field, "DisplayAsString")
+      !hasMetadata(field, METADATA_NAMES.DisplayAsString)
     );
   }
 
@@ -847,12 +869,12 @@ export class InspectorController {
 
       this.runAction(button, action, request.value!, state, enabled);
     });
-    button.dataset.inspectorAction = action.id;
+    button.setAttribute(FIELD_ATTRIBUTES.action, action.id);
     button.disabled = !enabled;
     if (!declared) {
       button.title = "Operation unavailable in this schema.";
     } else if (!request.found) {
-      button.title = "Waiting for required values.";
+      button.title = WAITING_FOR_VALUES;
     } else if (!this.services.canRunAction) {
       button.title = "No action provider available.";
     }
@@ -870,7 +892,7 @@ export class InspectorController {
     const { snapshot, generation } = state;
     const pending = this.requests.capture(snapshot, (captured) => this.current(captured, generation));
     button.disabled = true;
-    button.setAttribute("aria-busy", "true");
+    button.setAttribute(ARIA_ATTRIBUTE.busy, DOM_BOOLEAN.true);
 
     const call = cloneJson({
       operationId: action.operation.operationId,
@@ -891,7 +913,7 @@ export class InspectorController {
         pending.retire();
         if (this.current(snapshot, generation)) {
           button.disabled = !enabled;
-          button.removeAttribute("aria-busy");
+          button.removeAttribute(ARIA_ATTRIBUTE.busy);
         }
       }
     };
@@ -903,7 +925,7 @@ export class InspectorController {
     const display = result.value;
     if (result.document) {
       const outcome = this.model.propose(action.label, result.document);
-      if (outcome.kind === "rejected") {
+      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
         this.message(outcome.diagnostics.map((item) => item.message).join("\n") || "Action edit rejected.", true);
         return;
       }
@@ -914,7 +936,7 @@ export class InspectorController {
     if (result.diagnostics?.length) {
       this.message(
         result.diagnostics.map((item) => item.message).join("\n"),
-        result.diagnostics.some((item) => item.severity === "error"),
+        result.diagnostics.some((item) => item.severity === DIAGNOSTIC_SEVERITY.error),
       );
     } else {
       this.message(displayValue(display), false);
@@ -955,11 +977,11 @@ export class InspectorController {
 
     this.status.textContent = text;
     this.status.hidden = !text;
-    this.status.classList.toggle("fg-inspector-error", error);
+    this.status.classList.toggle(FIELD_CLASSES.error, error);
     if (error) {
-      this.status.dataset.inspectorError = "";
+      this.status.setAttribute(FIELD_ATTRIBUTES.error, "");
     } else {
-      delete this.status.dataset.inspectorError;
+      this.status.removeAttribute(FIELD_ATTRIBUTES.error);
     }
   }
 
@@ -978,16 +1000,16 @@ export class InspectorController {
       return null;
     }
 
-    const field = active.closest<HTMLElement>("[data-inspector-field]");
+    const field = active.closest<HTMLElement>(FIELD_SELECTORS.field);
     if (!field) {
       return null;
     }
 
     const input = active as HTMLInputElement;
     return {
-      field: field.dataset.inspectorField,
-      owner: active.closest<HTMLElement>("[data-inspector-target]")?.dataset.inspectorTarget,
-      index: [...field.querySelectorAll("input,textarea,select,button")].indexOf(active),
+      field: field.getAttribute(FIELD_ATTRIBUTES.id) ?? undefined,
+      owner: active.closest<HTMLElement>(FIELD_SELECTORS.target)?.getAttribute(FIELD_ATTRIBUTES.target) ?? undefined,
+      index: [...field.querySelectorAll(FIELD_SELECTORS.focusableControl)].indexOf(active),
       start: input.selectionStart ?? null,
       end: input.selectionEnd ?? null,
     };
@@ -998,13 +1020,13 @@ export class InspectorController {
       return;
     }
 
-    const field = [...this.body.querySelectorAll<HTMLElement>("[data-inspector-field]")].find(
+    const field = [...this.body.querySelectorAll<HTMLElement>(FIELD_SELECTORS.field)].find(
       (field) =>
-        field.dataset.inspectorField === focus.field &&
+        field.getAttribute(FIELD_ATTRIBUTES.id) === focus.field &&
         (!focus.owner ||
-          field.closest<HTMLElement>("[data-inspector-target]")?.dataset.inspectorTarget === focus.owner),
+          field.closest<HTMLElement>(FIELD_SELECTORS.target)?.getAttribute(FIELD_ATTRIBUTES.target) === focus.owner),
     );
-    const input = field?.querySelectorAll<HTMLInputElement>("input,textarea,select,button")[focus.index];
+    const input = field?.querySelectorAll<HTMLInputElement>(FIELD_SELECTORS.focusableControl)[focus.index];
     if (!input || input.disabled || field?.hidden) {
       return;
     }
@@ -1013,7 +1035,7 @@ export class InspectorController {
     if (
       focus.start !== null &&
       focus.end !== null &&
-      (input.tagName === "TEXTAREA" || ["text", "search", "url", "tel", "password"].includes(input.type))
+      supportsTextSelection(input)
     ) {
       input.setSelectionRange(focus.start, focus.end);
     }
@@ -1026,27 +1048,27 @@ export class InspectorController {
   }
 
   private button(label: string, activate: () => void): HTMLButtonElement {
-    const button = this.element("button");
-    button.type = "button";
+    const button = this.element(HTML_TAG.button);
+    button.type = INPUT_TYPE.button;
     button.textContent = label;
-    button.addEventListener("click", activate);
+    button.addEventListener(DOM_EVENT.click, activate);
     return button;
   }
 }
 
 function resolveTarget(
   snapshot: DocumentSnapshot,
-  mode: "document" | "selection" | undefined,
+  mode: InspectorControllerOptions["target"],
   explicit?: ElementTarget,
 ): ResolvedTarget {
   const document = snapshot.document,
     selection = snapshot.selection;
   const target =
     explicit ??
-    (mode === "document"
-      ? ({ kind: "document" } as const)
-      : (selection.primary ?? selection.targets[0] ?? ({ kind: "document" } as const)));
-  if (target.kind === "document") {
+    (mode === INSPECTOR_MODE.document
+      ? ({ kind: ELEMENT_KIND.document } as const)
+      : (selection.primary ?? selection.targets[0] ?? ({ kind: ELEMENT_KIND.document } as const)));
+  if (target.kind === ELEMENT_KIND.document) {
     return { target, entity: document, fields: snapshot.schema.fields, label: "Document", unknown: false };
   }
 
@@ -1054,7 +1076,7 @@ function resolveTarget(
   const entity = index.entity(target);
   if (!entity) {
     return {
-      target: { kind: "document" },
+      target: { kind: ELEMENT_KIND.document },
       entity: document,
       fields: snapshot.schema.fields,
       label: "Document",

@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "../dist/index.js";
+import { BINDING_SOURCE, CONTRACT_KIND, DOCUMENT_ID_PATH, ELEMENT_KIND, PANEL_ROLE } from "@flowgraph/editor/contracts";
+import { DocumentModel, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "../dist/index.js";
+import { resolveBinding } from "../dist/bindings/evaluate.js";
 import { schema, document } from "./fixtures/consumer/workspace.mjs";
+
+test("document constants work in envelopes, selection targets, bindings, and panel roles", () => {
+  const decoded = parseContract(serializeContract({ ...document, kind: CONTRACT_KIND.document }));
+  const model = new DocumentModel(schema, decoded);
+  const primary = { kind: ELEMENT_KIND.document };
+  model.select({ targets: [primary], primary });
+
+  const identity = resolveBinding({ source: BINDING_SOURCE.document, path: DOCUMENT_ID_PATH }, { document: model.document });
+  assert.deepEqual(decoded, document);
+  assert.deepEqual(model.selection.primary, { kind: "document" });
+  assert.deepEqual(identity, { found: true, value: document.id });
+  assert.equal(PANEL_ROLE.document, "document");
+});
 
 test("neutral schema/document fixtures round-trip without applying definitions or defaults", () => {
   const roundTripSchema = parseContract(serializeContract(schema));

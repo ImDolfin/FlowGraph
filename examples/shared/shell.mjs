@@ -1,3 +1,8 @@
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const ICON_VIEW_BOX = "0 0 24 24";
+const ICON_STROKE_WIDTH = "1.6";
+const BRAND_MARK_SIZE = 34;
+
 const sections = [
   { id: "playground", title: "Graph playground", icon: "M4 4h5v5H4zM15 4h5v5h-5zM15 15h5v5h-5zM9 6.5h6M17.5 9v6", description: "Edit a workflow, save a local draft, or take your document with you as JSON." },
   { id: "gallery", title: "Control gallery", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", description: "Choose a control, edit the live preview, then change its metadata and inspect the result." },
@@ -13,12 +18,12 @@ function element(tag, className, text) {
 }
 
 function icon(path) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
+  const svg = document.createElementNS(SVG_NAMESPACE, "svg");
+  svg.setAttribute("viewBox", ICON_VIEW_BOX);
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-width", ICON_STROKE_WIDTH);
   svg.setAttribute("stroke-linejoin", "round");
   const shape = document.createElementNS(svg.namespaceURI, "path");
   shape.setAttribute("d", path);
@@ -41,7 +46,9 @@ export function mountExampleShell({ active, title } = {}) {
   brand.href = new URL("../playground/index.html", import.meta.url).href;
   const mark = element("img");
   mark.src = new URL("../playground/mark.svg", import.meta.url).href;
-  mark.width = 34; mark.height = 34; mark.alt = "";
+  mark.width = BRAND_MARK_SIZE;
+  mark.height = BRAND_MARK_SIZE;
+  mark.alt = "";
   const wordmark = element("span", "", "FlowGraph");
   wordmark.append(element("small", "", "PLAYGROUND"));
   brand.append(mark, wordmark);
