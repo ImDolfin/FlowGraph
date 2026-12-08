@@ -17,6 +17,7 @@ export interface GalleryParameter {
   readonly itemDefault?: JsonValue;
   readonly format?: "color";
 }
+
 /** Declarative metadata normalization applied to a detached field draft. */
 export interface GalleryAttribute {
   readonly name: string;
@@ -28,6 +29,7 @@ export interface GalleryAttribute {
   readonly effects: readonly { readonly path: JsonPath; readonly parameter?: string; readonly value?: JsonValue }[];
   readonly priority?: number;
 }
+
 /** One independently editable entity/context within a preset. */
 export interface GalleryContext {
   readonly id: string;
@@ -38,6 +40,7 @@ export interface GalleryContext {
   readonly baseFields?: readonly FieldSchema[];
   readonly controls?: readonly { readonly fieldId: string; readonly label: string }[];
 }
+
 /** A neutral, resettable metadata example. */
 export interface GalleryPreset {
   readonly id: string;
@@ -49,11 +52,13 @@ export interface GalleryPreset {
   readonly expectedBehavior: string;
   readonly contexts: readonly GalleryContext[];
 }
+
 /** Detached examples and the metadata parameter declarations they demonstrate. */
 export interface GalleryCatalog {
   readonly presets: readonly GalleryPreset[];
   readonly attributes: readonly GalleryAttribute[];
 }
+
 /** Application providers remain optional and own their own endpoint/action behavior. */
 export interface InspectorGalleryOptions {
   readonly catalog: GalleryCatalog;
@@ -69,8 +74,13 @@ export interface InspectorGalleryOptions {
   readonly projectSchema?: (schema: EditorSchema, target: ElementTarget, document: EditorDocument) => EditorSchema;
   readonly onSelectionChange?: (selection: GallerySelection) => void;
 }
+
 /** The selected example identity, separate from its disposable authored experiment. */
-export interface GallerySelection { readonly caseId: string; readonly context: string; }
+export interface GallerySelection {
+  readonly caseId: string;
+  readonly context: string;
+}
+
 /** Lifetime boundary for an isolated gallery and its nested workbench. */
 export interface InspectorGallery {
   readonly root: HTMLElement;
@@ -80,4 +90,3 @@ export interface InspectorGallery {
   focus(target: ElementTarget): void;
   dispose(): void;
 }
-

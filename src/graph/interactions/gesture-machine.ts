@@ -34,8 +34,14 @@ export type GestureEvent =
 
 /** Pure gesture transition: unrelated pointers are ignored and changed documents retire previews. */
 export function reduceGesture<T extends PointerGesture>(state: T | null, event: GestureEvent): T | null {
-  if (!state || event.pointerId !== undefined && event.pointerId !== state.pointerId) return state;
-  if (event.type === "cancel" || event.changeId !== state.changeId) return null;
+  if (!state || (event.pointerId !== undefined && event.pointerId !== state.pointerId)) {
+    return state;
+  }
+
+  if (event.type === "cancel" || event.changeId !== state.changeId) {
+    return null;
+  }
+
   const delta = { x: event.point.x - state.start.x, y: event.point.y - state.start.y };
   return { ...state, current: event.point, moved: state.moved || Math.abs(delta.x) > 4 || Math.abs(delta.y) > 4 };
 }

@@ -8,7 +8,7 @@ import {
   type PanelDimension,
   type PanelKey,
   type PanelDropTarget,
-  type ResizeEdge
+  type ResizeEdge,
 } from "./types.js";
 
 interface Point {
@@ -75,11 +75,14 @@ export interface PanelDockTarget {
 /** Resolves only the compass guide containing the pointer. */
 export function resolvePanelDockTarget(point: Point, targets: PanelDockTarget[]): DockEdge | null {
   assertFiniteGeometry(point.x, point.y);
-  const target = targets.find(candidate =>
-    point.x >= candidate.rect.left
-    && point.x <= candidate.rect.left + candidate.rect.width
-    && point.y >= candidate.rect.top
-    && point.y <= candidate.rect.top + candidate.rect.height);
+
+  const target = targets.find(
+    (candidate) =>
+      point.x >= candidate.rect.left &&
+      point.x <= candidate.rect.left + candidate.rect.width &&
+      point.y >= candidate.rect.top &&
+      point.y <= candidate.rect.top + candidate.rect.height,
+  );
   return target?.dockTo ?? null;
 }
 
@@ -87,9 +90,9 @@ export function resolvePanelDockTarget(point: Point, targets: PanelDockTarget[])
 export function resolvePanelReorderTarget(
   point: Point,
   panels: ResolvedDockedPanel<PanelKey>[],
-  draggedPanelKey: PanelKey
+  draggedPanelKey: PanelKey,
 ): PanelDropTarget | null {
-  const target = panels.find(panel => panel.panelKey !== draggedPanelKey && containsPoint(panel.rect, point));
+  const target = panels.find((panel) => panel.panelKey !== draggedPanelKey && containsPoint(panel.rect, point));
   if (!target) {
     return null;
   }
@@ -98,11 +101,12 @@ export function resolvePanelReorderTarget(
   const pointerPosition = isVertical ? point.y : point.x;
   const targetStart = isVertical ? target.rect.top : target.rect.left;
   const targetSpan = isVertical ? target.rect.height : target.rect.width;
+
   return {
     kind: "panel",
     panelKey: target.panelKey,
     dockTo: target.dockTo,
-    placement: pointerPosition < targetStart + (targetSpan / 2) ? "before" : "after"
+    placement: pointerPosition < targetStart + targetSpan / 2 ? "before" : "after",
   };
 }
 
@@ -111,9 +115,9 @@ export function buildReorderedPanelKeys(
   panelOrder: PanelKey[],
   draggedPanelKey: PanelKey,
   targetPanelKey: PanelKey,
-  placement: "before" | "after"
+  placement: "before" | "after",
 ): PanelKey[] {
-  const nextOrder = panelOrder.filter(panelKey => panelKey !== draggedPanelKey);
+  const nextOrder = panelOrder.filter((panelKey) => panelKey !== draggedPanelKey);
   const targetIndex = nextOrder.indexOf(targetPanelKey);
   if (targetIndex < 0) {
     return [...nextOrder, draggedPanelKey];
@@ -127,20 +131,20 @@ export function buildReorderedPanelKeys(
 export function remapDockSpansToPanelOrder(
   sourceOrder: PanelKey[],
   nextOrder: PanelKey[],
-  sourceSpans: Partial<Record<PanelKey, number>>
+  sourceSpans: Partial<Record<PanelKey, number>>,
 ): Partial<Record<PanelKey, number>> {
-  const sourceSlotSpans = sourceOrder.flatMap(panelKey => {
+  const sourceSlotSpans = sourceOrder.flatMap((panelKey) => {
     const span = Object.hasOwn(sourceSpans, panelKey) ? sourceSpans[panelKey] : undefined;
     return typeof span === "number" && Number.isFinite(span) && span > 0 ? [span] : [];
   });
-  const nextPanelKeys = nextOrder.filter(panelKey => Object.hasOwn(sourceSpans, panelKey) && sourceSpans[panelKey] !== undefined);
+  const nextPanelKeys = nextOrder.filter(
+    (panelKey) => Object.hasOwn(sourceSpans, panelKey) && sourceSpans[panelKey] !== undefined,
+  );
   if (sourceSlotSpans.length !== nextPanelKeys.length) {
     return {};
   }
 
-  return Object.fromEntries(
-    nextPanelKeys.map((panelKey, index) => [panelKey, sourceSlotSpans[index]])
-  );
+  return Object.fromEntries(nextPanelKeys.map((panelKey, index) => [panelKey, sourceSlotSpans[index]]));
 }
 
 /** Leaves header clicks docked until the pointer has moved at least five pixels. */
@@ -156,10 +160,11 @@ export function resolveSharedDockResize<TPanelKey extends string>(
   edge: ResizeEdge,
   deltaX: number,
   deltaY: number,
-  getLimits: (panelKey: TPanelKey, dimension: PanelDimension) => PanelSpanLimits
+  getLimits: (panelKey: TPanelKey, dimension: PanelDimension) => PanelSpanLimits,
 ): SharedDockResize<TPanelKey> | null {
   assertFiniteGeometry(deltaX, deltaY);
-  const panel = panels.find(candidate => candidate.panelKey === panelKey);
+
+  const panel = panels.find((candidate) => candidate.panelKey === panelKey);
   if (!panel) {
     return null;
   }
@@ -172,8 +177,8 @@ export function resolveSharedDockResize<TPanelKey extends string>(
     return null;
   }
 
-  const sidePanels = panels.filter(candidate => candidate.dockTo === panel.dockTo);
-  const panelIndex = sidePanels.findIndex(candidate => candidate.panelKey === panelKey);
+  const sidePanels = panels.filter((candidate) => candidate.dockTo === panel.dockTo);
+  const panelIndex = sidePanels.findIndex((candidate) => candidate.panelKey === panelKey);
   const adjacentPanel = sidePanels[panelIndex + (isLeadingEdge ? -1 : 1)];
   if (!adjacentPanel) {
     return null;
@@ -184,29 +189,43 @@ export function resolveSharedDockResize<TPanelKey extends string>(
   const totalSpan = panelSpan + adjacentSpan;
   const pointerDelta = isVertical ? deltaY : deltaX;
   const requestedPanelSpan = panelSpan + (isLeadingEdge ? -pointerDelta : pointerDelta);
+
   const panelLimits = getLimits(panel.panelKey, dimension);
   const adjacentLimits = getLimits(adjacentPanel.panelKey, dimension);
+  const nextPanelSpan = resolveSharedPanelSpan(totalSpan, requestedPanelSpan, panelLimits, adjacentLimits);
+  if (nextPanelSpan === null) {
+    return null;
+  }
+
+  return {
+    dimension,
+    resizedPanel: { panelKey: panel.panelKey, size: nextPanelSpan },
+    adjacentPanel: { panelKey: adjacentPanel.panelKey, size: totalSpan - nextPanelSpan },
+  };
+}
+
+function resolveSharedPanelSpan(
+  totalSpan: number,
+  requestedPanelSpan: number,
+  panelLimits: PanelSpanLimits,
+  adjacentLimits: PanelSpanLimits,
+): number | null {
   assertFiniteGeometry(panelLimits.minimum, adjacentLimits.minimum);
-  if (panelLimits.maximum !== null) assertFiniteGeometry(panelLimits.maximum);
-  if (adjacentLimits.maximum !== null) assertFiniteGeometry(adjacentLimits.maximum);
-  const minimumPanelSpan = Math.max(
-    panelLimits.minimum,
-    totalSpan - (adjacentLimits.maximum ?? totalSpan)
-  );
-  const maximumPanelSpan = Math.min(
-    panelLimits.maximum ?? totalSpan,
-    totalSpan - adjacentLimits.minimum
-  );
+  if (panelLimits.maximum !== null) {
+    assertFiniteGeometry(panelLimits.maximum);
+  }
+
+  if (adjacentLimits.maximum !== null) {
+    assertFiniteGeometry(adjacentLimits.maximum);
+  }
+
+  const minimumPanelSpan = Math.max(panelLimits.minimum, totalSpan - (adjacentLimits.maximum ?? totalSpan));
+  const maximumPanelSpan = Math.min(panelLimits.maximum ?? totalSpan, totalSpan - adjacentLimits.minimum);
   if (minimumPanelSpan > maximumPanelSpan) {
     return null;
   }
 
-  const nextPanelSpan = Math.round(clamp(requestedPanelSpan, minimumPanelSpan, maximumPanelSpan));
-  return {
-    dimension,
-    resizedPanel: { panelKey: panel.panelKey, size: nextPanelSpan },
-    adjacentPanel: { panelKey: adjacentPanel.panelKey, size: totalSpan - nextPanelSpan }
-  };
+  return Math.round(clamp(requestedPanelSpan, minimumPanelSpan, maximumPanelSpan));
 }
 
 /** Resolves one shared thickness for every panel occupying the same dock strip. */
@@ -214,24 +233,26 @@ export function resolveDockThicknessResize<TPanelKey extends string>(
   panels: ResolvedDockedPanel<TPanelKey>[],
   dockSide: DockEdge,
   requestedSize: number,
-  getLimits: (panelKey: TPanelKey, dimension: PanelDimension) => PanelSpanLimits
+  getLimits: (panelKey: TPanelKey, dimension: PanelDimension) => PanelSpanLimits,
 ): DockThicknessResize<TPanelKey> | null {
   assertFiniteGeometry(requestedSize);
+
   const dimension = getDockThicknessDimension(dockSide);
-  const panelKeys = panels
-    .filter(panel => panel.dockTo === dockSide)
-    .map(panel => panel.panelKey);
+  const panelKeys = panels.filter((panel) => panel.dockTo === dockSide).map((panel) => panel.panelKey);
   if (panelKeys.length === 0) {
     return null;
   }
 
-  const limits = panelKeys.map(panelKey => getLimits(panelKey, dimension));
+  const limits = panelKeys.map((panelKey) => getLimits(panelKey, dimension));
   for (const limit of limits) {
     assertFiniteGeometry(limit.minimum);
-    if (limit.maximum !== null) assertFiniteGeometry(limit.maximum);
+    if (limit.maximum !== null) {
+      assertFiniteGeometry(limit.maximum);
+    }
   }
-  const minimum = Math.max(...limits.map(limit => limit.minimum));
-  const maximum = Math.min(...limits.map(limit => limit.maximum ?? Number.POSITIVE_INFINITY));
+
+  const minimum = Math.max(...limits.map((limit) => limit.minimum));
+  const maximum = Math.min(...limits.map((limit) => limit.maximum ?? Number.POSITIVE_INFINITY));
   if (minimum > maximum) {
     return null;
   }
@@ -239,7 +260,7 @@ export function resolveDockThicknessResize<TPanelKey extends string>(
   return {
     dimension,
     panelKeys,
-    size: Math.round(clamp(requestedSize, minimum, maximum))
+    size: Math.round(clamp(requestedSize, minimum, maximum)),
   };
 }
 
@@ -247,81 +268,78 @@ export function resolveDockThicknessResize<TPanelKey extends string>(
 export function resolvePanelDockLayout<TPanelKey extends string>(
   viewportSize: Size,
   taskbarClearance: number,
-  panels: DockedPanel<TPanelKey>[]
+  panels: DockedPanel<TPanelKey>[],
 ): PanelDockLayout<TPanelKey> {
   assertFiniteGeometry(viewportSize.width, viewportSize.height, taskbarClearance);
-  for (const panel of panels) assertFiniteGeometry(panel.preferredSize.width, panel.preferredSize.height);
+  assertFinitePanelSizes(panels);
+
   const viewportWidth = Math.max(Math.round(viewportSize.width), 0);
   const viewportHeight = Math.max(Math.round(viewportSize.height), 0);
-  const protectedTop = clamp(
-    Math.round(taskbarClearance),
-    0,
-    Math.max(viewportHeight - MINIMUM_GRAPH_HEIGHT, 0)
-  );
-  const leftPanels = panels.filter(panel => panel.dockTo === "left");
-  const rightPanels = panels.filter(panel => panel.dockTo === "right");
-  const topPanels = panels.filter(panel => panel.dockTo === "top");
-  const bottomPanels = panels.filter(panel => panel.dockTo === "bottom");
+  const protectedTop = clamp(Math.round(taskbarClearance), 0, Math.max(viewportHeight - MINIMUM_GRAPH_HEIGHT, 0));
+  const leftPanels = panels.filter((panel) => panel.dockTo === "left");
+  const rightPanels = panels.filter((panel) => panel.dockTo === "right");
+  const topPanels = panels.filter((panel) => panel.dockTo === "top");
+  const bottomPanels = panels.filter((panel) => panel.dockTo === "bottom");
   const [leftWidth, rightWidth] = fitDockPair(
     getStripSize(leftPanels, "left"),
     getStripSize(rightPanels, "right"),
-    Math.max(viewportWidth - MINIMUM_GRAPH_WIDTH, 0)
+    Math.max(viewportWidth - MINIMUM_GRAPH_WIDTH, 0),
   );
   const [topHeight, bottomHeight] = fitDockPair(
     getStripSize(topPanels, "top"),
     getStripSize(bottomPanels, "bottom"),
-    Math.max(viewportHeight - protectedTop - MINIMUM_GRAPH_HEIGHT, 0)
+    Math.max(viewportHeight - protectedTop - MINIMUM_GRAPH_HEIGHT, 0),
   );
   const centerLeft = leftWidth;
   const centerTop = protectedTop + topHeight;
   const centerWidth = Math.max(viewportWidth - leftWidth - rightWidth, 0);
   const centerHeight = Math.max(viewportHeight - centerTop - bottomHeight, 0);
-
+  const graphRect = { left: centerLeft, top: centerTop, width: centerWidth, height: centerHeight };
+  const stripRects = dockStripRects(
+    { width: viewportWidth, height: viewportHeight },
+    graphRect,
+    protectedTop,
+    rightWidth,
+    topHeight,
+    bottomHeight,
+  );
   return {
-    graphRect: {
-      left: centerLeft,
-      top: centerTop,
-      width: centerWidth,
-      height: centerHeight
-    },
+    graphRect,
     panels: [
-      ...splitDockedPanels(leftPanels, {
-        left: 0,
-        top: protectedTop,
-        width: leftWidth,
-        height: viewportHeight - protectedTop
-      }, "left"),
-      ...splitDockedPanels(rightPanels, {
-        left: viewportWidth - rightWidth,
-        top: protectedTop,
-        width: rightWidth,
-        height: viewportHeight - protectedTop
-      }, "right"),
-      ...splitDockedPanels(topPanels, {
-        left: centerLeft,
-        top: protectedTop,
-        width: centerWidth,
-        height: topHeight
-      }, "top"),
-      ...splitDockedPanels(bottomPanels, {
-        left: centerLeft,
-        top: viewportHeight - bottomHeight,
-        width: centerWidth,
-        height: bottomHeight
-      }, "bottom")
-    ]
+      ...splitDockedPanels(leftPanels, stripRects.left, "left"),
+      ...splitDockedPanels(rightPanels, stripRects.right, "right"),
+      ...splitDockedPanels(topPanels, stripRects.top, "top"),
+      ...splitDockedPanels(bottomPanels, stripRects.bottom, "bottom"),
+    ],
   };
 }
 
-function getStripSize<TPanelKey extends string>(
-  panels: DockedPanel<TPanelKey>[],
-  dockSide: DockEdge
-): number {
+function assertFinitePanelSizes(panels: readonly DockedPanel[]): void {
+  for (const panel of panels) {
+    assertFiniteGeometry(panel.preferredSize.width, panel.preferredSize.height);
+  }
+}
+
+function dockStripRects(
+  viewport: Size,
+  graph: Rect,
+  protectedTop: number,
+  rightWidth: number,
+  topHeight: number,
+  bottomHeight: number,
+): Record<DockEdge, Rect> {
+  const sideHeight = viewport.height - protectedTop;
+  return {
+    left: { left: 0, top: protectedTop, width: graph.left, height: sideHeight },
+    right: { left: viewport.width - rightWidth, top: protectedTop, width: rightWidth, height: sideHeight },
+    top: { left: graph.left, top: protectedTop, width: graph.width, height: topHeight },
+    bottom: { left: graph.left, top: viewport.height - bottomHeight, width: graph.width, height: bottomHeight },
+  };
+}
+
+function getStripSize<TPanelKey extends string>(panels: DockedPanel<TPanelKey>[], dockSide: DockEdge): number {
   const dimension = getDockThicknessDimension(dockSide);
-  return panels.reduce(
-    (size, panel) => Math.max(size, Math.round(panel.preferredSize[dimension])),
-    0
-  );
+  return panels.reduce((size, panel) => Math.max(size, Math.round(panel.preferredSize[dimension])), 0);
 }
 
 function fitDockPair(first: number, second: number, available: number): [number, number] {
@@ -333,6 +351,7 @@ function fitDockPair(first: number, second: number, available: number): [number,
   if (total <= availableSize) {
     return [firstSize, secondSize];
   }
+
   if (total === 0) {
     return [0, 0];
   }
@@ -347,23 +366,29 @@ function fitDockPair(first: number, second: number, available: number): [number,
 function splitDockedPanels<TPanelKey extends string>(
   panels: DockedPanel<TPanelKey>[],
   strip: Rect,
-  dockSide: DockEdge
+  dockSide: DockEdge,
 ): ResolvedDockedPanel<TPanelKey>[] {
   const count = panels.length;
   if (count === 0) {
     return [];
   }
+
   const isVertical = isVerticalDock(dockSide);
   const dimension = getDockSpanDimension(dockSide);
   const span = strip[dimension];
-  // Use custom proportions only when every slot supplies a valid span; mixing saved and default proportions would distort the strip.
-  const hasExplicitSpans = panels.every(panel => typeof panel.dockSpan === "number" && Number.isFinite(panel.dockSpan) && panel.dockSpan > 0);
-  const preferredSpans = panels.map(panel => hasExplicitSpans ? panel.dockSpan as number : 1);
+
+  // Use custom proportions only when every slot supplies a valid span; mixing saved and default proportions would
+  // distort the strip.
+  const hasExplicitSpans = panels.every(
+    (panel) => typeof panel.dockSpan === "number" && Number.isFinite(panel.dockSpan) && panel.dockSpan > 0,
+  );
+  const preferredSpans = panels.map((panel) => (hasExplicitSpans ? (panel.dockSpan as number) : 1));
   let preferredTotal = preferredSpans.reduce((total, panelSpan) => total + panelSpan, 0);
   if (!Number.isFinite(preferredTotal)) {
     preferredSpans.fill(1);
     preferredTotal = count;
   }
+
   let preferredStart = 0;
   return panels.map((panel, index) => {
     const panelSpan = preferredSpans[index];
@@ -371,15 +396,13 @@ function splitDockedPanels<TPanelKey extends string>(
     const start = Math.round((preferredStart / total) * span);
     preferredStart += panelSpan;
     // Derive widths from cumulative rounded boundaries; the final slot consumes the remainder without gaps or overlap.
-    const end = index === count - 1
-      ? span
-      : Math.round((preferredStart / total) * span);
+    const end = index === count - 1 ? span : Math.round((preferredStart / total) * span);
     return {
       panelKey: panel.panelKey,
       dockTo: panel.dockTo,
       rect: isVertical
         ? { left: strip.left, top: strip.top + start, width: strip.width, height: end - start }
-        : { left: strip.left + start, top: strip.top, width: end - start, height: strip.height }
+        : { left: strip.left + start, top: strip.top, width: end - start, height: strip.height },
     };
   });
 }
@@ -389,8 +412,10 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function containsPoint(rect: Rect, point: Point): boolean {
-  return point.x >= rect.left
-    && point.x <= rect.left + rect.width
-    && point.y >= rect.top
-    && point.y <= rect.top + rect.height;
+  return (
+    point.x >= rect.left &&
+    point.x <= rect.left + rect.width &&
+    point.y >= rect.top &&
+    point.y <= rect.top + rect.height
+  );
 }

@@ -4,7 +4,14 @@ import type { EditorSchema } from "../contracts/schema.js";
 import type { DocumentModel } from "../editing/document-model.js";
 import type { DocumentModelOptions } from "../editing/types.js";
 import type { PanelLayoutState } from "./layout/types.js";
-import type { ActionProvider, Annotation, DataOptionsProvider, Diagnostic, ObservationProvider, OperationProvider } from "../contracts/providers.js";
+import type {
+  ActionProvider,
+  Annotation,
+  DataOptionsProvider,
+  Diagnostic,
+  ObservationProvider,
+  OperationProvider,
+} from "../contracts/providers.js";
 import type { CustomPanelSnapshot } from "../panels/types.js";
 import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "../graph/types.js";
 import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
@@ -26,6 +33,7 @@ export interface WorkbenchPreferences {
 }
 
 /** Minimal optional storage for scoped workbench preferences and geometry. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- Preserve this augmentable public interface.
 export interface WorkbenchStorage extends KeyValueStorage {}
 
 /** Inputs to one independently owned editor shell. */
@@ -132,7 +140,11 @@ export interface Workbench {
   /** Detached graph viewport/navigation state, or null when no graph panel is declared. */
   readonly graphSnapshot: GraphViewSnapshot | null;
   /** Observes this mount. Abort or call the returned function to unsubscribe. */
-  on<K extends keyof WorkbenchEventMap>(event: K, listener: (value: WorkbenchEventMap[K]) => void, signal?: AbortSignal): () => void;
+  on<K extends keyof WorkbenchEventMap>(
+    event: K,
+    listener: (value: WorkbenchEventMap[K]) => void,
+    signal?: AbortSignal,
+  ): () => void;
   /** Explicitly re-reads schema panels; model edits update mounted views automatically. */
   refresh(): void;
   /** Changes visibility without discarding floating geometry. */

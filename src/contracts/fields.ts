@@ -2,7 +2,8 @@ import type { Condition, OperationBinding } from "./bindings.js";
 import type { JsonPath, JsonValue, MetadataEntry, ValueShape } from "./json.js";
 
 /** Controls implemented by the schema-driven inspector; metadata supplies presentation hints. */
-export type FieldControl = "text" | "number" | "boolean" | "select" | "multiselect" | "string-list" | "string-map" | "range" | "json";
+export type FieldControl =
+  "text" | "number" | "boolean" | "select" | "multiselect" | "string-list" | "string-map" | "range" | "json";
 
 /** A selectable value; selection stores value rather than label. */
 export interface OptionItem {
@@ -13,7 +14,13 @@ export interface OptionItem {
 /** Static options or a read operation whose raw response is projected for this field. */
 export type OptionSource =
   | { readonly kind: "static"; readonly items: readonly OptionItem[] }
-  | { readonly kind: "operation"; readonly operation: OperationBinding; readonly items: JsonPath; readonly value: JsonPath; readonly label: JsonPath };
+  | {
+      readonly kind: "operation";
+      readonly operation: OperationBinding;
+      readonly items: JsonPath;
+      readonly value: JsonPath;
+      readonly label: JsonPath;
+    };
 
 /** A field's exact target-relative storage path, value description and presentation. */
 export interface FieldSchema {

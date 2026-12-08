@@ -14,18 +14,26 @@ export class NavigationHistory {
   constructor(private readonly limit = 30) {}
 
   record(current: Navigation): void {
-    if (JSON.stringify(this.back.at(-1)) !== JSON.stringify(current)) this.push(this.back, current);
+    if (JSON.stringify(this.back.at(-1)) !== JSON.stringify(current)) {
+      this.push(this.back, current);
+    }
+
     this.forward.length = 0;
   }
 
   navigate(source: Navigation[], destination: Navigation[], current: Navigation): Navigation | undefined {
     const saved = source.pop();
-    if (saved) this.push(destination, current);
+    if (saved) {
+      this.push(destination, current);
+    }
+
     return saved;
   }
 
   private push(list: Navigation[], value: Navigation): void {
     list.push({ viewport: { ...value.viewport }, selection: value.selection, marks: [...value.marks] });
-    if (list.length > this.limit) list.shift();
+    if (list.length > this.limit) {
+      list.shift();
+    }
   }
 }

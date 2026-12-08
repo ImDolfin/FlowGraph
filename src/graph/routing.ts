@@ -2,8 +2,11 @@
 import type { GraphRect } from "./geometry.js";
 import type { GraphConnectionStyle } from "./types.js";
 import {
-  orthogonalContact, orthogonalPathCost, planOrthogonalGuide, validOrthogonalGuide,
-  type OrthogonalGuideRequest
+  orthogonalContact,
+  orthogonalPathCost,
+  planOrthogonalGuide,
+  validOrthogonalGuide,
+  type OrthogonalGuideRequest,
 } from "./orthogonal-guide.js";
 
 /** A measured card that connections must avoid, identified independently of its position. */
@@ -93,14 +96,16 @@ const ownedRoutes = new WeakSet<RoutedConnection>();
 const reservationCache = new WeakMap<RoutedConnection, Reservation>();
 const paintedCache = new WeakMap<readonly Rect[], readonly Rect[]>();
 const retentionOrigins = new WeakMap<RoutedConnection, { readonly start: Point; readonly end: Point }>();
-const orthogonalGuides = new WeakMap<RoutedConnection, {
-  readonly guided: boolean;
-  readonly radius: number;
-  readonly points: readonly Point[];
-  readonly segment: number;
-}>();
+const orthogonalGuides = new WeakMap<
+  RoutedConnection,
+  {
+    readonly guided: boolean;
+    readonly radius: number;
+    readonly points: readonly Point[];
+    readonly segment: number;
+  }
+>();
 const flowInfluences = new WeakMap<RoutedConnection, number>();
-const shapedInfluences = new WeakMap<readonly RouteCubic[], number>();
 const manualSplines = new WeakMap<RoutedConnection, ManualSpline>();
 
 /** A retained interpolation corridor for one continuous manually guided connection. */
@@ -127,22 +132,33 @@ interface ManualSpline {
  * card sizes or steering radius are invalid, or the style is unsupported.
  */
 export function routeConnection(
-  start: Point, end: Point, obstacles: readonly RouteObstacle[], sourceId: string,
-  targetId?: string, options: RouteOptions = {}
+  start: Point,
+  end: Point,
+  obstacles: readonly RouteObstacle[],
+  sourceId: string,
+  targetId?: string,
+  options: RouteOptions = {},
 ): RoutedConnection {
   const style = options.style ?? "curved";
   if (style !== "curved" && style !== "orthogonal") {
     throw new TypeError("Route style must be curved or orthogonal.");
   }
-  if (options.waypointRadius !== undefined && (!Number.isFinite(options.waypointRadius) || options.waypointRadius < 0)) {
+
+  if (
+    options.waypointRadius !== undefined &&
+    (!Number.isFinite(options.waypointRadius) || options.waypointRadius < 0)
+  ) {
     throw new TypeError("Route steering radius must be finite and nonnegative.");
   }
+
   if (options.waypoint) {
     validatePoint(options.waypoint);
   }
+
   if (style === "orthogonal") {
     return orthogonalRoute(start, end, obstacles, sourceId, targetId, options);
   }
+
   return curvedRoute(start, end, obstacles, sourceId, targetId, options);
 }
 
@@ -160,74 +176,115 @@ interface OrthogonalContext {
 }
 
 function orthogonalRoute(
-  start: Point, end: Point, obstacles: readonly RouteObstacle[], sourceId: string,
-  targetId: string | undefined, options: RouteOptions
+  start: Point,
+  end: Point,
+  obstacles: readonly RouteObstacle[],
+  sourceId: string,
+  targetId: string | undefined,
+  options: RouteOptions,
 ): RoutedConnection {
   const context = orthogonalContext(start, end, obstacles, sourceId, targetId, options);
-  if (!context.center || !context.cards.some(card => inside(context.center!, card))) {
+  if (!context.center || !context.cards.some((card) => inside(context.center!, card))) {
     const retained = retainedOrthogonalRoute(context);
     for (const clearance of CLEARANCES) {
       const points = planOrthogonalGuide(orthogonalRequest(context, clearance));
       if (points) {
         const planned = orthogonalGeometry(context, points, clearance, false);
-        const keep = retained && !retained.obstructed && (planned.obstructed
-          || orthogonalCost(context, retained) <= orthogonalCost(context, planned) + EPSILON);
+        const keep =
+          retained &&
+          !retained.obstructed &&
+          (planned.obstructed || orthogonalCost(context, retained) <= orthogonalCost(context, planned) + EPSILON);
         return keep ? retained : planned;
       }
     }
+
     if (retained) {
       return retained;
     }
   }
+
   return orthogonalFallback(context);
 }
 
 function orthogonalContext(
-  start: Point, end: Point, obstacles: readonly RouteObstacle[], sourceId: string,
-  targetId: string | undefined, options: RouteOptions
+  start: Point,
+  end: Point,
+  obstacles: readonly RouteObstacle[],
+  sourceId: string,
+  targetId: string | undefined,
+  options: RouteOptions,
 ): OrthogonalContext {
   validatePoint(start);
   validatePoint(end);
   const center = options.waypoint;
-  const radius = center ? options.waypointRadius ?? 0 : 0;
+  const radius = center ? (options.waypointRadius ?? 0) : 0;
   if (center) {
     validatePoint({ x: center.x - radius, y: center.y - radius });
     validatePoint({ x: center.x + radius, y: center.y + radius });
   }
+
   const cards = obstacles.map(rectangle).sort(compareRects);
   return {
-    start, end, center, radius, cards, previous: options.previous,
-    source: cards.find(card => card.id === sourceId), target: cards.find(card => card.id === targetId),
-    occupied: (options.occupied ?? []).filter(route => !route.obstructed)
+    start,
+    end,
+    center,
+    radius,
+    cards,
+    previous: options.previous,
+    source: cards.find((card) => card.id === sourceId),
+    target: cards.find((card) => card.id === targetId),
+    occupied: (options.occupied ?? []).filter((route) => !route.obstructed),
   };
 }
 
 function orthogonalGeometry(
-  context: OrthogonalContext, points: readonly Point[], clearance: number, blocked: boolean
+  context: OrthogonalContext,
+  points: readonly Point[],
+  clearance: number,
+  blocked: boolean,
 ): RoutedConnection {
   const { center, radius, cards } = context;
   const contact = center ? orthogonalContact(points, center) : undefined;
   const curves = points.slice(1).map((point, index) => straightCurve(points[index], point));
-  const placement = center ? {
-    point: { ...center }, width: captionSpace(center, cards) ?? 0,
-    curve: Math.max(0, (contact?.segment ?? 1) - 1), t: contact?.amount ?? 0
-  } : undefined;
+  const placement = center
+    ? {
+        point: { ...center },
+        width: captionSpace(center, cards) ?? 0,
+        curve: Math.max(0, (contact?.segment ?? 1) - 1),
+        t: contact?.amount ?? 0,
+      }
+    : undefined;
+
   const route = assemble(
-    points, curves, cards, clearance, center ? "orthogonal-guide" : "orthogonal-auto",
-    blocked, context.previous?.marker, "orthogonal", placement
+    points,
+    curves,
+    cards,
+    clearance,
+    center ? "orthogonal-guide" : "orthogonal-auto",
+    blocked,
+    context.previous?.marker,
+    "orthogonal",
+    placement,
   );
+
   const result = center ? orthogonalDiskGeometry(route, center, radius, contact?.point) : route;
   if (!result.obstructed) {
     orthogonalGuides.set(result, {
-      guided: Boolean(center), radius, points: result.points,
-      segment: contact?.segment ?? (route.marker?.curve ?? 0) + 1
+      guided: Boolean(center),
+      radius,
+      points: result.points,
+      segment: contact?.segment ?? (route.marker?.curve ?? 0) + 1,
     });
   }
+
   return result;
 }
 
 function orthogonalDiskGeometry(
-  route: RoutedConnection, center: Point, radius: number, attachment: Point | undefined
+  route: RoutedConnection,
+  center: Point,
+  radius: number,
+  attachment: Point | undefined,
 ): RoutedConnection {
   const left = Math.min(route.bounds.left, center.x - radius);
   const top = Math.min(route.bounds.top, center.y - radius);
@@ -236,9 +293,13 @@ function orthogonalDiskGeometry(
   if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) {
     throw new TypeError("Route bounds must have finite extents.");
   }
+
   const result = {
-    ...route, waypoint: { ...center }, waypointRadius: radius, attachment: { ...(attachment ?? center) },
-    bounds: { left, top, width: right - left, height: bottom - top }
+    ...route,
+    waypoint: { ...center },
+    waypointRadius: radius,
+    attachment: { ...(attachment ?? center) },
+    bounds: { left, top, width: right - left, height: bottom - top },
   };
   ownedRoutes.add(result);
   return result;
@@ -246,28 +307,41 @@ function orthogonalDiskGeometry(
 
 function orthogonalRequest(context: OrthogonalContext, clearance: number): OrthogonalGuideRequest {
   const { start, end, center, radius, source, target } = context;
-  const expanded = context.cards.map(card => inflate(card, clearance));
+  const expanded = context.cards.map((card) => inflate(card, clearance));
   return {
-    start, end, center, radius, obstacles: expanded,
-    source: expanded.find(card => card.id === source?.id), target: expanded.find(card => card.id === target?.id),
+    start,
+    end,
+    center,
+    radius,
+    obstacles: expanded,
+    source: expanded.find((card) => card.id === source?.id),
+    target: expanded.find((card) => card.id === target?.id),
     exit: { x: Math.max(start.x, source?.right ?? start.x) + clearance, y: start.y },
     entry: { x: Math.min(end.x, target?.left ?? end.x) - clearance, y: end.y },
-    ...(context.occupied.length ? {
-      penalty: (points: readonly Point[]) => orthogonalOverlap(points, context.occupied) * 12
-    } : {})
+    ...(context.occupied.length
+      ? {
+          penalty: (points: readonly Point[]) => orthogonalOverlap(points, context.occupied) * 12,
+        }
+      : {}),
   };
 }
 
 function orthogonalOverlap(points: readonly Point[], occupied: readonly RoutedConnection[]): number {
-  const left = Math.min(...points.map(point => point.x));
-  const top = Math.min(...points.map(point => point.y));
+  const left = Math.min(...points.map((point) => point.x));
+  const top = Math.min(...points.map((point) => point.y));
   const candidate: RoutedConnection = {
-    path: "", points, midpoint: points[0], captionMaxWidth: 0, obstructed: false,
+    path: "",
+    points,
+    midpoint: points[0],
+    captionMaxWidth: 0,
+    obstructed: false,
     curves: points.slice(1).map((point, index) => straightCurve(points[index], point)),
     bounds: {
-      left, top, width: Math.max(...points.map(point => point.x)) - left,
-      height: Math.max(...points.map(point => point.y)) - top
-    }
+      left,
+      top,
+      width: Math.max(...points.map((point) => point.x)) - left,
+      height: Math.max(...points.map((point) => point.y)) - top,
+    },
   };
   ownedRoutes.add(candidate);
   return overlapLength(candidate, occupied);
@@ -279,11 +353,11 @@ function orthogonalCost(context: OrthogonalContext, route: RoutedConnection): nu
 
 function retainedOrthogonalRoute(context: OrthogonalContext): RoutedConnection | undefined {
   const { start, end, center, radius } = context;
-  const previous = context.previous?.style === "orthogonal"
-    ? orthogonalGuides.get(context.previous) : undefined;
+  const previous = context.previous?.style === "orthogonal" ? orthogonalGuides.get(context.previous) : undefined;
   if (!previous || previous.radius !== radius || previous.guided !== Boolean(center)) {
     return undefined;
   }
+
   const old = previous.points;
   const sourceDelta = { x: start.x - old[0].x, y: start.y - old[0].y };
   const targetDelta = { x: end.x - old[old.length - 1].x, y: end.y - old[old.length - 1].y };
@@ -291,10 +365,15 @@ function retainedOrthogonalRoute(context: OrthogonalContext): RoutedConnection |
   if (!adapted) {
     return undefined;
   }
+
   const points = center ? slideOrthogonalContact(adapted, center, radius, previous.segment) : adapted;
   const request = orthogonalRequest(context, 2.5);
   const candidate = validOrthogonalGuide(points, request)
-    ? points : validOrthogonalGuide(adapted, request) ? adapted : undefined;
+    ? points
+    : validOrthogonalGuide(adapted, request)
+      ? adapted
+      : undefined;
+
   return candidate ? orthogonalGeometry(context, candidate, context.previous?.clearance ?? 24, false) : undefined;
 }
 
@@ -303,16 +382,27 @@ function orthogonalFallback(context: OrthogonalContext): RoutedConnection {
   const { start, end, center } = context;
   const y = center?.y ?? Math.min(start.y, end.y) - 24;
   const points = planOrthogonalGuide({
-    ...current, radius: 0, obstacles: [], source: undefined, target: undefined, penalty: undefined
+    ...current,
+    radius: 0,
+    obstacles: [],
+    source: undefined,
+    target: undefined,
+    penalty: undefined,
   }) ?? [start, current.exit, { x: current.exit.x, y }, { x: current.entry.x, y }, current.entry, end];
   return orthogonalGeometry(context, points, 0, true);
 }
 
-function slideOrthogonalContact(input: readonly Point[], center: Point, radius: number, segment: number): readonly Point[] {
-  const points = input.map(point => ({ ...point }));
+function slideOrthogonalContact(
+  input: readonly Point[],
+  center: Point,
+  radius: number,
+  segment: number,
+): readonly Point[] {
+  const points = input.map((point) => ({ ...point }));
   if (segment <= 1 || segment >= points.length - 1) {
     return points;
   }
+
   const before = points[segment - 1];
   const after = points[segment];
   const axis = before.x === after.x ? "x" : "y";
@@ -323,16 +413,36 @@ function slideOrthogonalContact(input: readonly Point[], center: Point, radius: 
   if (distance > radius + EPSILON) {
     return points;
   }
+
   const reach = radius ? radius * Math.sqrt(Math.max(0, 1 - (distance / radius) ** 2)) : 0;
   const allowedLow = center[axis] - reach;
   const allowedHigh = center[axis] + reach;
+
   const preferredLow = Math.min(points[segment - 2][axis], points[segment + 1][axis]);
   const preferredHigh = Math.max(points[segment - 2][axis], points[segment + 1][axis]);
   const overlapLow = Math.max(allowedLow, preferredLow);
   const overlapHigh = Math.min(allowedHigh, preferredHigh);
-  const value = overlapLow <= overlapHigh ? Math.max(overlapLow, Math.min(before[axis], overlapHigh)) : allowedLow > preferredHigh ? allowedLow : allowedHigh;
+  const value =
+    overlapLow <= overlapHigh
+      ? Math.max(overlapLow, Math.min(before[axis], overlapHigh))
+      : allowedLow > preferredHigh
+        ? allowedLow
+        : allowedHigh;
   before[axis] = after[axis] = value;
   return points;
+}
+
+/** Inputs and the lowest-cost candidate retained during spline search. */
+interface SplineSearch {
+  readonly start: Point;
+  readonly end: Point;
+  readonly cards: readonly Rect[];
+  readonly sourceId: string;
+  readonly targetId: string | undefined;
+  readonly options: RouteOptions;
+  readonly waypoint: Point | undefined;
+  readonly occupied: readonly RoutedConnection[];
+  best?: RoutedConnection;
 }
 
 function curvedRoute(
@@ -348,6 +458,27 @@ function curvedRoute(
   const waypoint = options.waypoint;
   const cards = obstacles.map(rectangle).sort(compareRects);
   const anchors = waypoint ? [start, waypoint, end] : [start, end];
+  validateSplineBounds(anchors, cards);
+
+  const occupied = (options.occupied ?? []).filter((route) => !route.obstructed);
+  const search: SplineSearch = { start, end, cards, sourceId, targetId, options, waypoint, occupied };
+  if (waypoint && cards.some((card) => inside(waypoint, card))) {
+    return fitSpline(search, anchors, 1, 0, true)!;
+  }
+
+  const retained = retainedSpline(search);
+  if (retained && overlapLength(retained, occupied) <= 96) {
+    return retained;
+  }
+
+  return (
+    solveSpline(search, anchors, 24, [1, 0.75, 0.5, 0.3, 0.15]) ??
+    routeSplineCorridors(search) ??
+    fitSpline(search, anchors, 1, 0, true)!
+  );
+}
+
+function validateSplineBounds(anchors: readonly Point[], cards: readonly Rect[]): void {
   const width =
     Math.max(...anchors.map((point) => point.x), ...cards.map((card) => card.right)) -
     Math.min(...anchors.map((point) => point.x), ...cards.map((card) => card.left));
@@ -357,86 +488,107 @@ function curvedRoute(
   if (!Number.isFinite(width) || !Number.isFinite(height)) {
     throw new TypeError("Route bounds must have finite extents.");
   }
-  const occupied = (options.occupied ?? []).filter((route) => !route.obstructed);
-  const cost = (route: RoutedConnection): number => routeLength(route) + overlapLength(route, occupied) * 12;
-  const fit = (input: readonly Point[], tension: number, clearance: number, blocked = false): RoutedConnection | undefined => {
-    const knots = removeDuplicates(input);
-    const marker = waypoint ? knots.findIndex((point) => samePoint(point, waypoint)) : -1;
-    const curves = clampedSpline(knots, tension, !waypoint);
-    if (!blocked && (!reasonableSpline(curves, knots, !waypoint) || !clearRenderedCurves(curves, cards, sourceId, targetId))) {
-      return undefined;
-    }
-    const axis =
-      knots.every((point) => point.y === start.y) && knots.every((point, index) => !index || point.x >= knots[index - 1].x);
-    if (!blocked && !axis && curves.some(straightSection)) {
-      return undefined;
-    }
-    const placement = waypoint
-      ? {
-          point: waypoint,
-          width: captionSpace(waypoint, cards) ?? 0,
-          curve: Math.max(0, marker - 1),
-          t: marker > 0 ? 1 : 0,
-        }
-      : undefined;
-    const assembled = assemble(
-      knots,
-      curves,
-      cards,
-      clearance,
-      "spline:" + knots.length,
-      blocked,
-      options.previous?.marker,
-      "curved",
-      placement,
-    );
-    if (assembled.obstructed && !blocked) {
-      return undefined;
-    }
-    const route = waypoint ? { ...assembled, waypoint: { ...waypoint } } : assembled;
-    ownedRoutes.add(route);
-    manualSplines.set(route, {
-      guided: Boolean(waypoint),
-      knots,
-      marker,
-      tension,
-      clearance,
-      origin: { ...(waypoint ?? start) },
-      endpoint: { ...end },
-    });
-    return route;
+}
+
+function fitSpline(
+  search: SplineSearch,
+  input: readonly Point[],
+  tension: number,
+  clearance: number,
+  blocked = false,
+): RoutedConnection | undefined {
+  const { start, end, cards, options, waypoint } = search;
+  const knots = removeDuplicates(input);
+  const marker = waypoint ? knots.findIndex((point) => samePoint(point, waypoint)) : -1;
+  const curves = clampedSpline(knots, tension, !waypoint);
+  if (!blocked && !validSplineFit(search, curves, knots)) {
+    return undefined;
+  }
+
+  const placement = waypoint ? splineGuideMarker(waypoint, cards, marker) : undefined;
+  const assembled = assemble(
+    knots,
+    curves,
+    cards,
+    clearance,
+    "spline:" + knots.length,
+    blocked,
+    options.previous?.marker,
+    "curved",
+    placement,
+  );
+  if (assembled.obstructed && !blocked) {
+    return undefined;
+  }
+
+  const route = waypoint ? { ...assembled, waypoint: { ...waypoint } } : assembled;
+  ownedRoutes.add(route);
+  manualSplines.set(route, {
+    guided: Boolean(waypoint),
+    knots,
+    marker,
+    tension,
+    clearance,
+    origin: { ...(waypoint ?? start) },
+    endpoint: { ...end },
+  });
+
+  return route;
+}
+
+function splineGuideMarker(waypoint: Point, cards: readonly Rect[], marker: number) {
+  return {
+    point: waypoint,
+    width: captionSpace(waypoint, cards) ?? 0,
+    curve: Math.max(0, marker - 1),
+    t: marker > 0 ? 1 : 0,
   };
-  if (waypoint && cards.some((card) => inside(waypoint, card))) {
-    return fit(anchors, 1, 0, true)!;
+}
+
+function validSplineFit(search: SplineSearch, curves: readonly RouteCubic[], knots: readonly Point[]): boolean {
+  const { start, cards, sourceId, targetId, waypoint } = search;
+  if (!reasonableSpline(curves, knots, !waypoint) || !clearRenderedCurves(curves, cards, sourceId, targetId)) {
+    return false;
   }
-  const retained = retainedSpline(start, end, waypoint, options.previous, fit);
-  if (retained && overlapLength(retained, occupied) <= 96) {
-    return retained;
-  }
-  let best: RoutedConnection | undefined;
-  const solve = (knots: readonly Point[], clearance: number, tensions: readonly number[]) => {
-    for (const form of splineForms(knots, waypoint)) {
-      for (const lane of splineLanes(form, waypoint, occupied.length > 0, options.laneKey)) {
-        for (const tension of tensions) {
-          const candidate = fit(lane, tension, clearance);
-          if (!candidate) {
-            continue;
-          }
-          if (!best || cost(candidate) < cost(best)) {
-            best = candidate;
-          }
-          if (waypoint || overlapLength(candidate, occupied) < 24) {
-            return candidate;
-          }
+
+  const axis =
+    knots.every((point) => point.y === start.y) &&
+    knots.every((point, index) => !index || point.x >= knots[index - 1].x);
+  return axis || !curves.some(straightSection);
+}
+
+function solveSpline(
+  search: SplineSearch,
+  knots: readonly Point[],
+  clearance: number,
+  tensions: readonly number[],
+): RoutedConnection | undefined {
+  const { options, occupied, waypoint } = search;
+  const cost = (route: RoutedConnection): number => routeLength(route) + overlapLength(route, occupied) * 12;
+  for (const form of splineForms(knots, waypoint)) {
+    for (const lane of splineLanes(form, waypoint, occupied.length > 0, options.laneKey)) {
+      for (const tension of tensions) {
+        const candidate = fitSpline(search, lane, tension, clearance);
+        if (!candidate) {
+          continue;
+        }
+
+        if (!search.best || cost(candidate) < cost(search.best)) {
+          search.best = candidate;
+        }
+
+        if (waypoint || overlapLength(candidate, occupied) < 24) {
+          return candidate;
         }
       }
     }
-    return undefined;
-  };
-  const direct = solve(anchors, 24, [1, 0.75, 0.5, 0.3, 0.15]);
-  if (direct) {
-    return direct;
   }
+
+  return undefined;
+}
+
+function routeSplineCorridors(search: SplineSearch): RoutedConnection | undefined {
+  const { start, end, cards, sourceId, targetId, waypoint } = search;
   const sourceCard = cards.find((card) => card.id === sourceId);
   const targetCard = cards.find((card) => card.id === targetId);
   for (const clearance of CLEARANCES) {
@@ -450,57 +602,72 @@ function curvedRoute(
     ) {
       continue;
     }
+
     for (const corridor of splineCorridors(start, end, exit, entry, expanded, waypoint)) {
-      let candidate = solve(corridor, clearance, [1, 0.75, 0.5, 0.3, 0.15, 0.06]);
-      if (!candidate) {
-        continue;
+      const candidate = solveSpline(search, corridor, clearance, [1, 0.75, 0.5, 0.3, 0.15, 0.06]);
+      if (candidate) {
+        return pruneSpline(search, candidate, clearance);
       }
-      let knots = [...candidate.points];
-      for (let index = 1; index < knots.length - 1;) {
-        if (waypoint && samePoint(knots[index], waypoint)) {
-          ++index;
-          continue;
-        }
-        const shorter = knots.filter((_, next) => next !== index);
-        const pruned = fit(shorter, manualSplines.get(candidate)!.tension, clearance);
-        const shared = pruned ? overlapLength(pruned, occupied) : Infinity;
-        if (
-          pruned &&
-          (waypoint ||
-            (shared <= overlapLength(candidate, occupied) + EPSILON && routeLength(pruned) <= routeLength(candidate) * 1.08))
-        ) {
-          candidate = pruned;
-          knots = shorter;
-        } else {
-          ++index;
-        }
-      }
-      return candidate;
     }
-    if (best) {
-      return best;
+
+    if (search.best) {
+      return search.best;
     }
   }
-  return best ?? fit(anchors, 1, 0, true)!;
+
+  return search.best;
+}
+
+function pruneSpline(search: SplineSearch, candidate: RoutedConnection, clearance: number): RoutedConnection {
+  const { waypoint, occupied } = search;
+  let knots = [...candidate.points];
+  for (let index = 1; index < knots.length - 1;) {
+    if (waypoint && samePoint(knots[index], waypoint)) {
+      ++index;
+      continue;
+    }
+
+    const shorter = knots.filter((_, next) => next !== index);
+    const pruned = fitSpline(search, shorter, manualSplines.get(candidate)!.tension, clearance);
+    const shared = pruned ? overlapLength(pruned, occupied) : Infinity;
+    if (
+      pruned &&
+      (waypoint ||
+        (shared <= overlapLength(candidate, occupied) + EPSILON &&
+          routeLength(pruned) <= routeLength(candidate) * 1.08))
+    ) {
+      candidate = pruned;
+      knots = shorter;
+    } else {
+      ++index;
+    }
+  }
+
+  return candidate;
 }
 
 function splineForms(knots: readonly Point[], waypoint: Point | undefined): readonly (readonly Point[])[] {
   if (waypoint || knots.length < 4) {
     return [knots];
   }
+
   const first = knots[1].y === knots[0].y;
   const last = knots[knots.length - 2].y === knots[knots.length - 1].y;
   const forms: (readonly Point[])[] = [];
   if (first && last) {
     forms.push(knots.filter((_, index) => index !== 1 && index !== knots.length - 2));
   }
+
   if (first) {
     forms.push(knots.filter((_, index) => index !== 1));
   }
+
   if (last) {
     forms.push(knots.filter((_, index) => index !== knots.length - 2));
   }
+
   forms.push(knots);
+
   const guarded: Point[] = [knots[0]];
   for (let index = 1; index < knots.length; ++index) {
     const start = knots[index - 1];
@@ -509,48 +676,55 @@ function splineForms(knots: readonly Point[], waypoint: Point | undefined): read
     if (length > 192) {
       guarded.push(towards(start, end, 64), towards(end, start, 64));
     }
+
     guarded.push(end);
   }
+
   if (guarded.length > knots.length) {
     forms.push(guarded);
   }
+
   return forms;
 }
 
-function retainedSpline(
-  start: Point,
-  end: Point,
-  waypoint: Point | undefined,
-  previous: RoutedConnection | undefined,
-  fit: (knots: readonly Point[], tension: number, clearance: number) => RoutedConnection | undefined,
-): RoutedConnection | undefined {
+function retainedSpline(search: SplineSearch): RoutedConnection | undefined {
+  const { start, end, waypoint } = search;
+  const { previous } = search.options;
   const state = previous?.style === "curved" ? manualSplines.get(previous) : undefined;
   if (!state || state.guided !== Boolean(waypoint)) {
     return undefined;
   }
+
   const relative = waypoint
     ? euclidean(state.origin, waypoint)
-    : Math.hypot(start.x - state.origin.x - end.x + state.endpoint.x, start.y - state.origin.y - end.y + state.endpoint.y);
+    : Math.hypot(
+        start.x - state.origin.x - end.x + state.endpoint.x,
+        start.y - state.origin.y - end.y + state.endpoint.y,
+      );
   if (state.knots.length > (waypoint ? 3 : 2) && relative > 96) {
     return undefined;
   }
+
   const first = state.knots[0];
   const last = state.knots[state.knots.length - 1];
   const sourceDelta = { x: start.x - first.x, y: start.y - first.y };
   const targetDelta = { x: end.x - last.x, y: end.y - last.y };
   const common =
     !waypoint && Math.abs(sourceDelta.x - targetDelta.x) <= 0.001 && Math.abs(sourceDelta.y - targetDelta.y) <= 0.001;
-  const move = (point: Point): Point => (common ? { x: point.x + sourceDelta.x, y: point.y + sourceDelta.y } : { ...point });
+  const move = (point: Point): Point =>
+    common ? { x: point.x + sourceDelta.x, y: point.y + sourceDelta.y } : { ...point };
   const knots = state.knots.map(move);
   knots[0] = { ...start };
   knots[knots.length - 1] = { ...end };
   if (waypoint) {
     knots[state.marker] = { ...waypoint };
   }
+
   if (!samePoint(knots[0], start) || !samePoint(knots[knots.length - 1], end)) {
     return undefined;
   }
-  const retained = fit(knots, state.tension, state.clearance);
+
+  const retained = fitSpline(search, knots, state.tension, state.clearance);
   if (retained) {
     manualSplines.set(retained, {
       ...state,
@@ -559,6 +733,7 @@ function retainedSpline(
       endpoint: move(state.endpoint),
     });
   }
+
   return retained;
 }
 
@@ -572,6 +747,7 @@ function splineLanes(
   if (waypoint || !occupied) {
     return candidates;
   }
+
   const sign = [...laneKey].reduce((sum, character) => sum + character.codePointAt(0)!, 0) % 2 ? 1 : -1;
   const start = knots[0];
   const end = knots[knots.length - 1];
@@ -588,12 +764,16 @@ function splineLanes(
       ]);
       continue;
     }
+
     for (const axis of ["x", "y"] as const) {
       candidates.push(
-        knots.map((point, index) => (!index || index === knots.length - 1 ? point : { ...point, [axis]: point[axis] + lane })),
+        knots.map((point, index) =>
+          !index || index === knots.length - 1 ? point : { ...point, [axis]: point[axis] + lane },
+        ),
       );
     }
   }
+
   return candidates;
 }
 
@@ -614,22 +794,40 @@ function splineCorridors(
     ]) {
       candidates.push(removeDuplicates([start, exit, { x: exit.x, y }, { x: entry.x, y }, entry, end]));
     }
+
     return candidates;
   }
+
   const first = searchRoute(exit, waypoint, cards, true);
   const second = searchRoute(waypoint, entry, cards, true);
   if (!first || !second) {
     return [];
   }
+
   const candidates = [removeDuplicates([start, ...first, ...second.slice(1), end])];
   const alternateSecond = searchRoute(waypoint, entry, [...cards, ...corridorReservations(first, true)], true);
   if (alternateSecond) {
     candidates.push(removeDuplicates([start, ...first, ...alternateSecond.slice(1), end]));
   }
+
   const alternateFirst = searchRoute(exit, waypoint, [...cards, ...corridorReservations(second, false)], true);
   if (alternateFirst) {
     candidates.push(removeDuplicates([start, ...alternateFirst, ...second.slice(1), end]));
   }
+
+  return [...candidates, ...horizontalGuideDetours(start, end, exit, entry, waypoint, first, second)];
+}
+
+function horizontalGuideDetours(
+  start: Point,
+  end: Point,
+  exit: Point,
+  entry: Point,
+  waypoint: Point,
+  first: readonly Point[],
+  second: readonly Point[],
+): readonly (readonly Point[])[] {
+  const candidates: (readonly Point[])[] = [];
   if (start.y === waypoint.y && end.y === waypoint.y) {
     for (const offset of [-48, 48]) {
       if (waypoint.x >= end.x) {
@@ -644,6 +842,7 @@ function splineCorridors(
           ]),
         );
       }
+
       if (waypoint.x <= start.x) {
         candidates.push(
           removeDuplicates([
@@ -659,14 +858,50 @@ function splineCorridors(
       }
     }
   }
+
   return candidates;
 }
 
-function clampedSpline(knots: readonly Point[], terminalSpeed: number, compactAutomatic = false): readonly RouteCubic[] {
+function clampedSpline(
+  knots: readonly Point[],
+  terminalSpeed: number,
+  compactAutomatic = false,
+): readonly RouteCubic[] {
   if (knots.length < 2) {
     return [straightCurve(knots[0], knots[0])];
   }
+
   const intervals = knots.slice(1).map((point, index) => Math.sqrt(Math.max(1e-6, euclidean(knots[index], point))));
+  const derivatives = splineTerminalDerivatives(knots, intervals, terminalSpeed, compactAutomatic);
+  solveSplineInterior(knots, intervals, derivatives);
+
+  const curves = knots.slice(1).map((end, index) => ({
+    start: knots[index],
+    control1: {
+      x: knots[index].x + (derivatives[index].x / 3) * intervals[index],
+      y: knots[index].y + (derivatives[index].y / 3) * intervals[index],
+    },
+    control2: {
+      x: end.x - (derivatives[index + 1].x / 3) * intervals[index],
+      y: end.y - (derivatives[index + 1].y / 3) * intervals[index],
+    },
+    end,
+  }));
+
+  for (const curve of curves) {
+    validatePoint(curve.control1);
+    validatePoint(curve.control2);
+  }
+
+  return curves;
+}
+
+function splineTerminalDerivatives(
+  knots: readonly Point[],
+  intervals: readonly number[],
+  terminalSpeed: number,
+  compactAutomatic: boolean,
+): Point[] {
   const derivatives = knots.map(() => ({ x: 0, y: 0 }));
   const last = knots.length - 1;
   const horizontal = knots[last].x - knots[0].x;
@@ -674,14 +909,22 @@ function clampedSpline(knots: readonly Point[], terminalSpeed: number, compactAu
   const compactReach =
     compactAutomatic && knots.length === 2 ? 0.45 * Math.hypot(horizontal, Math.min(4, vertical * 0.01)) : Infinity;
   const terminalReach = Math.min(Math.max(8, euclidean(knots[0], knots[last]) * 0.2), compactReach);
+
   derivatives[0] = {
     x: ((Math.min(euclidean(knots[0], knots[1]) / 3, terminalReach) * 3) / intervals[0]) * terminalSpeed,
     y: 0,
   };
   derivatives[last] = {
-    x: ((Math.min(euclidean(knots[last - 1], knots[last]) / 3, terminalReach) * 3) / intervals[last - 1]) * terminalSpeed,
+    x:
+      ((Math.min(euclidean(knots[last - 1], knots[last]) / 3, terminalReach) * 3) / intervals[last - 1]) *
+      terminalSpeed,
     y: 0,
   };
+  return derivatives;
+}
+
+function solveSplineInterior(knots: readonly Point[], intervals: readonly number[], derivatives: Point[]): void {
+  const last = knots.length - 1;
   const diagonal = new Array<number>(knots.length).fill(0);
   const upper = new Array<number>(knots.length).fill(0);
   const values = knots.map(() => ({ x: 0, y: 0 }));
@@ -712,29 +955,13 @@ function clampedSpline(knots: readonly Point[], terminalSpeed: number, compactAu
       values[index].y -= factor * values[index - 1].y;
     }
   }
+
   for (let index = last - 1; index > 0; --index) {
     derivatives[index] = {
       x: (values[index].x - upper[index] * derivatives[index + 1].x) / diagonal[index],
       y: (values[index].y - upper[index] * derivatives[index + 1].y) / diagonal[index],
     };
   }
-  const curves = knots.slice(1).map((end, index) => ({
-    start: knots[index],
-    control1: {
-      x: knots[index].x + (derivatives[index].x / 3) * intervals[index],
-      y: knots[index].y + (derivatives[index].y / 3) * intervals[index],
-    },
-    control2: {
-      x: end.x - (derivatives[index + 1].x / 3) * intervals[index],
-      y: end.y - (derivatives[index + 1].y / 3) * intervals[index],
-    },
-    end,
-  }));
-  for (const curve of curves) {
-    validatePoint(curve.control1);
-    validatePoint(curve.control2);
-  }
-  return curves;
 }
 
 function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[], automatic = false): boolean {
@@ -746,14 +973,19 @@ function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[]
   const horizontal = Math.max(24, (right - left) * (automatic ? 0.5 : 0.2), corridorBow);
   const vertical = Math.max(24, (bottom - top) * (automatic ? 0.5 : 0.25), corridorBow);
   const samples: Point[] = [];
+
   for (const [index, curve] of curves.entries()) {
     if (index > 0) {
       const before = curves[index - 1];
       const scale = Math.min(euclidean(before.start, before.end), euclidean(curve.start, curve.end));
-      if (euclidean(before.control2, before.end) <= scale * 1e-6 || euclidean(curve.start, curve.control1) <= scale * 1e-6) {
+      if (
+        euclidean(before.control2, before.end) <= scale * 1e-6 ||
+        euclidean(curve.start, curve.control1) <= scale * 1e-6
+      ) {
         return false;
       }
     }
+
     const points = flattenCurve(curve);
     if (
       !points ||
@@ -769,8 +1001,14 @@ function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[]
     ) {
       return false;
     }
+
     samples.push(...points.slice(samples.length ? 1 : 0));
   }
+
+  return !splineCrossesItself(samples);
+}
+
+function splineCrossesItself(samples: readonly Point[]): boolean {
   for (let first = 1; first < samples.length; ++first) {
     const a = samples[first - 1];
     const b = samples[first];
@@ -785,15 +1023,18 @@ function reasonableSpline(curves: readonly RouteCubic[], knots: readonly Point[]
       ) {
         continue;
       }
+
       const cross = (start: Point, end: Point, point: Point): number =>
         (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x);
-      const opposite = (one: number, two: number): boolean => (one > 1e-8 && two < -1e-8) || (one < -1e-8 && two > 1e-8);
+      const opposite = (one: number, two: number): boolean =>
+        (one > 1e-8 && two < -1e-8) || (one < -1e-8 && two > 1e-8);
       if (opposite(cross(a, b, c), cross(a, b, d)) && opposite(cross(c, d, a), cross(c, d, b))) {
-        return false;
+        return true;
       }
     }
   }
-  return true;
+
+  return false;
 }
 
 function corridorReservations(points: readonly Point[], guideAtEnd: boolean): readonly Rect[] {
@@ -805,88 +1046,46 @@ function corridorReservations(points: readonly Point[], guideAtEnd: boolean): re
       if (euclidean(start, end) <= 32) {
         continue;
       }
+
       end = towards(end, start, 32);
     } else if (!guideAtEnd && index === 1) {
       if (euclidean(start, end) <= 32) {
         continue;
       }
+
       start = towards(start, end, 32);
     }
-    reservations.push(rectangle({
-      id: `spline-reservation-${index}`,
-      left: Math.min(start.x, end.x) - 12,
-      top: Math.min(start.y, end.y) - 12,
-      width: Math.abs(end.x - start.x) + 24,
-      height: Math.abs(end.y - start.y) + 24
-    }));
+
+    reservations.push(
+      rectangle({
+        id: `spline-reservation-${index}`,
+        left: Math.min(start.x, end.x) - 12,
+        top: Math.min(start.y, end.y) - 12,
+        width: Math.abs(end.x - start.x) + 24,
+        height: Math.abs(end.y - start.y) + 24,
+      }),
+    );
   }
+
   return reservations;
-}
-
-function simpleRoute(start: Point, end: Point, cards: readonly Rect[], sourceId: string, targetId: string | undefined, markerSafe: (points: readonly Point[]) => boolean): readonly Point[] | undefined {
-  const candidates: Point[][] = [
-    [start, { x: end.x, y: start.y }, end],
-    [start, { x: start.x, y: end.y }, end],
-    [start, { x: start.x / 2 + end.x / 2, y: start.y }, { x: start.x / 2 + end.x / 2, y: end.y }, end]
-  ];
-  const relevant = cards.filter(card => card.id === sourceId || card.id === targetId);
-  const blockers = new Set<Rect>(relevant);
-  for (const candidate of candidates) {
-    for (let index = 1; index < candidate.length; ++index) {
-      for (const card of cards) {
-        if (penetrates(candidate[index - 1], candidate[index], card)) {
-          blockers.add(card);
-        }
-      }
-    }
-  }
-
-  const tracks = [...blockers].slice(0, 16);
-  const ys = new Set([start.y, end.y, Math.min(start.y, end.y) - 48, Math.max(start.y, end.y) + 48]);
-  const xs = new Set([start.x, end.x]);
-  for (const card of tracks) {
-    ys.add(card.top);
-    ys.add(card.bottom);
-    ys.add(card.top - 24);
-    ys.add(card.bottom + 24);
-    xs.add(card.left);
-    xs.add(card.right);
-  }
-  for (const y of [...ys].sort((a, b) => a - b)) {
-    candidates.push([start, { x: start.x, y }, { x: end.x, y }, end]);
-  }
-  for (const x of [...xs].sort((a, b) => a - b)) {
-    candidates.push([start, { x, y: start.y }, { x, y: end.y }, end]);
-  }
-
-  const ordered = candidates.map(simplify).sort((left, right) => pathCost(left) - pathCost(right));
-  for (const points of ordered) {
-    if (clearPath(points, cards) && markerSafe(points)) {
-      return points;
-    }
-  }
-  return undefined;
 }
 
 function searchRoute(start: Point, end: Point, cards: readonly Rect[], diagonal = false): readonly Point[] | undefined {
   if (diagonal && clearLine(start, end, cards)) {
     return [start, end];
   }
-  // Corners provide sparse detours; cap local obstacles instead of constructing a coordinate-product grid.
-  const nearest = [...cards].sort((left, right) => detourDistance(left, start, end) - detourDistance(right, start, end) || compareRects(left, right));
-  const active = nearest.slice(0, SEARCH_OBSTACLES);
-  const left = Math.min(start.x, end.x, ...cards.map(card => card.left)) - 24;
-  const right = Math.max(start.x, end.x, ...cards.map(card => card.right)) + 24;
-  const top = Math.min(start.y, end.y, ...cards.map(card => card.top)) - 24;
-  const bottom = Math.max(start.y, end.y, ...cards.map(card => card.bottom)) + 24;
-  const points = uniquePoints([start, end,
-    { x: left, y: top }, { x: right, y: top }, { x: left, y: bottom }, { x: right, y: bottom },
-    ...active.flatMap(card => [{ x: card.left, y: card.top }, { x: card.right, y: card.top }, { x: card.left, y: card.bottom }, { x: card.right, y: card.bottom }])
-  ]).filter((point, index) => index < 2 || !cards.some(card => inside(point, card)));
-  const goal = samePoint(start, end) ? 0 : 1;
-  if (goal === 0) {
+
+  const points = routeSearchPoints(start, end, cards);
+  if (samePoint(start, end)) {
     return [start, end];
   }
+
+  return findRoutePath(points, cards, diagonal);
+}
+
+function findRoutePath(points: readonly Point[], cards: readonly Rect[], diagonal: boolean) {
+  const [start, end] = points;
+  const goal = 1;
   const distances = new Array<number>(points.length).fill(Infinity);
   const previous = new Map<number, { readonly index: number; readonly link: Link }>();
   const open = new Set([0]);
@@ -894,28 +1093,15 @@ function searchRoute(start: Point, end: Point, cards: readonly Rect[], diagonal 
   distances[0] = 0;
 
   while (open.size) {
-    let current = -1;
-    let score = Infinity;
-    for (const index of open) {
-      const estimate = distances[index] + (diagonal ? euclidean(points[index], end) : distance(points[index], end));
-      if (estimate < score || estimate === score && index < current) {
-        current = index;
-        score = estimate;
-      }
-    }
+    const current = nearestSearchVertex(open, distances, points, end, diagonal);
     if (current === goal) {
-      const route: Point[] = [];
-      while (previous.has(current)) {
-        const step = previous.get(current)!;
-        route.unshift(...step.link.points.slice(1));
-        current = step.index;
-      }
-      route.unshift(start);
-      return simplify(route);
+      return reconstructSearchRoute(start, current, previous);
     }
+
     if (current < 0) {
       break;
     }
+
     open.delete(current);
     closed.add(current);
 
@@ -923,41 +1109,106 @@ function searchRoute(start: Point, end: Point, cards: readonly Rect[], diagonal 
       if (closed.has(next)) {
         continue;
       }
-      const minimum = distances[current] + (diagonal ? euclidean(points[current], points[next]) : distance(points[current], points[next]));
+
+      const minimum =
+        distances[current] +
+        (diagonal ? euclidean(points[current], points[next]) : distance(points[current], points[next]));
       if (minimum >= distances[next]) {
         continue;
       }
+
       const link = visibleLink(points[current], points[next], cards, diagonal);
       if (!link || distances[current] + link.cost >= distances[next]) {
         continue;
       }
+
       distances[next] = distances[current] + link.cost;
       previous.set(next, { index: current, link });
       open.add(next);
     }
   }
+
   return undefined;
+}
+
+function routeSearchPoints(start: Point, end: Point, cards: readonly Rect[]): readonly Point[] {
+  // Corners provide sparse detours; cap local obstacles instead of constructing a coordinate-product grid.
+  const nearest = [...cards].sort(
+    (left, right) => detourDistance(left, start, end) - detourDistance(right, start, end) || compareRects(left, right),
+  );
+  const active = nearest.slice(0, SEARCH_OBSTACLES);
+  const left = Math.min(start.x, end.x, ...cards.map((card) => card.left)) - 24;
+  const right = Math.max(start.x, end.x, ...cards.map((card) => card.right)) + 24;
+  const top = Math.min(start.y, end.y, ...cards.map((card) => card.top)) - 24;
+  const bottom = Math.max(start.y, end.y, ...cards.map((card) => card.bottom)) + 24;
+  return uniquePoints([
+    start,
+    end,
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: left, y: bottom },
+    { x: right, y: bottom },
+    ...active.flatMap((card) => [
+      { x: card.left, y: card.top },
+      { x: card.right, y: card.top },
+      { x: card.left, y: card.bottom },
+      { x: card.right, y: card.bottom },
+    ]),
+  ]).filter((point, index) => index < 2 || !cards.some((card) => inside(point, card)));
+}
+
+function nearestSearchVertex(
+  open: ReadonlySet<number>,
+  distances: readonly number[],
+  points: readonly Point[],
+  end: Point,
+  diagonal: boolean,
+): number {
+  let current = -1;
+  let score = Infinity;
+  for (const index of open) {
+    const estimate = distances[index] + (diagonal ? euclidean(points[index], end) : distance(points[index], end));
+    if (estimate < score || (estimate === score && index < current)) {
+      current = index;
+      score = estimate;
+    }
+  }
+
+  return current;
+}
+
+function reconstructSearchRoute(
+  start: Point,
+  current: number,
+  previous: ReadonlyMap<number, { readonly index: number; readonly link: Link }>,
+): readonly Point[] {
+  const route: Point[] = [];
+  while (previous.has(current)) {
+    const step = previous.get(current)!;
+    route.unshift(...step.link.points.slice(1));
+    current = step.index;
+  }
+
+  route.unshift(start);
+  return simplify(route);
 }
 
 function visibleLink(start: Point, end: Point, cards: readonly Rect[], diagonal = false): Link | undefined {
   if (diagonal) {
     return clearLine(start, end, cards) ? { points: [start, end], cost: euclidean(start, end) } : undefined;
   }
+
   const candidates = [
     simplify([start, { x: end.x, y: start.y }, end]),
-    simplify([start, { x: start.x, y: end.y }, end])
+    simplify([start, { x: start.x, y: end.y }, end]),
   ];
   for (const points of candidates) {
     if (clearPath(points, cards)) {
       return { points, cost: pathCost(points) };
     }
   }
-  return undefined;
-}
 
-function joinPortals(start: Point, middle: readonly Point[], end: Point): readonly Point[] {
-  // Keep the portal endpoints even when collinear, so marker placement excludes card interiors.
-  return removeDuplicates([start, ...simplify(middle), end]);
+  return undefined;
 }
 
 function clearPath(points: readonly Point[], cards: readonly Rect[]): boolean {
@@ -966,43 +1217,80 @@ function clearPath(points: readonly Point[], cards: readonly Rect[]): boolean {
       return false;
     }
   }
+
   return true;
 }
 
 function clearSegment(start: Point, end: Point, cards: readonly Rect[], portalOwner?: string): boolean {
-  return !cards.some(card => card.id !== portalOwner && penetrates(start, end, card));
+  return !cards.some((card) => card.id !== portalOwner && penetrates(start, end, card));
 }
 
 function penetrates(start: Point, end: Point, card: Rect): boolean {
   // An inflated boundary has room for a stroke; an actual card boundary does not.
   const inset = card.clearance > 0 ? EPSILON : -EPSILON;
   if (start.y === end.y) {
-    return start.y > card.top + inset && start.y < card.bottom - inset
-      && Math.max(start.x, end.x) > card.left + EPSILON && Math.min(start.x, end.x) < card.right - EPSILON;
+    return (
+      start.y > card.top + inset &&
+      start.y < card.bottom - inset &&
+      Math.max(start.x, end.x) > card.left + EPSILON &&
+      Math.min(start.x, end.x) < card.right - EPSILON
+    );
   }
-  return start.x > card.left + inset && start.x < card.right - inset
-    && Math.max(start.y, end.y) > card.top + EPSILON && Math.min(start.y, end.y) < card.bottom - EPSILON;
+
+  return (
+    start.x > card.left + inset &&
+    start.x < card.right - inset &&
+    Math.max(start.y, end.y) > card.top + EPSILON &&
+    Math.min(start.y, end.y) < card.bottom - EPSILON
+  );
 }
 
 function inside(point: Point, card: Rect): boolean {
-  return point.x > card.left + EPSILON && point.x < card.right - EPSILON && point.y > card.top + EPSILON && point.y < card.bottom - EPSILON;
+  return (
+    point.x > card.left + EPSILON &&
+    point.x < card.right - EPSILON &&
+    point.y > card.top + EPSILON &&
+    point.y < card.bottom - EPSILON
+  );
 }
 
 function rectangle(card: RouteObstacle): Rect {
   validatePoint({ x: card.left, y: card.top });
-  if (!Number.isFinite(card.width) || !Number.isFinite(card.height) || card.width < 0 || card.height < 0
-    || !Number.isFinite(card.left + card.width) || !Number.isFinite(card.top + card.height)) {
+  if (
+    !Number.isFinite(card.width) ||
+    !Number.isFinite(card.height) ||
+    card.width < 0 ||
+    card.height < 0 ||
+    !Number.isFinite(card.left + card.width) ||
+    !Number.isFinite(card.top + card.height)
+  ) {
     throw new TypeError("Route obstacles need finite, nonnegative bounds.");
   }
+
   return { ...card, right: card.left + card.width, bottom: card.top + card.height, clearance: 0 };
 }
 
 function inflate(card: Rect, clearance: number): Rect {
-  return { ...card, left: card.left - clearance, top: card.top - clearance, width: card.width + clearance * 2, height: card.height + clearance * 2, right: card.right + clearance, bottom: card.bottom + clearance, clearance };
+  return {
+    ...card,
+    left: card.left - clearance,
+    top: card.top - clearance,
+    width: card.width + clearance * 2,
+    height: card.height + clearance * 2,
+    right: card.right + clearance,
+    bottom: card.bottom + clearance,
+    clearance,
+  };
 }
 
 function compareRects(left: Rect, right: Rect): number {
-  return left.left - right.left || left.top - right.top || left.width - right.width || left.height - right.height || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  return (
+    left.left - right.left ||
+    left.top - right.top ||
+    left.width - right.width ||
+    left.height - right.height ||
+    (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+  );
 }
 
 function detourDistance(card: Rect, start: Point, end: Point): number {
@@ -1012,27 +1300,33 @@ function detourDistance(card: Rect, start: Point, end: Point): number {
 
 function simplify(points: readonly Point[]): Point[] {
   const unique = removeDuplicates(points);
-  return unique.filter((point, index) => index === 0 || index === unique.length - 1 || !collinear(unique[index - 1], point, unique[index + 1]));
+  return unique.filter(
+    (point, index) =>
+      index === 0 || index === unique.length - 1 || !collinear(unique[index - 1], point, unique[index + 1]),
+  );
 }
 
 function removeDuplicates(points: readonly Point[]): Point[] {
-  return points.filter((point, index) => index === 0 || !samePoint(point, points[index - 1])).map(point => ({ ...point }));
+  return points
+    .filter((point, index) => index === 0 || !samePoint(point, points[index - 1]))
+    .map((point) => ({ ...point }));
 }
 
 function uniquePoints(points: readonly Point[]): Point[] {
   const seen = new Set<string>();
-  return points.filter(point => {
+  return points.filter((point) => {
     const key = `${point.x}:${point.y}`;
     if (seen.has(key)) {
       return false;
     }
+
     seen.add(key);
     return true;
   });
 }
 
 function collinear(start: Point, middle: Point, end: Point): boolean {
-  return start.x === middle.x && middle.x === end.x || start.y === middle.y && middle.y === end.y;
+  return (start.x === middle.x && middle.x === end.x) || (start.y === middle.y && middle.y === end.y);
 }
 
 function samePoint(left: Point, right: Point): boolean {
@@ -1044,7 +1338,10 @@ function distance(start: Point, end: Point): number {
 }
 
 function pathCost(points: readonly Point[]): number {
-  return points.reduce((cost, point, index) => cost + (index ? distance(points[index - 1], point) : 0), Math.max(0, points.length - 2) * 12);
+  return points.reduce(
+    (cost, point, index) => cost + (index ? distance(points[index - 1], point) : 0),
+    Math.max(0, points.length - 2) * 12,
+  );
 }
 
 function towards(start: Point, end: Point, amount: number): Point {
@@ -1052,7 +1349,8 @@ function towards(start: Point, end: Point, amount: number): Point {
   if (!length || !amount) {
     return { ...start };
   }
-  return { x: start.x + (end.x - start.x) / length * amount, y: start.y + (end.y - start.y) / length * amount };
+
+  return { x: start.x + ((end.x - start.x) / length) * amount, y: start.y + ((end.y - start.y) / length) * amount };
 }
 
 function validatePoint(point: Point): void {
@@ -1069,12 +1367,14 @@ function validatePoint(point: Point): void {
  */
 export function translateRoutedConnection(route: RoutedConnection, delta: Point): RoutedConnection {
   validatePoint(delta);
+
   const move = (point: Point): Point => ({ x: point.x + delta.x, y: point.y + delta.y });
   let coordinate = 0;
-  const path = route.path.replace(/[-+]?(?:\d*\.?\d+)(?:[eE][-+]?\d+)?/g, value => {
+  const path = route.path.replace(/[-+]?(?:\d*\.?\d+)(?:[eE][-+]?\d+)?/g, (value) => {
     const offset = coordinate++ % 2 === 0 ? delta.x : delta.y;
     return String(Number(value) + offset);
   });
+
   const translated: RoutedConnection = {
     ...route,
     path,
@@ -1083,28 +1383,52 @@ export function translateRoutedConnection(route: RoutedConnection, delta: Point)
     ...(route.waypoint ? { waypoint: move(route.waypoint) } : {}),
     ...(route.attachment ? { attachment: move(route.attachment) } : {}),
     bounds: { ...route.bounds, left: route.bounds.left + delta.x, top: route.bounds.top + delta.y },
-    ...(route.curves ? { curves: route.curves.map(curve => ({ start: move(curve.start), control1: move(curve.control1), control2: move(curve.control2), end: move(curve.end) })) } : {})
+    ...(route.curves
+      ? {
+          curves: route.curves.map((curve) => ({
+            start: move(curve.start),
+            control1: move(curve.control1),
+            control2: move(curve.control2),
+            end: move(curve.end),
+          })),
+        }
+      : {}),
   };
+
   ownedRoutes.add(translated);
+  translateRouteState(route, translated, move);
+  return translated;
+}
+
+function translateRouteState(
+  route: RoutedConnection,
+  translated: RoutedConnection,
+  move: (point: Point) => Point,
+): void {
   const origin = retentionOrigins.get(route);
   if (origin) {
     retentionOrigins.set(translated, { start: move(origin.start), end: move(origin.end) });
   }
+
   const guide = orthogonalGuides.get(route);
   if (guide) {
     orthogonalGuides.set(translated, { ...guide, points: guide.points.map(move) });
   }
+
   const spline = manualSplines.get(route);
   if (spline) {
     manualSplines.set(translated, {
-      ...spline, knots: spline.knots.map(move), origin: move(spline.origin), endpoint: move(spline.endpoint)
+      ...spline,
+      knots: spline.knots.map(move),
+      origin: move(spline.origin),
+      endpoint: move(spline.endpoint),
     });
   }
+
   const influence = flowInfluences.get(route);
   if (influence !== undefined) {
     flowInfluences.set(translated, influence);
   }
-  return translated;
 }
 
 /** Flattened soft reservation, independent of reservation input order. */
@@ -1126,135 +1450,8 @@ interface ReservedSegment {
   readonly bottom: number;
 }
 
-function adaptPrevious(start: Point, end: Point, cards: readonly Rect[], sourceId: string, targetId: string | undefined, previous: RoutedConnection | undefined, style: GraphConnectionStyle): RoutedConnection | undefined {
-  if (!previous?.curves?.length || previous.obstructed || previous.points.length < 2) {
-    return undefined;
-  }
-  if (style === "curved" && (previous.clearance ?? 24) < 24 && !smoothJoins(previous.curves) && openNormalPortals(start, end, cards, sourceId, targetId)) {
-    return undefined;
-  }
-  const oldStart = previous.points[0];
-  const oldEnd = previous.points[previous.points.length - 1];
-  const sourceDelta = { x: start.x - oldStart.x, y: start.y - oldStart.y };
-  const targetDelta = { x: end.x - oldEnd.x, y: end.y - oldEnd.y };
-  const clearance = previous.clearance ?? 24;
-  const topology = previous.topology ?? "retained";
-  if (Math.abs(sourceDelta.x - targetDelta.x) <= .001 && Math.abs(sourceDelta.y - targetDelta.y) <= .001) {
-    const translated = translateRoutedConnection(previous, sourceDelta);
-    const points = translated.points.map(point => ({ ...point }));
-    points[0] = { ...start };
-    points[points.length - 1] = { ...end };
-    if (points.length > 3) {
-      points[1].y = start.y;
-      points[points.length - 2].x += targetDelta.x - sourceDelta.x;
-      points[points.length - 2].y = end.y;
-    }
-    const curves = translated.curves!.map(curve => ({ ...curve }));
-    const first = curves[0];
-    curves[0] = { ...first, start: { ...start }, control1: { ...first.control1, y: start.y } };
-    const lastIndex = curves.length - 1;
-    const last = curves[lastIndex];
-    curves[lastIndex] = {
-      ...last,
-      control2: { x: last.control2.x + targetDelta.x - sourceDelta.x, y: end.y },
-      end: { ...end }
-    };
-    const route = curvedResult(points, curves, cards, clearance, topology, sourceId, targetId, previous.marker, style, true);
-    const origin = retentionOrigins.get(translated);
-    if (route && origin) {
-      retentionOrigins.set(route, origin);
-    }
-    const influence = flowInfluences.get(previous);
-    if (route && influence !== undefined) {
-      flowInfluences.set(route, influence);
-    }
-    return route;
-  }
-
-  if (topology.startsWith("direct:")) {
-    const source = cards.find(card => card.id === sourceId);
-    const target = cards.find(card => card.id === targetId);
-    const exit = { x: source ? Math.max(start.x, source.right) + clearance : start.x + (style === "orthogonal" ? clearance : 0), y: start.y };
-    const entry = { x: target ? Math.min(end.x, target.left) - clearance : end.x - (style === "orthogonal" ? clearance : 0), y: end.y };
-    const lane = Number(topology.slice("direct:".length));
-    if (entry.x <= exit.x || !Number.isFinite(lane)) {
-      return undefined;
-    }
-    return curvedResult([start, exit, entry, end], directCurves(exit, entry, lane), cards, clearance, topology, sourceId, targetId, previous.marker, style);
-  }
-
-  const origin = retentionOrigins.get(previous) ?? { start: oldStart, end: oldEnd };
-  const relativeMotion = Math.hypot(start.x - origin.start.x - end.x + origin.end.x, start.y - origin.start.y - end.y + origin.end.y);
-  if (relativeMotion > 96 || Math.sign(end.x - start.x) !== Math.sign(origin.end.x - origin.start.x)) {
-    return undefined;
-  }
-  const points = adaptGuides(previous.points, sourceDelta, targetDelta);
-  if (!points) {
-    return undefined;
-  }
-  if (style === "curved") {
-    const curves = previous.curves.map(curve => ({ ...curve }));
-    const first = curves[0];
-    curves[0] = {
-      ...first,
-      start: { ...start },
-      control1: { x: first.control1.x + sourceDelta.x, y: first.control1.y + sourceDelta.y }
-    };
-    const lastIndex = curves.length - 1;
-    const last = curves[lastIndex];
-    curves[lastIndex] = {
-      ...last,
-      end: { ...end },
-      control2: { x: last.control2.x + targetDelta.x, y: last.control2.y + targetDelta.y }
-    };
-    for (const curve of curves) {
-      limitMonotoneHandles(curve);
-    }
-    const retained = curvedResult(points, curves, cards, clearance, topology, sourceId, targetId, previous.marker, style, true);
-    if (retained) {
-      retentionOrigins.set(retained, origin);
-      const influence = flowInfluences.get(previous);
-      if (influence !== undefined) {
-        flowInfluences.set(retained, influence);
-      }
-      return retained;
-    }
-  }
-  const route = smoothResult(points, cards, clearance, sourceId, targetId, topology, previous.marker, style, flowInfluences.get(previous));
-  if (route) {
-    retentionOrigins.set(route, origin);
-  }
-  return route;
-}
-
-function smoothJoins(curves: readonly RouteCubic[]): boolean {
-  const tangent = (curve: RouteCubic, end: boolean): Point => {
-    const vector = cubicTangent(curve, end ? 1 : 0);
-    return Math.hypot(vector.x, vector.y) > EPSILON ? vector : cubicTangent(curve, end ? .999 : .001);
-  };
-  const aligned = (left: Point, right: Point): boolean => {
-    const length = Math.hypot(left.x, left.y) * Math.hypot(right.x, right.y);
-    return length > EPSILON && (left.x * right.x + left.y * right.y) / length >= Math.cos(4 * Math.PI / 180);
-  };
-  const rightward = { x: 1, y: 0 };
-  if (!aligned(rightward, tangent(curves[0], false)) || !aligned(tangent(curves[curves.length - 1], true), rightward)) {
-    return false;
-  }
-  return curves.every((curve, index) => !index || aligned(tangent(curves[index - 1], true), tangent(curve, false)));
-}
-
-function openNormalPortals(start: Point, end: Point, cards: readonly Rect[], sourceId: string, targetId?: string): boolean {
-  const source = cards.find(card => card.id === sourceId);
-  const target = cards.find(card => card.id === targetId);
-  const expanded = cards.map(card => inflate(card, 24));
-  const exit = { x: source ? Math.max(start.x, source.right) + 24 : start.x, y: start.y };
-  const entry = { x: target ? Math.min(end.x, target.left) - 24 : end.x, y: end.y };
-  return clearSegment(start, exit, expanded, sourceId) && clearSegment(entry, end, expanded, targetId)
-    && !expanded.some(card => inside(exit, card) || inside(entry, card));
-}
-
 function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: Point): readonly Point[] | undefined {
-  const adapted = points.map(point => ({ ...point }));
+  const adapted = points.map((point) => ({ ...point }));
   for (const axis of ["x", "y"] as const) {
     let first = 0;
     while (first < points.length) {
@@ -1262,275 +1459,164 @@ function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: 
       while (last + 1 < points.length && points[last + 1][axis] === points[first][axis]) {
         ++last;
       }
+
       const sourceAttached = first < 2;
       const targetAttached = last >= points.length - 2;
       if (sourceAttached && targetAttached && sourceDelta[axis] !== targetDelta[axis]) {
         return undefined;
       }
+
       const delta = sourceAttached ? sourceDelta[axis] : targetAttached ? targetDelta[axis] : 0;
       for (let index = first; index <= last; ++index) {
         adapted[index][axis] += delta;
       }
+
       first = last + 1;
     }
   }
+
   for (let index = 1; index < points.length; ++index) {
     const before = points[index - 1];
     const after = points[index];
-    if ((after.x - before.x) * (adapted[index].x - adapted[index - 1].x) < 0
-      || (after.y - before.y) * (adapted[index].y - adapted[index - 1].y) < 0) {
+    if (
+      (after.x - before.x) * (adapted[index].x - adapted[index - 1].x) < 0 ||
+      (after.y - before.y) * (adapted[index].y - adapted[index - 1].y) < 0
+    ) {
       return undefined;
     }
   }
+
   return adapted;
-}
-
-function directCurves(start: Point, end: Point, lane: number): readonly RouteCubic[] {
-  const span = end.x - start.x;
-  const offset = span > 0 ? span * .45 : Math.max(68, Math.abs(span) * .45);
-  if (!lane) {
-    return [{ start, control1: { x: start.x + offset, y: start.y }, control2: { x: end.x - offset, y: end.y }, end }];
-  }
-  const middle = { x: start.x / 2 + end.x / 2, y: start.y / 2 + end.y / 2 + lane };
-  const handle = Math.min(offset / 2, Math.max(16, Math.abs(end.x - start.x) / 4));
-  return [
-    { start, control1: { x: start.x + handle, y: start.y }, control2: { x: middle.x - handle, y: middle.y }, end: middle },
-    { start: middle, control1: { x: middle.x + handle, y: middle.y }, control2: { x: end.x - handle, y: end.y }, end }
-  ];
-}
-
-function smoothResult(points: readonly Point[], cards: readonly Rect[], clearance: number, sourceId: string, targetId?: string, topology = `corridor:${points.length}`, retainedMarker?: RoutedConnection["marker"], style: GraphConnectionStyle = "curved", influence?: number): RoutedConnection | undefined {
-  for (const scale of [1, .7, .45, .25, .12, 0]) {
-    const curves: RouteCubic[] = [];
-    let cursor: Point | undefined;
-    for (let index = 1; index < points.length - 1; ++index) {
-      const point = points[index];
-      const radius = collinear(points[index - 1], point, points[index + 1]) ? 0
-        : Math.min(96, euclidean(points[index - 1], point) * .45, euclidean(point, points[index + 1]) * .45) * scale;
-      const entry = towards(point, points[index - 1], radius);
-      const exit = towards(point, points[index + 1], radius);
-      if (cursor && !samePoint(cursor, entry)) {
-        curves.push(straightCurve(cursor, entry));
-      }
-      if (radius) {
-        curves.push({ start: entry, control1: towards(entry, point, radius * .55228475), control2: towards(exit, point, radius * .55228475), end: exit });
-      }
-      cursor = exit;
-    }
-    if (!curves.length && points.length >= 2) {
-      const start = points[0];
-      const end = points[points.length - 1];
-      const handle = Math.min(32, Math.max(4, euclidean(start, end) * .35));
-      curves.push({ start, control1: { x: start.x + handle, y: start.y }, control2: { x: end.x - handle, y: end.y }, end });
-    }
-    const merged = compactCurves(curves, paintedBounds(cards));
-    const start = points[0];
-    const end = points[points.length - 1];
-    const compact = merged.length === 1 && end.x <= start.x && end.y === start.y ? curves : merged;
-    const route = curvedResult(points, compact, cards, clearance, topology, sourceId, targetId, retainedMarker, style, false, influence);
-    if (route) {
-      return route;
-    }
-  }
-  return undefined;
 }
 
 function straightCurve(start: Point, end: Point): RouteCubic {
   return { start, control1: interpolate(start, end, 1 / 3), control2: interpolate(start, end, 2 / 3), end };
 }
 
-function compactCurves(curves: readonly RouteCubic[], paintedCards: readonly Rect[]): readonly RouteCubic[] {
-  const compact: RouteCubic[] = [];
-  for (let index = 0; index < curves.length; ++index) {
-    const first = curves[index];
-    const last = curves[index + 2];
-    if (last) {
-      const startTangent = towards({ x: 0, y: 0 }, { x: first.control1.x - first.start.x, y: first.control1.y - first.start.y }, 1);
-      const endTangent = towards({ x: 0, y: 0 }, { x: last.end.x - last.control2.x, y: last.end.y - last.control2.y }, 1);
-      const extent = curves.slice(index, index + 3).flatMap(curve => [curve.start, curve.control1, curve.control2, curve.end]);
-      let startHandle = Math.min(euclidean(first.start, last.end) * .55, Math.max(...extent.map(point => (point.x - first.start.x) * startTangent.x + (point.y - first.start.y) * startTangent.y)));
-      let endHandle = Math.min(euclidean(first.start, last.end) * .55, Math.max(...extent.map(point => (last.end.x - point.x) * endTangent.x + (last.end.y - point.y) * endTangent.y)));
-      const forwardSpan = (last.end.x - first.start.x) * startTangent.x + (last.end.y - first.start.y) * startTangent.y;
-      if (startTangent.x * endTangent.x + startTangent.y * endTangent.y > .99 && forwardSpan > 0) {
-        startHandle = Math.min(startHandle, forwardSpan * .45);
-        endHandle = Math.min(endHandle, forwardSpan * .45);
-      }
-      const merged: RouteCubic = {
-        start: first.start,
-        control1: { x: first.start.x + startTangent.x * startHandle, y: first.start.y + startTangent.y * startHandle },
-        control2: { x: last.end.x - endTangent.x * endHandle, y: last.end.y - endTangent.y * endHandle },
-        end: last.end
-      };
-      if (startHandle > EPSILON && endHandle > EPSILON && clearCurve(merged, paintedCards)) {
-        compact.push(merged);
-        index += 2;
-        continue;
-      }
-    }
-    compact.push(first);
-  }
-  return compact;
-}
-
-function curvedResult(points: readonly Point[], curves: readonly RouteCubic[], cards: readonly Rect[], clearance: number, topology: string, sourceId: string, targetId?: string, retainedMarker?: RoutedConnection["marker"], style: GraphConnectionStyle = "curved", retainedGeometry = false, influence?: number): RoutedConnection | undefined {
-  if (!curves.length || points.length < 2) {
-    return undefined;
-  }
-  const shaped = retainedGeometry ? curves : flowingCurves(points, curves, cards, sourceId, targetId, true, influence);
-  if (!shaped || !clearRenderedCurves(shaped, cards, sourceId, targetId)) {
-    return undefined;
-  }
-  const route = assemble(points, shaped, cards, clearance, topology, false, retainedMarker, style);
-  const selectedInfluence = shapedInfluences.get(shaped);
-  if (selectedInfluence !== undefined) {
-    flowInfluences.set(route, selectedInfluence);
-  }
-  return route.obstructed ? undefined : route;
-}
-
-function flowingCurves(points: readonly Point[], curves: readonly RouteCubic[], cards: readonly Rect[], sourceId: string, targetId?: string, validate = true, preferredInfluence?: number): readonly RouteCubic[] | undefined {
-  if (!curves.length || points.length < 2) {
-    return undefined;
-  }
-  const start = points[0];
-  const end = points[points.length - 1];
-  const extended = curves.map(curve => ({ start: { ...curve.start }, control1: { ...curve.control1 }, control2: { ...curve.control2 }, end: { ...curve.end } }));
-  const first = extended[0];
-  first.start = { ...start };
-  first.control1.y = start.y;
-  first.control1.x = Math.max(first.control1.x, start.x + Math.min(24, Math.max(4, euclidean(start, first.end) / 4)));
-  const last = extended[extended.length - 1];
-  last.end = { ...end };
-  last.control2.y = end.y;
-  last.control2.x = Math.min(last.control2.x, end.x - Math.min(24, Math.max(4, euclidean(last.start, end) / 4)));
-  const aligned = end.x >= start.x && start.y === end.y && extended.every(curve => curve.start.y === start.y && curve.control1.y === start.y && curve.control2.y === start.y && curve.end.y === start.y
-    && curve.start.x <= curve.control1.x && curve.control1.x <= curve.control2.x && curve.control2.x <= curve.end.x);
-  if (aligned || extended.length === 1 && !straightSection(extended[0])) {
-    return !validate || clearRenderedCurves(extended, cards, sourceId, targetId) ? extended : undefined;
-  }
-  if (extended.length === 1) {
-    return undefined;
-  }
-
-  const influences = preferredInfluence === undefined ? [.65, .35, .15, .05, .01, .002] : [preferredInfluence, .001, .0005];
-  for (const influence of influences) {
-    const shaped = extended.map(curve => ({ ...curve }));
-    for (let index = 1; index < shaped.length; ++index) {
-      const before = extended[index - 1];
-      const after = extended[index];
-      const knot = before.end;
-      const incoming = unit({ x: knot.x - before.control2.x, y: knot.y - before.control2.y });
-      const outgoing = unit({ x: after.control1.x - knot.x, y: after.control1.y - knot.y });
-      const base = unit({ x: incoming.x + outgoing.x, y: incoming.y + outgoing.y });
-      const across = unit({ x: after.end.x - before.start.x, y: after.end.y - before.start.y });
-      const forward = base.x * across.x + base.y * across.y > .1 ? across : base;
-      const direction = unit({ x: base.x * (1 - influence) + forward.x * influence, y: base.y * (1 - influence) + forward.y * influence });
-      const incomingLength = euclidean(before.control2, knot) || euclidean(before.start, knot) / 3;
-      const outgoingLength = euclidean(after.control1, knot) || euclidean(after.end, knot) / 3;
-      shaped[index - 1].control2 = { x: knot.x - direction.x * incomingLength, y: knot.y - direction.y * incomingLength };
-      shaped[index].control1 = { x: knot.x + direction.x * outgoingLength, y: knot.y + direction.y * outgoingLength };
-    }
-    for (const curve of shaped) {
-      limitMonotoneHandles(curve);
-    }
-    if (shaped.every(curve => !straightSection(curve)) && (!validate || clearRenderedCurves(shaped, cards, sourceId, targetId))) {
-      shapedInfluences.set(shaped, influence);
-      return shaped;
-    }
-  }
-  return undefined;
-}
-
-function limitMonotoneHandles(curve: { start: Point; control1: Point; control2: Point; end: Point }): void {
-  for (const axis of ["x", "y"] as const) {
-    const span = curve.end[axis] - curve.start[axis];
-    const outgoing = curve.control1[axis] - curve.start[axis];
-    const incoming = curve.end[axis] - curve.control2[axis];
-    if (Math.abs(span) <= EPSILON || outgoing * span < 0 || incoming * span < 0) {
-      continue;
-    }
-    const total = Math.abs(outgoing) + Math.abs(incoming);
-    if (total <= Math.abs(span)) {
-      continue;
-    }
-    const factor = Math.abs(span) / total;
-    curve.control1 = interpolate(curve.start, curve.control1, factor);
-    curve.control2 = interpolate(curve.end, curve.control2, factor);
-  }
-}
-
-function unit(vector: Point): Point {
-  const length = Math.hypot(vector.x, vector.y);
-  return length > EPSILON ? { x: vector.x / length, y: vector.y / length } : { x: 0, y: 0 };
-}
-
 function straightSection(curve: RouteCubic): boolean {
   const dx = curve.end.x - curve.start.x;
   const dy = curve.end.y - curve.start.y;
   const tolerance = Math.max(1e-24, dx * dx + dy * dy) * 1e-10;
-  return Math.abs(dx * (curve.control1.y - curve.start.y) - dy * (curve.control1.x - curve.start.x)) <= tolerance
-    && Math.abs(dx * (curve.control2.y - curve.start.y) - dy * (curve.control2.x - curve.start.x)) <= tolerance;
+  return (
+    Math.abs(dx * (curve.control1.y - curve.start.y) - dy * (curve.control1.x - curve.start.x)) <= tolerance &&
+    Math.abs(dx * (curve.control2.y - curve.start.y) - dy * (curve.control2.x - curve.start.x)) <= tolerance
+  );
 }
 
-function clearRenderedCurves(curves: readonly RouteCubic[], cards: readonly Rect[], sourceId: string, targetId?: string): boolean {
+function clearRenderedCurves(
+  curves: readonly RouteCubic[],
+  cards: readonly Rect[],
+  sourceId: string,
+  targetId?: string,
+): boolean {
   const painted = paintedBounds(cards);
   return curves.every((curve, index) => {
     const bounds = cubicBounds(curve);
-    const nearby = painted.filter(card => rectanglesMeet(bounds, card));
+    const nearby = painted.filter((card) => rectanglesMeet(bounds, card));
     if (!nearby.length) {
       return true;
     }
+
     const samples = flattenCurve(curve);
     if (!samples) {
       return false;
     }
-    return nearby.every(card => {
+
+    return nearby.every((card) => {
       let sourceExit = 0;
       let targetEntry = samples.length;
       if (index === 0 && card.id === sourceId && inside(samples[0], card)) {
-        sourceExit = samples.findIndex(point => !inside(point, card));
-        if (sourceExit < 0) {
-          sourceExit = samples.length;
-        }
+        sourceExit = firstOutsideSample(samples, card);
       }
+
       if (index === curves.length - 1 && card.id === targetId && inside(samples[samples.length - 1], card)) {
         targetEntry = samples.length - 1;
         while (targetEntry > 0 && inside(samples[targetEntry - 1], card)) {
           --targetEntry;
         }
       }
+
       return samples.every((point, next) => {
         if (!next || !lineHits(samples[next - 1], point, card)) {
           return true;
         }
+
         const from = samples[next - 1];
         const sourceRail = next <= sourceExit && Math.min(from.x, point.x) >= curves[0].start.x - EPSILON;
-        const targetRail = next >= targetEntry && Math.max(from.x, point.x) <= curves[curves.length - 1].end.x + EPSILON;
+        const targetRail =
+          next >= targetEntry && Math.max(from.x, point.x) <= curves[curves.length - 1].end.x + EPSILON;
         return sourceRail || targetRail;
       });
     });
   });
 }
 
-function clearCurve(curve: RouteCubic, paintedCards: readonly Rect[]): boolean {
-  const bounds = cubicBounds(curve);
-  const nearby = paintedCards.filter(card => rectanglesMeet(bounds, card));
-  if (!nearby.length) {
-    return true;
-  }
-  const flattened = flattenCurve(curve);
-  if (!flattened) {
-    return false;
-  }
-  return !nearby.some(card => flattened.some((point, index) => index > 0 && lineHits(flattened[index - 1], point, card)));
+function firstOutsideSample(samples: readonly Point[], card: Rect): number {
+  const index = samples.findIndex((point) => !inside(point, card));
+  return index < 0 ? samples.length : index;
 }
 
-function assemble(points: readonly Point[], curves: readonly RouteCubic[], cards: readonly Rect[], clearance: number, topology: string, obstructed: boolean, retainedMarker?: RoutedConnection["marker"], style: GraphConnectionStyle = "curved", forcedPlacement?: { readonly point: Point; readonly width: number; readonly curve: number; readonly t: number }): RoutedConnection {
+function assemble(
+  points: readonly Point[],
+  curves: readonly RouteCubic[],
+  cards: readonly Rect[],
+  clearance: number,
+  topology: string,
+  obstructed: boolean,
+  retainedMarker?: RoutedConnection["marker"],
+  style: GraphConnectionStyle = "curved",
+  forcedPlacement?: { readonly point: Point; readonly width: number; readonly curve: number; readonly t: number },
+): RoutedConnection {
   const start = points[0];
   const end = points[points.length - 1];
+  const path = routePath(points, curves, style);
+  const placement = forcedPlacement ?? curveMarker(curves, cards, retainedMarker);
+
+  const extent = [start, end, ...curves.flatMap((curve) => [curve.start, curve.control1, curve.control2, curve.end])];
+  const left = Math.min(...extent.map((point) => point.x));
+  const right = Math.max(...extent.map((point) => point.x));
+  const top = Math.min(...extent.map((point) => point.y));
+  const bottom = Math.max(...extent.map((point) => point.y));
+  if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) {
+    throw new TypeError("Route bounds must have finite extents.");
+  }
+
+  const route: RoutedConnection = {
+    style,
+    path,
+    midpoint: placement?.point ?? { x: start.x / 2 + end.x / 2, y: start.y / 2 + end.y / 2 },
+    captionMaxWidth: obstructed ? 0 : (placement?.width ?? 0),
+    bounds: { left, top, width: right - left, height: bottom - top },
+    points: points.map((point) => ({ ...point })),
+    curves: curves.map((curve) => ({
+      start: { ...curve.start },
+      control1: { ...curve.control1 },
+      control2: { ...curve.control2 },
+      end: { ...curve.end },
+    })),
+    topology,
+    clearance,
+    ...(placement ? { marker: { curve: placement.curve, t: placement.t } } : {}),
+    obstructed: obstructed || !placement,
+  };
+
+  ownedRoutes.add(route);
+  retentionOrigins.set(route, { start: { ...start }, end: { ...end } });
+  return route;
+}
+
+function routePath(points: readonly Point[], curves: readonly RouteCubic[], style: GraphConnectionStyle): string {
+  const start = points[0];
   let path = `M ${start.x} ${start.y}`;
-  const entireAxis = curves.length > 0 && (curves.every(curve => [curve.start, curve.control1, curve.control2, curve.end].every(point => point.y === start.y))
-    || curves.every(curve => [curve.start, curve.control1, curve.control2, curve.end].every(point => point.x === start.x)));
+  const entireAxis =
+    curves.length > 0 &&
+    (curves.every((curve) =>
+      [curve.start, curve.control1, curve.control2, curve.end].every((point) => point.y === start.y),
+    ) ||
+      curves.every((curve) =>
+        [curve.start, curve.control1, curve.control2, curve.end].every((point) => point.x === start.x),
+      ));
+
   if (style === "orthogonal") {
     for (const point of points.slice(1)) {
       path += ` L ${point.x} ${point.y}`;
@@ -1544,51 +1630,31 @@ function assemble(points: readonly Point[], curves: readonly RouteCubic[], cards
       path += ` C ${curve.control1.x} ${curve.control1.y} ${curve.control2.x} ${curve.control2.y} ${curve.end.x} ${curve.end.y}`;
     }
   }
-  const placement = forcedPlacement ?? curveMarker(curves, cards, retainedMarker);
-  const extent = [start, end, ...curves.flatMap(curve => [curve.start, curve.control1, curve.control2, curve.end])];
-  const left = Math.min(...extent.map(point => point.x));
-  const right = Math.max(...extent.map(point => point.x));
-  const top = Math.min(...extent.map(point => point.y));
-  const bottom = Math.max(...extent.map(point => point.y));
-  if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) {
-    throw new TypeError("Route bounds must have finite extents.");
-  }
-  const route: RoutedConnection = {
-    style,
-    path,
-    midpoint: placement?.point ?? { x: start.x / 2 + end.x / 2, y: start.y / 2 + end.y / 2 },
-    captionMaxWidth: obstructed ? 0 : placement?.width ?? 0,
-    bounds: { left, top, width: right - left, height: bottom - top },
-    points: points.map(point => ({ ...point })),
-    curves: curves.map(curve => ({ start: { ...curve.start }, control1: { ...curve.control1 }, control2: { ...curve.control2 }, end: { ...curve.end } })),
-    topology,
-    clearance,
-    ...(placement ? { marker: { curve: placement.curve, t: placement.t } } : {}),
-    obstructed: obstructed || !placement
-  };
-  ownedRoutes.add(route);
-  retentionOrigins.set(route, { start: { ...start }, end: { ...end } });
-  return route;
+
+  return path;
 }
 
 function paintedBounds(cards: readonly Rect[]): readonly Rect[] {
   let painted = paintedCache.get(cards);
   if (!painted) {
-    painted = cards.map(card => inflate(card, 2.5));
+    painted = cards.map((card) => inflate(card, 2.5));
     paintedCache.set(cards, painted);
   }
+
   return painted;
 }
 
-function curveMarker(curves: readonly RouteCubic[], cards: readonly Rect[], previous?: RoutedConnection["marker"]): { point: Point; width: number; curve: number; t: number } | undefined {
-  if (previous && curves[previous.curve] && previous.t >= 0 && previous.t <= 1) {
-    const point = cubicPoint(curves[previous.curve], previous.t);
-    const width = captionSpace(point, cards);
-    if (width !== undefined) {
-      return { point, width, ...previous };
-    }
+function curveMarker(
+  curves: readonly RouteCubic[],
+  cards: readonly Rect[],
+  previous?: RoutedConnection["marker"],
+): { point: Point; width: number; curve: number; t: number } | undefined {
+  const retained = retainedCurveMarker(curves, cards, previous);
+  if (retained) {
+    return retained;
   }
-  const lengths = curves.map(curve => curveLength(curve));
+
+  const lengths = curves.map((curve) => curveLength(curve));
   const total = lengths.reduce((sum, length) => sum + length, 0);
   for (const margin of [32, 24]) {
     let distanceBefore = 0;
@@ -1602,23 +1668,42 @@ function curveMarker(curves: readonly RouteCubic[], cards: readonly Rect[], prev
         if (preferredWidth === undefined) {
           continue;
         }
+
         // Breathing room chooses the point; the normal safe box determines visible text capacity.
         const width = margin === 24 ? preferredWidth : captionSpace(point, cards)!;
         const tangent = cubicTangent(curve, t);
         const horizontal = Math.abs(tangent.x) / (Math.hypot(tangent.x, tangent.y) || 1);
-        const score = preferredWidth * .2 + horizontal * 32 - Math.abs(distanceBefore + lengths[index] * t - total / 2) * .12;
+        const score =
+          preferredWidth * 0.2 + horizontal * 32 - Math.abs(distanceBefore + lengths[index] * t - total / 2) * 0.12;
         if (score > bestScore) {
           bestScore = score;
           best = { point, width, curve: index, t };
         }
       }
+
       distanceBefore += lengths[index];
     }
+
     if (best) {
       return best;
     }
   }
+
   return undefined;
+}
+
+function retainedCurveMarker(
+  curves: readonly RouteCubic[],
+  cards: readonly Rect[],
+  previous: RoutedConnection["marker"],
+) {
+  if (!previous || !curves[previous.curve] || !(previous.t >= 0 && previous.t <= 1)) {
+    return undefined;
+  }
+
+  const point = cubicPoint(curves[previous.curve], previous.t);
+  const width = captionSpace(point, cards);
+  return width === undefined ? undefined : { point, width, ...previous };
 }
 
 function captionSpace(point: Point, cards: readonly Rect[], verticalMargin = 24): number | undefined {
@@ -1629,6 +1714,7 @@ function captionSpace(point: Point, cards: readonly Rect[], verticalMargin = 24)
     if (point.y <= card.top - verticalMargin || point.y >= card.bottom + verticalMargin) {
       continue;
     }
+
     if (point.x >= card.right + horizontalMargin) {
       left = Math.max(left, card.right + horizontalMargin);
     } else if (point.x <= card.left - horizontalMargin) {
@@ -1637,6 +1723,7 @@ function captionSpace(point: Point, cards: readonly Rect[], verticalMargin = 24)
       return undefined;
     }
   }
+
   return Math.max(0, Math.min(240, 2 * Math.min(point.x - left, right - point.x)));
 }
 
@@ -1645,7 +1732,10 @@ function reservation(route: RoutedConnection): Reservation {
   if (cached) {
     return cached;
   }
-  const points = route.curves?.length ? route.curves.flatMap(curve => flattenCurve(curve) ?? [curve.start, curve.end]) : route.points;
+
+  const points = route.curves?.length
+    ? route.curves.flatMap((curve) => flattenCurve(curve) ?? [curve.start, curve.end])
+    : route.points;
   const sampled: Point[] = [];
   for (let index = 1; index < points.length; ++index) {
     const count = Math.min(128, Math.max(1, Math.ceil(euclidean(points[index - 1], points[index]) / 12)));
@@ -1653,9 +1743,11 @@ function reservation(route: RoutedConnection): Reservation {
       sampled.push(interpolate(points[index - 1], points[index], step / count));
     }
   }
+
   if (points.length) {
     sampled.push(points[points.length - 1]);
   }
+
   const segments: ReservedSegment[] = [];
   for (let index = 1; index < sampled.length; ++index) {
     const start = sampled[index - 1];
@@ -1664,6 +1756,7 @@ function reservation(route: RoutedConnection): Reservation {
     if (!length) {
       continue;
     }
+
     segments.push({
       start,
       end,
@@ -1672,13 +1765,15 @@ function reservation(route: RoutedConnection): Reservation {
       left: Math.min(start.x, end.x) - 10,
       right: Math.max(start.x, end.x) + 10,
       top: Math.min(start.y, end.y) - 10,
-      bottom: Math.max(start.y, end.y) + 10
+      bottom: Math.max(start.y, end.y) + 10,
     });
   }
+
   const prepared = { points: sampled, bounds: route.bounds, segments };
   if (ownedRoutes.has(route)) {
     reservationCache.set(route, prepared);
   }
+
   return prepared;
 }
 
@@ -1686,40 +1781,73 @@ function overlapLength(route: RoutedConnection, occupied: readonly RoutedConnect
   if (!occupied.length) {
     return 0;
   }
-  const nearby = occupied.filter(other => rectanglesMeet(route.bounds, { left: other.bounds.left - 12, top: other.bounds.top - 12, width: other.bounds.width + 24, height: other.bounds.height + 24 })).map(reservation);
+
+  const nearby = occupied
+    .filter((other) =>
+      rectanglesMeet(route.bounds, {
+        left: other.bounds.left - 12,
+        top: other.bounds.top - 12,
+        width: other.bounds.width + 24,
+        height: other.bounds.height + 24,
+      }),
+    )
+    .map(reservation);
   if (!nearby.length) {
     return 0;
   }
+
   const own = reservation(route);
   let overlap = 0;
   let run = 0;
   for (const segment of own.segments) {
     const { start, end, length } = segment;
-    const middle = interpolate(start, end, .5);
-    if (!length || euclidean(middle, route.points[0]) < 36 || euclidean(middle, route.points[route.points.length - 1]) < 36) {
+    const middle = interpolate(start, end, 0.5);
+    if (
+      !length ||
+      euclidean(middle, route.points[0]) < 36 ||
+      euclidean(middle, route.points[route.points.length - 1]) < 36
+    ) {
       continue;
     }
-    const shared = nearby.some(other => other.segments.some(otherSegment => {
-      if (middle.x < otherSegment.left || middle.x > otherSegment.right || middle.y < otherSegment.top || middle.y > otherSegment.bottom) {
-        return false;
-      }
-      const parallel = Math.abs(segment.direction.x * otherSegment.direction.x + segment.direction.y * otherSegment.direction.y);
-      return parallel > .94 && pointLineDistance(middle, otherSegment.start, otherSegment.end) < 10;
-    }));
+
+    const shared = nearby.some((other) =>
+      other.segments.some((otherSegment) => sharesCorridor(segment, otherSegment, middle)),
+    );
     if (shared) {
       run += length;
     } else {
       if (run >= 32) {
         overlap += run;
       }
+
       run = 0;
     }
   }
+
   return overlap + (run >= 32 ? run : 0);
 }
 
+function sharesCorridor(segment: ReservedSegment, otherSegment: ReservedSegment, middle: Point): boolean {
+  if (
+    middle.x < otherSegment.left ||
+    middle.x > otherSegment.right ||
+    middle.y < otherSegment.top ||
+    middle.y > otherSegment.bottom
+  ) {
+    return false;
+  }
+
+  const parallel = Math.abs(
+    segment.direction.x * otherSegment.direction.x + segment.direction.y * otherSegment.direction.y,
+  );
+  return parallel > 0.94 && pointLineDistance(middle, otherSegment.start, otherSegment.end) < 10;
+}
+
 function routeLength(route: RoutedConnection): number {
-  return reservation(route).points.reduce((sum, point, index, points) => sum + (index ? euclidean(points[index - 1], point) : 0), 0);
+  return reservation(route).points.reduce(
+    (sum, point, index, points) => sum + (index ? euclidean(points[index - 1], point) : 0),
+    0,
+  );
 }
 
 function curveLength(curve: RouteCubic): number {
@@ -1728,19 +1856,25 @@ function curveLength(curve: RouteCubic): number {
 }
 
 function flattenCurve(curve: RouteCubic, depth = 0): Point[] | undefined {
-  const flatness = Math.max(pointLineDistance(curve.control1, curve.start, curve.end), pointLineDistance(curve.control2, curve.start, curve.end));
-  if (flatness <= .15) {
+  const flatness = Math.max(
+    pointLineDistance(curve.control1, curve.start, curve.end),
+    pointLineDistance(curve.control2, curve.start, curve.end),
+  );
+  if (flatness <= 0.15) {
     return [curve.start, curve.end];
   }
+
   if (depth >= 12) {
     return undefined;
   }
-  const a = interpolate(curve.start, curve.control1, .5);
-  const b = interpolate(curve.control1, curve.control2, .5);
-  const c = interpolate(curve.control2, curve.end, .5);
-  const d = interpolate(a, b, .5);
-  const e = interpolate(b, c, .5);
-  const middle = interpolate(d, e, .5);
+
+  const a = interpolate(curve.start, curve.control1, 0.5);
+  const b = interpolate(curve.control1, curve.control2, 0.5);
+  const c = interpolate(curve.control2, curve.end, 0.5);
+  const d = interpolate(a, b, 0.5);
+  const e = interpolate(b, c, 0.5);
+  const middle = interpolate(d, e, 0.5);
+
   const left = flattenCurve({ start: curve.start, control1: a, control2: d, end: middle }, depth + 1);
   const right = flattenCurve({ start: middle, control1: e, control2: c, end: curve.end }, depth + 1);
   return left && right ? [...left.slice(0, -1), ...right] : undefined;
@@ -1749,45 +1883,73 @@ function flattenCurve(curve: RouteCubic, depth = 0): Point[] | undefined {
 function cubicPoint(curve: RouteCubic, t: number): Point {
   const rest = 1 - t;
   return {
-    x: rest ** 3 * curve.start.x + 3 * rest ** 2 * t * curve.control1.x + 3 * rest * t ** 2 * curve.control2.x + t ** 3 * curve.end.x,
-    y: rest ** 3 * curve.start.y + 3 * rest ** 2 * t * curve.control1.y + 3 * rest * t ** 2 * curve.control2.y + t ** 3 * curve.end.y
+    x:
+      rest ** 3 * curve.start.x +
+      3 * rest ** 2 * t * curve.control1.x +
+      3 * rest * t ** 2 * curve.control2.x +
+      t ** 3 * curve.end.x,
+    y:
+      rest ** 3 * curve.start.y +
+      3 * rest ** 2 * t * curve.control1.y +
+      3 * rest * t ** 2 * curve.control2.y +
+      t ** 3 * curve.end.y,
   };
 }
 
 function cubicTangent(curve: RouteCubic, t: number): Point {
   return {
-    x: 3 * (1 - t) ** 2 * (curve.control1.x - curve.start.x) + 6 * (1 - t) * t * (curve.control2.x - curve.control1.x) + 3 * t ** 2 * (curve.end.x - curve.control2.x),
-    y: 3 * (1 - t) ** 2 * (curve.control1.y - curve.start.y) + 6 * (1 - t) * t * (curve.control2.y - curve.control1.y) + 3 * t ** 2 * (curve.end.y - curve.control2.y)
+    x:
+      3 * (1 - t) ** 2 * (curve.control1.x - curve.start.x) +
+      6 * (1 - t) * t * (curve.control2.x - curve.control1.x) +
+      3 * t ** 2 * (curve.end.x - curve.control2.x),
+    y:
+      3 * (1 - t) ** 2 * (curve.control1.y - curve.start.y) +
+      6 * (1 - t) * t * (curve.control2.y - curve.control1.y) +
+      3 * t ** 2 * (curve.end.y - curve.control2.y),
   };
 }
 
 function cubicBounds(curve: RouteCubic): GraphRect {
   const points = [curve.start, curve.control1, curve.control2, curve.end];
-  const left = Math.min(...points.map(point => point.x));
-  const top = Math.min(...points.map(point => point.y));
-  return { left, top, width: Math.max(...points.map(point => point.x)) - left, height: Math.max(...points.map(point => point.y)) - top };
+  const left = Math.min(...points.map((point) => point.x));
+  const top = Math.min(...points.map((point) => point.y));
+  return {
+    left,
+    top,
+    width: Math.max(...points.map((point) => point.x)) - left,
+    height: Math.max(...points.map((point) => point.y)) - top,
+  };
 }
 
 function rectanglesMeet(left: GraphRect, right: GraphRect): boolean {
-  return left.left <= right.left + right.width && left.left + left.width >= right.left
-    && left.top <= right.top + right.height && left.top + left.height >= right.top;
+  return (
+    left.left <= right.left + right.width &&
+    left.left + left.width >= right.left &&
+    left.top <= right.top + right.height &&
+    left.top + left.height >= right.top
+  );
 }
 
 function clearLine(start: Point, end: Point, cards: readonly Rect[], portalOwner?: string): boolean {
-  return !cards.some(card => card.id !== portalOwner && lineHits(start, end, card));
+  return !cards.some((card) => card.id !== portalOwner && lineHits(start, end, card));
 }
 
 function lineHits(start: Point, end: Point, card: Rect): boolean {
   let low = 0;
   let high = 1;
-  for (const [from, to, minimum, maximum] of [[start.x, end.x, card.left, card.right], [start.y, end.y, card.top, card.bottom]]) {
+  for (const [from, to, minimum, maximum] of [
+    [start.x, end.x, card.left, card.right],
+    [start.y, end.y, card.top, card.bottom],
+  ]) {
     const delta = to - from;
     if (Math.abs(delta) < EPSILON) {
       if (from <= minimum || from >= maximum) {
         return false;
       }
+
       continue;
     }
+
     const first = (minimum - from) / delta;
     const last = (maximum - from) / delta;
     low = Math.max(low, Math.min(first, last));
@@ -1796,6 +1958,7 @@ function lineHits(start: Point, end: Point, card: Rect): boolean {
       return false;
     }
   }
+
   return low < high && high > 0 && low < 1;
 }
 

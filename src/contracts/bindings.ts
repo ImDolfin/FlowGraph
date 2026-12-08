@@ -9,7 +9,12 @@ export type ValueBinding =
 
 /** Case-sensitive structural comparisons; paths use the same context as request bindings. */
 export type Condition =
-  | { readonly kind: "compare"; readonly input: ValueBinding; readonly operator: "equals" | "not-equals"; readonly value: JsonValue }
+  | {
+      readonly kind: "compare";
+      readonly input: ValueBinding;
+      readonly operator: "equals" | "not-equals";
+      readonly value: JsonValue;
+    }
   | { readonly kind: "compare"; readonly input: ValueBinding; readonly operator: "exists" | "truthy" }
   | { readonly kind: "all" | "any"; readonly conditions: readonly Condition[] }
   | { readonly kind: "not"; readonly condition: Condition };

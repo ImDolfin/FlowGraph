@@ -1,4 +1,5 @@
 import type { BlockDocument, ConnectionDocument, EditorDocument, NodeDocument } from "../contracts/document.js";
+import type { BlockSchema, BlockSlotSchema } from "../contracts/schema.js";
 import type { DocumentSnapshot } from "../editing/types.js";
 import { canCreateBlock, getNodeRules } from "../editing/permissions.js";
 import { orderChildren, setText } from "./rendering/dom.js";
@@ -40,17 +41,21 @@ export class GraphCatalog {
   private readonly listener: (event: Event) => void;
 
   /** Creates independently owned catalog content; refresh supplies definitions and current selection. */
-  constructor(private readonly container: HTMLElement, private readonly commands: CatalogCommands) {
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly commands: CatalogCommands,
+  ) {
     const document = container.ownerDocument;
     this.root = document.createElement("div");
     this.root.dataset.graphCatalog = "";
     this.groups = {
       nodes: this.createGroup("nodes", "Nodes"),
       actions: this.createGroup("actions", "Actions"),
-      effects: this.createGroup("effects", "Effects")
+      effects: this.createGroup("effects", "Effects"),
     };
-    this.root.append(...Object.values(this.groups).map(group => group.section));
-    this.listener = event => {
+    this.root.append(...Object.values(this.groups).map((group) => group.section));
+
+    this.listener = (event) => {
       const target = event.composedPath()[0] as Element;
       const button = target.closest?.("button") as HTMLButtonElement | null;
       if (button && this.root.contains(button) && !button.disabled) {
@@ -65,12 +70,31 @@ export class GraphCatalog {
   refresh(snapshot: DocumentSnapshot, filter: GraphCatalogFilter = {}): void {
     const nodeTypes = filter.nodes ? new Set(filter.nodes) : undefined;
     const blockTypes = filter.blocks ? new Set(filter.blocks) : undefined;
+
+    const nodeOrder = this.refreshNodes(snapshot, nodeTypes);
+    const { owner, slots } = this.blockDestination(snapshot);
+    const orders: Record<CatalogGroupKey, HTMLElement[]> = { nodes: nodeOrder, actions: [], effects: [] };
+    this.refreshBlocks(snapshot, blockTypes, owner, slots, orders);
+
+    const showGroupTitles =
+      (filter.nodes === undefined && filter.blocks === undefined) ||
+      Object.values(orders).filter((order) => order.length > 0).length > 1;
+    for (const key of ["nodes", "actions", "effects"] as const) {
+      const group = this.groups[key];
+      orderChildren(group.body, orders[key]);
+      group.section.hidden = orders[key].length === 0;
+      group.title.hidden = !showGroupTitles || group.section.hidden;
+    }
+  }
+
+  private refreshNodes(snapshot: DocumentSnapshot, nodeTypes: ReadonlySet<string> | undefined): HTMLElement[] {
     const nodeKeys = new Set<string>();
     const nodeOrder: HTMLElement[] = [];
     for (const definition of snapshot.schema.nodes) {
       if (nodeTypes && !nodeTypes.has(definition.type)) {
         continue;
       }
+
       const key = definition.type;
       nodeKeys.add(key);
       const button = this.button(this.nodeButtons, key, this.groups.nodes.body);
@@ -81,7 +105,12 @@ export class GraphCatalog {
       nodeOrder.push(button);
       this.actions.set(button, () => this.commands.createNode(definition.type));
     }
+
     this.prune(this.nodeButtons, nodeKeys);
+    return nodeOrder;
+  }
+
+  private blockDestination(snapshot: DocumentSnapshot) {
     const selected = snapshot.selection.primary;
     let owner: Owner | undefined;
     if (selected?.kind === "node" || selected?.kind === "connection") {
@@ -89,44 +118,72 @@ export class GraphCatalog {
     } else if (selected?.kind === "block") {
       owner = blockOwner(snapshot.document, selected.id);
     }
-    const entity = owner?.kind === "node" ? snapshot.document.nodes.find(node => node.id === owner.id)
-      : owner?.kind === "connection" ? snapshot.document.connections.find(connection => connection.id === owner.id) : undefined;
-    const slots = owner?.kind === "node" ? getNodeRules(snapshot.schema, snapshot.document, owner.id)?.blockSlots
-      : entity ? snapshot.schema.connections.find(definition => definition.type === entity.type)?.blockSlots : undefined;
+
+    const entity =
+      owner?.kind === "node"
+        ? snapshot.document.nodes.find((node) => node.id === owner.id)
+        : owner?.kind === "connection"
+          ? snapshot.document.connections.find((connection) => connection.id === owner.id)
+          : undefined;
+    const slots =
+      owner?.kind === "node"
+        ? getNodeRules(snapshot.schema, snapshot.document, owner.id)?.blockSlots
+        : entity
+          ? snapshot.schema.connections.find((definition) => definition.type === entity.type)?.blockSlots
+          : undefined;
+
+    return { owner, slots };
+  }
+
+  private refreshBlocks(
+    snapshot: DocumentSnapshot,
+    blockTypes: ReadonlySet<string> | undefined,
+    owner: Owner | undefined,
+    slots: readonly BlockSlotSchema[] | undefined,
+    orders: Record<CatalogGroupKey, HTMLElement[]>,
+  ): void {
     const blockKeys = new Set<string>();
-    const orders: Record<CatalogGroupKey, HTMLElement[]> = { nodes: nodeOrder, actions: [], effects: [] };
     for (const definition of snapshot.schema.blocks) {
       if (blockTypes && !blockTypes.has(definition.type)) {
         continue;
       }
+
       const group = definition.allowAsEffect === true ? "effects" : "actions";
-      const destinations = owner && slots ? slots.filter(slot => canCreateBlock(snapshot.schema, snapshot.document, owner!, slot.id, definition.type)) : [];
+      const destinations =
+        owner && slots
+          ? slots.filter((slot) => canCreateBlock(snapshot.schema, snapshot.document, owner!, slot.id, definition.type))
+          : [];
       const entries = destinations.length ? destinations : [undefined];
       for (const slot of entries) {
-        const key = JSON.stringify([definition.type, owner?.kind, owner?.id, slot?.id]);
+        const { key, button } = this.updateBlockButton(definition, owner, slot, this.groups[group].body);
         blockKeys.add(key);
-        const button = this.button(this.blockButtons, key, this.groups[group].body);
-        button.dataset.catalogType = definition.type;
-        button.dataset.catalogKind = "block";
-        button.disabled = !slot || !owner;
-        setText(button, slot ? `${definition.label} → ${slot.label}` : definition.label);
         orders[group].push(button);
-        button.title = slot ? definition.description ?? definition.type : "Select a compatible node or connection.";
-        if (slot && owner) {
-          const destination = owner;
-          this.actions.set(button, () => this.commands.createBlock(destination, slot.id, definition.type));
-        }
       }
     }
+
     this.prune(this.blockButtons, blockKeys);
-    const showGroupTitles = filter.nodes === undefined && filter.blocks === undefined
-      || Object.values(orders).filter(order => order.length > 0).length > 1;
-    for (const key of ["nodes", "actions", "effects"] as const) {
-      const group = this.groups[key];
-      orderChildren(group.body, orders[key]);
-      group.section.hidden = orders[key].length === 0;
-      group.title.hidden = !showGroupTitles || group.section.hidden;
+  }
+
+  private updateBlockButton(
+    definition: BlockSchema,
+    owner: Owner | undefined,
+    slot: BlockSlotSchema | undefined,
+    parent: HTMLElement,
+  ) {
+    const key = JSON.stringify([definition.type, owner?.kind, owner?.id, slot?.id]);
+    const button = this.button(this.blockButtons, key, parent);
+    button.dataset.catalogType = definition.type;
+    button.dataset.catalogKind = "block";
+    button.disabled = !slot || !owner;
+    setText(button, slot ? `${definition.label} → ${slot.label}` : definition.label);
+    button.title = slot ? (definition.description ?? definition.type) : "Select a compatible node or connection.";
+
+    if (slot && owner) {
+      const destination = owner;
+      this.actions.set(button, () => this.commands.createBlock(destination, slot.id, definition.type));
     }
+
+    return { key, button };
   }
 
   /** Removes only the owned catalog content and listeners. */
@@ -157,6 +214,7 @@ export class GraphCatalog {
       buttons.set(key, button);
       parent.append(button);
     }
+
     return button;
   }
 
@@ -171,9 +229,14 @@ export class GraphCatalog {
 }
 
 function blockOwner(document: EditorDocument, id: string): Owner | undefined {
-  const contains = (owner: NodeDocument | ConnectionDocument) => Object.values(owner.blocks).some(blocks => blocks.some((block: BlockDocument) => block.id === id));
+  const contains = (owner: NodeDocument | ConnectionDocument) =>
+    Object.values(owner.blocks).some((blocks) => blocks.some((block: BlockDocument) => block.id === id));
+
   const node = document.nodes.find(contains);
-  if (node) return { kind: "node", id: node.id };
+  if (node) {
+    return { kind: "node", id: node.id };
+  }
+
   const connection = document.connections.find(contains);
   return connection ? { kind: "connection", id: connection.id } : undefined;
 }

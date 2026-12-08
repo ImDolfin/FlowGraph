@@ -20,22 +20,34 @@ export interface KeyboardShortcut {
 }
 
 /** Builds a handler; attach it to the owning root instead of the global document. */
-export function createKeyboardShortcutHandler(shortcuts: readonly KeyboardShortcut[]): (event: KeyboardEvent) => boolean {
-  return event => {
-    const target = event.composedPath?.()[0] as EventTarget | undefined ?? event.target;
+export function createKeyboardShortcutHandler(
+  shortcuts: readonly KeyboardShortcut[],
+): (event: KeyboardEvent) => boolean {
+  return (event) => {
+    const target = (event.composedPath?.()[0] as EventTarget | undefined) ?? event.target;
     const context = { target, isTextInput: isTextEditingTarget(target) };
+
     for (const shortcut of shortcuts) {
-      if ((shortcut.code !== undefined && shortcut.code !== event.code)
-        || (shortcut.key !== undefined && shortcut.key.toLowerCase() !== event.key.toLowerCase())
-        || Boolean(shortcut.ctrlOrMeta) !== Boolean(event.ctrlKey || event.metaKey)
-        || Boolean(shortcut.shift) !== Boolean(event.shiftKey)
-        || Boolean(shortcut.alt) !== Boolean(event.altKey)
-        || (!shortcut.allowInTextInput && context.isTextInput)
-        || (shortcut.when && !shortcut.when(context, event))) continue;
-      if (shortcut.preventDefault !== false) event.preventDefault();
+      if (
+        (shortcut.code !== undefined && shortcut.code !== event.code) ||
+        (shortcut.key !== undefined && shortcut.key.toLowerCase() !== event.key.toLowerCase()) ||
+        Boolean(shortcut.ctrlOrMeta) !== Boolean(event.ctrlKey || event.metaKey) ||
+        Boolean(shortcut.shift) !== Boolean(event.shiftKey) ||
+        Boolean(shortcut.alt) !== Boolean(event.altKey) ||
+        (!shortcut.allowInTextInput && context.isTextInput) ||
+        (shortcut.when && !shortcut.when(context, event))
+      ) {
+        continue;
+      }
+
+      if (shortcut.preventDefault !== false) {
+        event.preventDefault();
+      }
+
       shortcut.execute(event, context);
       return true;
     }
+
     return false;
   };
 }

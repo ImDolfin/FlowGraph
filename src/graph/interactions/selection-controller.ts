@@ -6,27 +6,55 @@ export class SelectionController {
   private observed: EditorSelection | undefined;
 
   /** Local mark changes may deliberately retain the same primary inspector target. */
-  acceptLocal(selection: EditorSelection): void { this.observed = selection; }
+  acceptLocal(selection: EditorSelection): void {
+    this.observed = selection;
+  }
 
   /** Applies a node click without losing an existing group at drag start. */
   click(current: EditorSelection, id: string, additive: boolean, preserveGroup = false): EditorSelection {
     let primaryId = id;
     if (additive) {
-      if (this.marks.has(id)) { this.marks.delete(id); primaryId = [...this.marks].at(-1) ?? id; }
-      else this.marks.add(id);
-    } else if (!preserveGroup || !this.marks.has(id)) { this.marks.clear(); this.marks.add(id); }
-    const targets: ElementTarget[] = [...(additive ? current.targets.filter(target => target.kind !== "node" && target.kind !== "document") : []), ...[...this.marks].map(id => ({ kind: "node" as const, id }))];
-    if (!targets.some(target => target.kind === "node" && target.id === primaryId)) targets.push({ kind: "node", id: primaryId });
+      if (this.marks.has(id)) {
+        this.marks.delete(id);
+        primaryId = [...this.marks].at(-1) ?? id;
+      } else {
+        this.marks.add(id);
+      }
+    } else if (!preserveGroup || !this.marks.has(id)) {
+      this.marks.clear();
+      this.marks.add(id);
+    }
+
+    const targets: ElementTarget[] = [
+      ...(additive ? current.targets.filter((target) => target.kind !== "node" && target.kind !== "document") : []),
+      ...[...this.marks].map((id) => ({ kind: "node" as const, id })),
+    ];
+    if (!targets.some((target) => target.kind === "node" && target.id === primaryId)) {
+      targets.push({ kind: "node", id: primaryId });
+    }
+
     return { targets, primary: { kind: "node", id: primaryId } };
   }
 
   /** Toggles group membership while retaining the primary inspector target. */
   toggle(selection: EditorSelection): EditorSelection | undefined {
     const primary = selection.primary;
-    if (primary?.kind !== "node") return undefined;
-    if (this.marks.has(primary.id)) this.marks.delete(primary.id); else this.marks.add(primary.id);
-    const ids = [...this.marks]; if (!ids.includes(primary.id)) ids.push(primary.id);
-    return { targets: ids.map(id => ({ kind: "node", id })), primary };
+    if (primary?.kind !== "node") {
+      return undefined;
+    }
+
+    if (this.marks.has(primary.id)) {
+      this.marks.delete(primary.id);
+    } else {
+      this.marks.add(primary.id);
+    }
+
+    const ids = [...this.marks];
+    if (!ids.includes(primary.id)) {
+      ids.push(primary.id);
+    }
+
+    return { targets: ids.map((id) => ({ kind: "node", id })), primary };
   }
 
   clear(selection: EditorSelection): EditorSelection {
@@ -38,8 +66,13 @@ export class SelectionController {
   acceptEdit(before: EditorSelection, after: EditorSelection): void {
     if (JSON.stringify(before) !== JSON.stringify(after)) {
       this.marks.clear();
-      for (const target of after.targets) if (target.kind === "node") this.marks.add(target.id);
+      for (const target of after.targets) {
+        if (target.kind === "node") {
+          this.marks.add(target.id);
+        }
+      }
     }
+
     this.acceptLocal(after);
   }
 
@@ -48,15 +81,27 @@ export class SelectionController {
     if (selection !== this.observed) {
       if (JSON.stringify(selection) !== JSON.stringify(this.observed)) {
         this.marks.clear();
-        for (const target of selection.targets) if (target.kind === "node") this.marks.add(target.id);
+        for (const target of selection.targets) {
+          if (target.kind === "node") {
+            this.marks.add(target.id);
+          }
+        }
       }
+
       this.observed = selection;
     }
-    const ids = new Set(document.nodes.map(node => node.id));
-    for (const id of this.marks) if (!ids.has(id)) this.marks.delete(id);
+
+    const ids = new Set(document.nodes.map((node) => node.id));
+    for (const id of this.marks) {
+      if (!ids.has(id)) {
+        this.marks.delete(id);
+      }
+    }
   }
 
   select(selection: EditorSelection): void {
-    if (!selection.targets.length || selection.primary?.kind !== "node") this.marks.clear();
+    if (!selection.targets.length || selection.primary?.kind !== "node") {
+      this.marks.clear();
+    }
   }
 }

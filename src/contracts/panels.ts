@@ -9,6 +9,7 @@ export interface PanelState {
   readonly selection: Readonly<Record<string, readonly (string | number)[]>>;
   readonly observation: JsonObject;
 }
+
 /** Semantic endpoint contract. Routes, authentication and handlers belong to the integration. */
 export interface OperationSchema {
   readonly id: string;
@@ -73,12 +74,16 @@ export interface PanelAction {
 /** Ordered layout references; definitions remain in their panel catalogs. */
 export type PanelLayoutItem =
   | { readonly kind: "field" | "list" | "action" | "read"; readonly id: string }
-  | { readonly kind: "group"; readonly title?: string; readonly orientation?: "horizontal" | "vertical";
+  | {
+      readonly kind: "group";
+      readonly title?: string;
+      readonly orientation?: "horizontal" | "vertical";
       /** Renders a disclosure whose open state survives panel observation updates. */
       readonly collapsible?: boolean;
       /** Initial disclosure state; defaults to true. */
       readonly expanded?: boolean;
-      readonly items: readonly PanelLayoutItem[] };
+      readonly items: readonly PanelLayoutItem[];
+    };
 
 /** A generated application panel, with no browser component or callback in its wire schema. */
 export interface CustomPanelSchema extends PanelPresentation {

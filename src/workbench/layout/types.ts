@@ -48,7 +48,7 @@ export interface PanelResizeState {
 
 /** Returns whether a value is one of the four attachment edges. */
 export function isDockSide(value: unknown): value is DockEdge {
-  return typeof value === "string" && DOCK_SIDES.some(side => side === value);
+  return typeof value === "string" && DOCK_SIDES.some((side) => side === value);
 }
 
 /** Returns whether panels on this edge stack vertically. */

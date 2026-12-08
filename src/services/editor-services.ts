@@ -1,5 +1,12 @@
 import type { EditorDocument } from "../contracts/document.js";
-import type { ActionProvider, ActionResult, DataOptionsProvider, ObservationProvider, OperationCall, OperationProvider } from "../contracts/providers.js";
+import type {
+  ActionProvider,
+  ActionResult,
+  DataOptionsProvider,
+  ObservationProvider,
+  OperationCall,
+  OperationProvider,
+} from "../contracts/providers.js";
 import { cloneJson } from "../contracts/serialization.js";
 
 /** Runtime capabilities supplied by an integration, outside serialized editor data. */
@@ -26,8 +33,10 @@ export class EditorServices {
 
   /** Loads option data, preferring the focused options capability. */
   async loadOptions(call: OperationCall, signal: AbortSignal) {
-    const value = this.providers.dataOptions ? await this.providers.dataOptions.load(cloneJson(call), signal)
+    const value = this.providers.dataOptions
+      ? await this.providers.dataOptions.load(cloneJson(call), signal)
       : await this.requireOperations().invoke(cloneJson(call), signal);
+
     return cloneJson(value);
   }
 
@@ -38,23 +47,55 @@ export class EditorServices {
 
   /** Executes an explicit action, preserving editor-aware results when that capability is available. */
   async runAction(call: OperationCall, document: EditorDocument, signal: AbortSignal): Promise<ActionResult> {
-    if (this.providers.actions) return cloneJson(await this.providers.actions.execute({ ...cloneJson(call), document: cloneJson(document) }, signal));
+    if (this.providers.actions) {
+      return cloneJson(
+        await this.providers.actions.execute({ ...cloneJson(call), document: cloneJson(document) }, signal),
+      );
+    }
+
     return { value: await this.read(call, signal) };
   }
 
   /** Subscribes to observations when available; the returned cleanup is safe to repeat. */
-  subscribeObservations(documentId: string, publish: Parameters<ObservationProvider["subscribe"]>[1], signal: AbortSignal): () => void {
-    if (!this.providers.observations || signal.aborted) return () => undefined;
+  subscribeObservations(
+    documentId: string,
+    publish: Parameters<ObservationProvider["subscribe"]>[1],
+    signal: AbortSignal,
+  ): () => void {
+    if (!this.providers.observations || signal.aborted) {
+      return () => undefined;
+    }
+
     let active = true;
-    const cleanup = this.providers.observations.subscribe(documentId, frame => { if (active && !signal.aborted) publish(cloneJson(frame)); }, signal);
-    const dispose = () => { if (active) { active = false; signal.removeEventListener("abort", dispose); cleanup(); } };
+    const cleanup = this.providers.observations.subscribe(
+      documentId,
+      (frame) => {
+        if (active && !signal.aborted) {
+          publish(cloneJson(frame));
+        }
+      },
+      signal,
+    );
+    const dispose = () => {
+      if (active) {
+        active = false;
+        signal.removeEventListener("abort", dispose);
+        cleanup();
+      }
+    };
     signal.addEventListener("abort", dispose, { once: true });
-    if (signal.aborted) dispose();
+    if (signal.aborted) {
+      dispose();
+    }
+
     return dispose;
   }
 
   private requireOperations(): OperationProvider {
-    if (!this.providers.operations) throw new Error("No operation provider is available.");
+    if (!this.providers.operations) {
+      throw new Error("No operation provider is available.");
+    }
+
     return this.providers.operations;
   }
 }

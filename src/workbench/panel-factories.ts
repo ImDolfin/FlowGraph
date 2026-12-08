@@ -26,76 +26,187 @@ export class BuiltinPanelFactories {
   private readonly custom = new Map<string, CustomPanelController>();
 
   private readonly services: EditorServices;
-  constructor(private readonly host: FactoryHost) { this.services = host.services; }
+  constructor(private readonly host: FactoryHost) {
+    this.services = host.services;
+  }
 
-  snapshot(id: string): CustomPanelSnapshot | null { return this.custom.get(id)?.snapshot ?? null; }
+  snapshot(id: string): CustomPanelSnapshot | null {
+    return this.custom.get(id)?.snapshot ?? null;
+  }
 
   setObservations(observations: Readonly<Record<string, JsonObject>>): void {
     this.observations = observations;
-    for (const [id, controller] of this.custom) controller.setObservation(Object.hasOwn(observations, id) ? observations[id]! : {});
+
+    for (const [id, controller] of this.custom) {
+      controller.setObservation(Object.hasOwn(observations, id) ? observations[id]! : {});
+    }
   }
 
   factories(): readonly PanelContentFactory[] {
-    const builtin = (key: string, matches: (definition: PanelSchema) => boolean, create: PanelContentFactory["create"]): PanelContentFactory => ({ key, matches, create });
+    const builtin = (
+      key: string,
+      matches: (definition: PanelSchema) => boolean,
+      create: PanelContentFactory["create"],
+    ): PanelContentFactory => ({ key, matches, create });
+
     return [
-      builtin("builtin:graph", definition => definition.kind === "builtin" && definition.role === "graph", (body, _definition, context) => {
-        const graph = new GraphController(body, context.model, {
-          getPreferences: () => this.host.preferences(), onChange: () => this.host.graphChanged(),
-          storage: this.host.options.storage, storageKey: this.host.options.storageKey,
-          toolbar: this.host.navigationBody(),
-          viewport: restoreViewport(this.host.options, context.model.snapshot.document.id) ?? this.host.options.viewport,
-          onViewportChange: viewport => { saveViewport(this.host.options, context.model.snapshot.document.id, viewport); this.host.viewportChanged(viewport); }
-        });
-        this.graph = graph;
-        let annotations = context.annotations, diagnostics = context.diagnostics;
-        let connectionStyle = context.preferences.connectionStyle ?? "curved";
-        graph.setAnnotations(annotations); graph.setDiagnostics(diagnostics);
-        return {
-          update: ctx => {
-            const id = ctx.model.snapshot.document.id;
-            if (this.graphDocumentId !== null && this.graphDocumentId !== id) saveViewport(this.host.options, id, graph.snapshot.viewport);
-            this.graphDocumentId = id;
-            graph.setToolbar(this.host.navigationBody());
-            if (annotations !== ctx.annotations) { annotations = ctx.annotations; graph.setAnnotations(annotations); }
-            if (diagnostics !== ctx.diagnostics) { diagnostics = ctx.diagnostics; graph.setDiagnostics(diagnostics); }
-            const nextStyle = ctx.preferences.connectionStyle ?? "curved";
-            if (nextStyle !== connectionStyle) {
-              connectionStyle = nextStyle;
-              graph.refresh();
-            }
-          },
-          setVisible() {}, layout: () => graph.resize(),
-          dispose: () => { graph.dispose(); if (this.graph === graph) { this.graph = null; this.graphDocumentId = null; } }
-        };
-      }),
-      builtin("builtin:catalog", definition => definition.kind === "builtin" && definition.role === "catalog", body => {
-        const catalog = new GraphCatalog(body, {
-          createNode: type => this.graph?.createNode(type),
-          createBlock: (owner, slot, type) => this.graph?.createBlock(owner, slot, type)
-        });
-        return { update: ctx => catalog.refresh(ctx.model.snapshot, ctx.definition.kind === "builtin" ? ctx.definition.catalog : undefined), setVisible() {}, layout() {}, dispose: () => catalog.dispose() };
-      }),
-      builtin("builtin:inspector", definition => definition.kind === "builtin" && ["inspector", "document"].includes(definition.role), (body, definition, context) => {
-        const inspector = new InspectorController(body, context.model, {
-          target: definition.kind === "builtin" && definition.role === "document" ? "document" : "selection",
-          fields: definition.kind === "builtin" ? definition.fields : undefined,
-          metadataHints: this.host.options.metadataHints, services: this.services, dataOptions: this.host.options.dataOptions, actions: this.host.options.actions, operations: this.host.options.operations,
-          onChange: () => undefined, onBlockCreated: type => this.graph?.recordBlockAddition(type)
-        });
-        return { update: () => inspector.sync(), setVisible() {}, layout: () => inspector.layout(), dispose: () => inspector.dispose() };
-      }),
-      builtin("custom", definition => definition.kind === "custom", (body, definition, context) => {
-        if (definition.kind !== "custom") throw new TypeError("Custom panel definition required.");
-        const panel = new CustomPanelController(body, context.model, definition, {
-          metadataHints: this.host.options.metadataHints, services: this.services, dataOptions: this.host.options.dataOptions, actions: this.host.options.actions, operations: this.host.options.operations,
-          onChange: () => undefined
-        });
-        this.custom.set(definition.id, panel);
-        panel.setObservation(Object.hasOwn(this.observations, definition.id) ? this.observations[definition.id]! : {});
-        let visible = true;
-        return { update: ctx => { if (ctx.definition.kind === "custom") panel.sync(ctx.definition, visible); }, setVisible: value => { visible = value; }, layout: () => panel.layout(), dispose: () => { this.custom.delete(definition.id); panel.dispose(); } };
-      }),
-      builtin("builtin:empty", () => true, () => ({ update() {}, setVisible() {}, layout() {}, dispose() {} } satisfies PanelView))
+      builtin(
+        "builtin:graph",
+        (definition) => definition.kind === "builtin" && definition.role === "graph",
+        (body, _definition, context) => this.createGraphView(body, context),
+      ),
+      builtin(
+        "builtin:catalog",
+        (definition) => definition.kind === "builtin" && definition.role === "catalog",
+        (body) => this.createCatalogView(body),
+      ),
+      builtin(
+        "builtin:inspector",
+        (definition) => definition.kind === "builtin" && ["inspector", "document"].includes(definition.role),
+        (body, definition, context) => this.createInspectorView(body, definition, context),
+      ),
+      builtin(
+        "custom",
+        (definition) => definition.kind === "custom",
+        (body, definition, context) => this.createCustomView(body, definition, context),
+      ),
+      builtin(
+        "builtin:empty",
+        () => true,
+        () => ({ update() {}, setVisible() {}, layout() {}, dispose() {} }) satisfies PanelView,
+      ),
     ];
+  }
+
+  private createGraphView(body: HTMLElement, context: PanelContext): PanelView {
+    const graph = this.createGraphController(body, context);
+    this.graph = graph;
+    let annotations = context.annotations,
+      diagnostics = context.diagnostics;
+    let connectionStyle = context.preferences.connectionStyle ?? "curved";
+    graph.setAnnotations(annotations);
+    graph.setDiagnostics(diagnostics);
+
+    return {
+      update: (ctx) => {
+        const id = ctx.model.snapshot.document.id;
+        if (this.graphDocumentId !== null && this.graphDocumentId !== id) {
+          saveViewport(this.host.options, id, graph.snapshot.viewport);
+        }
+
+        this.graphDocumentId = id;
+        graph.setToolbar(this.host.navigationBody());
+
+        if (annotations !== ctx.annotations) {
+          annotations = ctx.annotations;
+          graph.setAnnotations(annotations);
+        }
+
+        if (diagnostics !== ctx.diagnostics) {
+          diagnostics = ctx.diagnostics;
+          graph.setDiagnostics(diagnostics);
+        }
+
+        const nextStyle = ctx.preferences.connectionStyle ?? "curved";
+        if (nextStyle !== connectionStyle) {
+          connectionStyle = nextStyle;
+          graph.refresh();
+        }
+      },
+      setVisible() {},
+      layout: () => graph.resize(),
+      dispose: () => {
+        graph.dispose();
+        if (this.graph === graph) {
+          this.graph = null;
+          this.graphDocumentId = null;
+        }
+      },
+    };
+  }
+
+  private createGraphController(body: HTMLElement, context: PanelContext): GraphController {
+    return new GraphController(body, context.model, {
+      getPreferences: () => this.host.preferences(),
+      onChange: () => this.host.graphChanged(),
+      storage: this.host.options.storage,
+      storageKey: this.host.options.storageKey,
+      toolbar: this.host.navigationBody(),
+      viewport: restoreViewport(this.host.options, context.model.snapshot.document.id) ?? this.host.options.viewport,
+      onViewportChange: (viewport) => {
+        saveViewport(this.host.options, context.model.snapshot.document.id, viewport);
+        this.host.viewportChanged(viewport);
+      },
+    });
+  }
+
+  private createCatalogView(body: HTMLElement): PanelView {
+    const catalog = new GraphCatalog(body, {
+      createNode: (type) => this.graph?.createNode(type),
+      createBlock: (owner, slot, type) => this.graph?.createBlock(owner, slot, type),
+    });
+
+    return {
+      update: (ctx) =>
+        catalog.refresh(ctx.model.snapshot, ctx.definition.kind === "builtin" ? ctx.definition.catalog : undefined),
+      setVisible() {},
+      layout() {},
+      dispose: () => catalog.dispose(),
+    };
+  }
+
+  private createInspectorView(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView {
+    const inspector = new InspectorController(body, context.model, {
+      target: definition.kind === "builtin" && definition.role === "document" ? "document" : "selection",
+      fields: definition.kind === "builtin" ? definition.fields : undefined,
+      metadataHints: this.host.options.metadataHints,
+      services: this.services,
+      dataOptions: this.host.options.dataOptions,
+      actions: this.host.options.actions,
+      operations: this.host.options.operations,
+      onChange: () => undefined,
+      onBlockCreated: (type) => this.graph?.recordBlockAddition(type),
+    });
+
+    return {
+      update: () => inspector.sync(),
+      setVisible() {},
+      layout: () => inspector.layout(),
+      dispose: () => inspector.dispose(),
+    };
+  }
+
+  private createCustomView(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView {
+    if (definition.kind !== "custom") {
+      throw new TypeError("Custom panel definition required.");
+    }
+
+    const panel = new CustomPanelController(body, context.model, definition, {
+      metadataHints: this.host.options.metadataHints,
+      services: this.services,
+      dataOptions: this.host.options.dataOptions,
+      actions: this.host.options.actions,
+      operations: this.host.options.operations,
+      onChange: () => undefined,
+    });
+    this.custom.set(definition.id, panel);
+    panel.setObservation(Object.hasOwn(this.observations, definition.id) ? this.observations[definition.id]! : {});
+    let visible = true;
+
+    return {
+      update: (ctx) => {
+        if (ctx.definition.kind === "custom") {
+          panel.sync(ctx.definition, visible);
+        }
+      },
+      setVisible: (value) => {
+        visible = value;
+      },
+      layout: () => panel.layout(),
+      dispose: () => {
+        this.custom.delete(definition.id);
+        panel.dispose();
+      },
+    };
   }
 }

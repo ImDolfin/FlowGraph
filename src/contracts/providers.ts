@@ -66,7 +66,12 @@ export interface EditProposal {
 
 /** A synchronous policy decision. Accepted schema updates carry effective rules atomically. */
 export type EditDecision =
-  | { readonly kind: "accept"; readonly document: EditorDocument; readonly schema?: EditorSchema; readonly selection?: EditorSelection }
+  | {
+      readonly kind: "accept";
+      readonly document: EditorDocument;
+      readonly schema?: EditorSchema;
+      readonly selection?: EditorSelection;
+    }
   | { readonly kind: "reject"; readonly diagnostics: readonly Diagnostic[] };
 
 /** Optional application policy hook; no transaction engine is implemented by this interface. */
@@ -109,9 +114,5 @@ export interface ObservationFrame {
 
 /** Optional observation stream. Return a cleanup function; none of these values are authored. */
 export interface ObservationProvider {
-  subscribe(
-    documentId: string,
-    publish: (frame: ObservationFrame) => void,
-    signal: AbortSignal
-  ): () => void;
+  subscribe(documentId: string, publish: (frame: ObservationFrame) => void, signal: AbortSignal): () => void;
 }

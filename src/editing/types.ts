@@ -1,4 +1,11 @@
-import type { BlockDocument, ConnectionDocument, EditorDocument, EditorSelection, ElementTarget, NodeDocument, Point } from "../contracts/document.js";
+import type {
+  BlockDocument,
+  ConnectionDocument,
+  EditorDocument,
+  EditorSelection,
+  NodeDocument,
+  Point,
+} from "../contracts/document.js";
 import type { Diagnostic, EditPolicy } from "../contracts/providers.js";
 import type { EditorSchema } from "../contracts/schema.js";
 

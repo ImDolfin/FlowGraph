@@ -3,7 +3,7 @@ import {
   type DockEdge,
   type PanelLayoutState,
   type PanelResizeState,
-  type ResizeEdge
+  type ResizeEdge,
 } from "./types.js";
 import { assertFiniteGeometry } from "./numbers.js";
 
@@ -27,9 +27,12 @@ interface Segment {
   end: number;
 }
 
-interface Placement {
+interface PanelPosition {
   left: number;
   top: number;
+}
+
+interface Placement extends PanelPosition {
   dockTo?: null;
 }
 
@@ -41,14 +44,33 @@ export function buildPanelResizeChanges(
   edge: ResizeEdge,
   deltaX: number,
   deltaY: number,
-  resizeState: Pick<PanelResizeState, "startLeft" | "startTop" | "startWidth" | "startHeight">
+  resizeState: Pick<PanelResizeState, "startLeft" | "startTop" | "startWidth" | "startHeight">,
 ): Partial<Pick<PanelLayoutState, "left" | "top" | "width" | "height">> {
-  assertFiniteGeometry(deltaX, deltaY, resizeState.startLeft, resizeState.startTop, resizeState.startWidth, resizeState.startHeight);
-  const changes: { left?: number; top?: number; width?: number; height?: number } = {};
+  assertFiniteGeometry(
+    deltaX,
+    deltaY,
+    resizeState.startLeft,
+    resizeState.startTop,
+    resizeState.startWidth,
+    resizeState.startHeight,
+  );
+
   const dockTo = layout.dockTo ?? null;
+  return {
+    ...horizontalResizeChanges(dockTo, edge, deltaX, resizeState),
+    ...verticalResizeChanges(dockTo, edge, deltaY, resizeState),
+  };
+}
+
+function horizontalResizeChanges(
+  dockTo: DockEdge | null,
+  edge: ResizeEdge,
+  deltaX: number,
+  resizeState: Pick<PanelResizeState, "startLeft" | "startWidth">,
+): Partial<Pick<PanelLayoutState, "left" | "width">> {
+  const changes: { left?: number; width?: number } = {};
   const isFloating = !dockTo;
-  const isLeftOrRightDocked = dockTo !== null && isVerticalDock(dockTo);
-  const isTopOrBottomDocked = dockTo !== null && !isLeftOrRightDocked;
+  const isTopOrBottomDocked = dockTo !== null && !isVerticalDock(dockTo);
 
   if (edge === "left") {
     if (dockTo === "right") {
@@ -64,6 +86,19 @@ export function buildPanelResizeChanges(
       changes.width = resizeState.startWidth + deltaX;
     }
   }
+
+  return changes;
+}
+
+function verticalResizeChanges(
+  dockTo: DockEdge | null,
+  edge: ResizeEdge,
+  deltaY: number,
+  resizeState: Pick<PanelResizeState, "startTop" | "startHeight">,
+): Partial<Pick<PanelLayoutState, "top" | "height">> {
+  const changes: { top?: number; height?: number } = {};
+  const isFloating = !dockTo;
+  const isLeftOrRightDocked = dockTo !== null && isVerticalDock(dockTo);
 
   if (edge === "top") {
     if (dockTo === "bottom") {
@@ -86,107 +121,94 @@ export function resolveShownPanelPlacement(
   dockTo: DockEdge | null | undefined,
   size: Size,
   viewportSize: Size,
-  occupiedRects: Rect[]
+  occupiedRects: Rect[],
 ): Placement {
   assertFiniteGeometry(size.width, size.height, viewportSize.width, viewportSize.height);
-  for (const rect of occupiedRects) assertFiniteGeometry(rect.left, rect.top, rect.width, rect.height);
-  if (dockTo === "left") {
-    const top = findFirstAvailableDockOffset(
-      getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
-      size.height,
-      viewportSize.height,
-      PANEL_LAYOUT_MARGIN,
-      PANEL_LAYOUT_GAP
-    );
-
-    if (top === null) {
-      return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, {
-        left: findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "max-right") + PANEL_LAYOUT_GAP,
-        top: PANEL_LAYOUT_MARGIN
-      }, dockTo);
-    }
-
-    return { left: PANEL_LAYOUT_MARGIN, top };
+  for (const rect of occupiedRects) {
+    assertFiniteGeometry(rect.left, rect.top, rect.width, rect.height);
   }
 
-  if (dockTo === "right") {
-    const top = findFirstAvailableDockOffset(
-      getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
-      size.height,
-      viewportSize.height,
-      PANEL_LAYOUT_MARGIN,
-      PANEL_LAYOUT_GAP
-    );
-
-    if (top === null) {
-      return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, {
-        left: findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "min-left") - size.width - PANEL_LAYOUT_GAP,
-        top: PANEL_LAYOUT_MARGIN
-      }, dockTo);
-    }
-
-    return {
-      left: Math.max(viewportSize.width - size.width - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN),
-      top
-    };
+  if (dockTo === "left" || dockTo === "right") {
+    return resolveVerticalDockPlacement(dockTo, size, viewportSize, occupiedRects);
   }
 
-  if (dockTo === "top") {
-    const left = findFirstAvailableDockOffset(
-      getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
-      size.width,
-      viewportSize.width,
-      Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN),
-      PANEL_LAYOUT_GAP
-    );
-
-    if (left === null) {
-      return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, {
-        left: Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN),
-        top: findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "max-bottom") + PANEL_LAYOUT_GAP
-      }, dockTo);
-    }
-
-    return { left, top: PANEL_LAYOUT_MARGIN };
-  }
-
-  if (dockTo === "bottom") {
-    const left = findFirstAvailableDockOffset(
-      getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
-      size.width,
-      viewportSize.width,
-      Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN),
-      PANEL_LAYOUT_GAP
-    );
-
-    if (left === null) {
-      return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, {
-        left: Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN),
-        top: findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "min-top") - size.height - PANEL_LAYOUT_GAP
-      }, dockTo);
-    }
-
-    return {
-      left,
-      top: Math.max(viewportSize.height - size.height - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN)
-    };
+  if (dockTo === "top" || dockTo === "bottom") {
+    return resolveHorizontalDockPlacement(dockTo, size, viewportSize, occupiedRects);
   }
 
   return resolveFloatingPanelPlacement(size, viewportSize, occupiedRects, {
     left: Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN),
-    top: Math.max(Math.round((viewportSize.height - size.height) / 2), PANEL_LAYOUT_MARGIN)
+    top: Math.max(Math.round((viewportSize.height - size.height) / 2), PANEL_LAYOUT_MARGIN),
   });
 }
 
-function getDockBlockingSegments(
-  occupiedRects: Rect[],
-  dockTo: DockEdge,
+function resolveVerticalDockPlacement(
+  dockTo: "left" | "right",
   size: Size,
-  viewportSize: Size
-): Segment[] {
+  viewportSize: Size,
+  occupiedRects: Rect[],
+): Placement {
+  const top = findFirstAvailableDockOffset(
+    getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
+    size.height,
+    viewportSize.height,
+    PANEL_LAYOUT_MARGIN,
+    PANEL_LAYOUT_GAP,
+  );
+  if (top !== null) {
+    const left =
+      dockTo === "left"
+        ? PANEL_LAYOUT_MARGIN
+        : Math.max(viewportSize.width - size.width - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
+    return { left, top };
+  }
+
+  const left =
+    dockTo === "left"
+      ? findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "max-right") + PANEL_LAYOUT_GAP
+      : findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "min-left") - size.width - PANEL_LAYOUT_GAP;
+  return resolveDockFallbackFloatingPlacement(
+    size,
+    viewportSize,
+    occupiedRects,
+    { left, top: PANEL_LAYOUT_MARGIN },
+    dockTo,
+  );
+}
+
+function resolveHorizontalDockPlacement(
+  dockTo: "top" | "bottom",
+  size: Size,
+  viewportSize: Size,
+  occupiedRects: Rect[],
+): Placement {
+  const centeredLeft = Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_LAYOUT_MARGIN);
+  const left = findFirstAvailableDockOffset(
+    getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
+    size.width,
+    viewportSize.width,
+    centeredLeft,
+    PANEL_LAYOUT_GAP,
+  );
+  if (left !== null) {
+    const top =
+      dockTo === "top"
+        ? PANEL_LAYOUT_MARGIN
+        : Math.max(viewportSize.height - size.height - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
+    return { left, top };
+  }
+
+  const top =
+    dockTo === "top"
+      ? findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "max-bottom") + PANEL_LAYOUT_GAP
+      : findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, "min-top") - size.height - PANEL_LAYOUT_GAP;
+  return resolveDockFallbackFloatingPlacement(size, viewportSize, occupiedRects, { left: centeredLeft, top }, dockTo);
+}
+
+function getDockBlockingSegments(occupiedRects: Rect[], dockTo: DockEdge, size: Size, viewportSize: Size): Segment[] {
   return occupiedRects
-    .filter(panel => doesRectBlockDockPlacement(panel, dockTo, size, viewportSize))
-    .map(panel => {
+    .filter((panel) => doesRectBlockDockPlacement(panel, dockTo, size, viewportSize))
+    .map((panel) => {
       if (isVerticalDock(dockTo)) {
         return { start: panel.top, end: panel.top + panel.height };
       }
@@ -200,9 +222,9 @@ function findBlockingBandExtent(
   dockTo: DockEdge,
   size: Size,
   viewportSize: Size,
-  mode: BlockingBandMode
+  mode: BlockingBandMode,
 ): number {
-  const blockers = occupiedRects.filter(panel => doesRectBlockDockPlacement(panel, dockTo, size, viewportSize));
+  const blockers = occupiedRects.filter((panel) => doesRectBlockDockPlacement(panel, dockTo, size, viewportSize));
   if (blockers.length === 0) {
     return PANEL_LAYOUT_MARGIN;
   }
@@ -228,25 +250,21 @@ function findBlockingBandExtent(
 
 function doesRectBlockDockPlacement(panel: Rect, dockTo: DockEdge, size: Size, viewportSize: Size): boolean {
   if (dockTo === "left") {
-    return panel.left < PANEL_LAYOUT_MARGIN + size.width
-      && panel.left + panel.width > PANEL_LAYOUT_MARGIN;
+    return panel.left < PANEL_LAYOUT_MARGIN + size.width && panel.left + panel.width > PANEL_LAYOUT_MARGIN;
   }
 
   if (dockTo === "right") {
     const dockLeft = Math.max(viewportSize.width - size.width - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
-    return panel.left < dockLeft + size.width
-      && panel.left + panel.width > dockLeft;
+    return panel.left < dockLeft + size.width && panel.left + panel.width > dockLeft;
   }
 
   if (dockTo === "top") {
-    return panel.top < PANEL_LAYOUT_MARGIN + size.height
-      && panel.top + panel.height > PANEL_LAYOUT_MARGIN;
+    return panel.top < PANEL_LAYOUT_MARGIN + size.height && panel.top + panel.height > PANEL_LAYOUT_MARGIN;
   }
 
   if (dockTo === "bottom") {
     const dockTop = Math.max(viewportSize.height - size.height - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
-    return panel.top < dockTop + size.height
-      && panel.top + panel.height > dockTop;
+    return panel.top < dockTop + size.height && panel.top + panel.height > dockTop;
   }
 
   return false;
@@ -257,16 +275,18 @@ function findFirstAvailableDockOffset(
   size: number,
   axisLength: number,
   preferredOffset: number,
-  gap: number
+  gap: number,
 ): number | null {
   const maxOffset = Math.max(axisLength - size - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
   const clampedPreferredOffset = clamp(preferredOffset, PANEL_LAYOUT_MARGIN, maxOffset);
+
   const sortedSegments = segments
-    .map(segment => ({
+    .map((segment) => ({
       start: clamp(segment.start, PANEL_LAYOUT_MARGIN, Math.max(axisLength - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN)),
-      end: clamp(segment.end, PANEL_LAYOUT_MARGIN, Math.max(axisLength - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN))
+      end: clamp(segment.end, PANEL_LAYOUT_MARGIN, Math.max(axisLength - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN)),
     }))
     .sort((left, right) => left.start - right.start);
+
   const preferredPlacement = findSegmentGap(sortedSegments, size, clampedPreferredOffset, maxOffset, gap);
 
   if (preferredPlacement !== null) {
@@ -281,9 +301,10 @@ function findSegmentGap(
   size: number,
   startOffset: number,
   maxOffset: number,
-  gap: number
+  gap: number,
 ): number | null {
-  // Segments are sorted: skip covered positions and advance past blockers until the requested span fits, or the axis is exhausted.
+  // Segments are sorted: skip covered positions and advance past blockers until the requested span fits, or the axis is
+  // exhausted.
   let candidate = startOffset;
 
   for (const segment of segments) {
@@ -308,7 +329,7 @@ function resolveFloatingPanelPlacement(
   size: Size,
   viewportSize: Size,
   occupiedRects: Rect[],
-  preferredPosition: { left: number; top: number }
+  preferredPosition: PanelPosition,
 ): Placement {
   const maxLeft = Math.max(viewportSize.width - size.width - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
   const maxTop = Math.max(viewportSize.height - size.height - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
@@ -321,12 +342,13 @@ function resolveFloatingPanelPlacement(
       candidates.push({
         left,
         top,
-        distance: Math.abs(left - startLeft) + Math.abs(top - startTop)
+        distance: Math.abs(left - startLeft) + Math.abs(top - startTop),
       });
     }
   }
 
-  // Search the finite grid nearest the preferred position first; when no free rectangle exists, retain a visible clamped fallback.
+  // Search the finite grid nearest the preferred position first; when no free rectangle exists, retain a visible
+  // clamped fallback.
   candidates.sort((leftCandidate, rightCandidate) => leftCandidate.distance - rightCandidate.distance);
   for (const candidate of candidates) {
     if (!findOverlappingRect(candidate.left, candidate.top, size.width, size.height, occupiedRects)) {
@@ -341,57 +363,17 @@ function resolveDockFallbackFloatingPlacement(
   size: Size,
   viewportSize: Size,
   occupiedRects: Rect[],
-  preferredPosition: { left: number; top: number },
-  dockTo: DockEdge
+  preferredPosition: PanelPosition,
+  dockTo: DockEdge,
 ): Placement {
   const maxLeft = Math.max(viewportSize.width - size.width - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
   const maxTop = Math.max(viewportSize.height - size.height - PANEL_LAYOUT_MARGIN, PANEL_LAYOUT_MARGIN);
-  const startLeft = clamp(preferredPosition.left, PANEL_LAYOUT_MARGIN, maxLeft);
-  const startTop = clamp(preferredPosition.top, PANEL_LAYOUT_MARGIN, maxTop);
-  const candidates: Array<{ left: number; top: number }> = [];
+  const start = {
+    left: clamp(preferredPosition.left, PANEL_LAYOUT_MARGIN, maxLeft),
+    top: clamp(preferredPosition.top, PANEL_LAYOUT_MARGIN, maxTop),
+  };
 
-  if (isVerticalDock(dockTo)) {
-    for (let distance = 0; distance <= maxTop - PANEL_LAYOUT_MARGIN; distance += FLOATING_PLACEMENT_STEP) {
-      const offsets = distance === 0 ? [0] : [distance, -distance];
-      for (const offset of offsets) {
-        const top = clamp(startTop + offset, PANEL_LAYOUT_MARGIN, maxTop);
-        candidates.push({ left: startLeft, top });
-      }
-    }
-
-    for (let xDistance = FLOATING_PLACEMENT_STEP; xDistance <= maxLeft - PANEL_LAYOUT_MARGIN; xDistance += FLOATING_PLACEMENT_STEP) {
-      const horizontalOffset = dockTo === "left" ? xDistance : -xDistance;
-      const left = clamp(startLeft + horizontalOffset, PANEL_LAYOUT_MARGIN, maxLeft);
-      for (let yDistance = 0; yDistance <= maxTop - PANEL_LAYOUT_MARGIN; yDistance += FLOATING_PLACEMENT_STEP) {
-        const offsets = yDistance === 0 ? [0] : [yDistance, -yDistance];
-        for (const offset of offsets) {
-          const top = clamp(startTop + offset, PANEL_LAYOUT_MARGIN, maxTop);
-          candidates.push({ left, top });
-        }
-      }
-    }
-  } else {
-    for (let distance = 0; distance <= maxLeft - PANEL_LAYOUT_MARGIN; distance += FLOATING_PLACEMENT_STEP) {
-      const offsets = distance === 0 ? [0] : [distance, -distance];
-      for (const offset of offsets) {
-        const left = clamp(startLeft + offset, PANEL_LAYOUT_MARGIN, maxLeft);
-        candidates.push({ left, top: startTop });
-      }
-    }
-
-    for (let yDistance = FLOATING_PLACEMENT_STEP; yDistance <= maxTop - PANEL_LAYOUT_MARGIN; yDistance += FLOATING_PLACEMENT_STEP) {
-      const verticalOffset = dockTo === "top" ? yDistance : -yDistance;
-      const top = clamp(startTop + verticalOffset, PANEL_LAYOUT_MARGIN, maxTop);
-      for (let xDistance = 0; xDistance <= maxLeft - PANEL_LAYOUT_MARGIN; xDistance += FLOATING_PLACEMENT_STEP) {
-        const offsets = xDistance === 0 ? [0] : [xDistance, -xDistance];
-        for (const offset of offsets) {
-          const left = clamp(startLeft + offset, PANEL_LAYOUT_MARGIN, maxLeft);
-          candidates.push({ left, top });
-        }
-      }
-    }
-  }
-
+  const candidates = dockFallbackCandidates(start, { left: maxLeft, top: maxTop }, dockTo);
   const seen = new Set<string>();
   for (const candidate of candidates) {
     const key = `${candidate.left}:${candidate.top}`;
@@ -408,21 +390,47 @@ function resolveDockFallbackFloatingPlacement(
   return resolveFloatingPanelPlacement(size, viewportSize, occupiedRects, preferredPosition);
 }
 
+function dockFallbackCandidates(start: PanelPosition, maximum: PanelPosition, dockTo: DockEdge): PanelPosition[] {
+  const vertical = isVerticalDock(dockTo);
+  const acrossAxis = vertical ? "left" : "top";
+  const alongAxis = vertical ? "top" : "left";
+  const direction = dockTo === "left" || dockTo === "top" ? 1 : -1;
+  const candidates: PanelPosition[] = [];
+
+  for (let across = 0; across <= maximum[acrossAxis] - PANEL_LAYOUT_MARGIN; across += FLOATING_PLACEMENT_STEP) {
+    const fixed =
+      across === 0
+        ? start[acrossAxis]
+        : clamp(start[acrossAxis] + direction * across, PANEL_LAYOUT_MARGIN, maximum[acrossAxis]);
+    for (let along = 0; along <= maximum[alongAxis] - PANEL_LAYOUT_MARGIN; along += FLOATING_PLACEMENT_STEP) {
+      const offsets = along === 0 ? [0] : [along, -along];
+      for (const offset of offsets) {
+        const moving = clamp(start[alongAxis] + offset, PANEL_LAYOUT_MARGIN, maximum[alongAxis]);
+        candidates.push(vertical ? { left: fixed, top: moving } : { left: moving, top: fixed });
+      }
+    }
+  }
+
+  return candidates;
+}
+
 function findOverlappingRect(
   left: number,
   top: number,
   width: number,
   height: number,
-  occupiedRects: Rect[]
+  occupiedRects: Rect[],
 ): Rect | null {
-  return occupiedRects.find(other => rectanglesIntersect({ left, top, width, height }, other)) ?? null;
+  return occupiedRects.find((other) => rectanglesIntersect({ left, top, width, height }, other)) ?? null;
 }
 
 function rectanglesIntersect(leftRect: Rect, rightRect: Rect): boolean {
-  return leftRect.left < rightRect.left + rightRect.width
-    && leftRect.left + leftRect.width > rightRect.left
-    && leftRect.top < rightRect.top + rightRect.height
-    && leftRect.top + leftRect.height > rightRect.top;
+  return (
+    leftRect.left < rightRect.left + rightRect.width &&
+    leftRect.left + leftRect.width > rightRect.left &&
+    leftRect.top < rightRect.top + rightRect.height &&
+    leftRect.top + leftRect.height > rightRect.top
+  );
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

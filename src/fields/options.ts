@@ -28,49 +28,113 @@ export class InspectorOptions {
   }
 
   /** Loads a declared read, sharing raw results by exact request and full captured editor context. */
-  async load(source: Extract<OptionSource, { kind: "operation" }>, schema: EditorSchema, context: BindingContext, requestContext: RequestContext): Promise<readonly OptionItem[]> {
-    if (this.disposed) throw retired();
-    if (!this.services.canLoadOptions) throw new Error("Options are unavailable: no provider was supplied.");
-    const operation = schema.operations.find(item => item.id === source.operation.operationId);
-    if (!operation || operation.effect !== "read") throw new Error("Options require a declared read operation.");
+  async load(
+    source: Extract<OptionSource, { kind: "operation" }>,
+    schema: EditorSchema,
+    context: BindingContext,
+    requestContext: RequestContext,
+  ): Promise<readonly OptionItem[]> {
+    if (this.disposed) {
+      throw retired();
+    }
+
+    if (!this.services.canLoadOptions) {
+      throw new Error("Options are unavailable: no provider was supplied.");
+    }
+
+    const operation = schema.operations.find((item) => item.id === source.operation.operationId);
+    if (!operation || operation.effect !== "read") {
+      throw new Error("Options require a declared read operation.");
+    }
+
     const resolved = resolveBinding(source.operation.request, context);
-    if (!resolved.found) throw new Error("Options are waiting for required input values.");
-    const call: OperationCall = cloneJson({ operationId: operation.id, request: resolved.value!, context: requestContext });
+    if (!resolved.found) {
+      throw new Error("Options are waiting for required input values.");
+    }
+
+    const call: OperationCall = cloneJson({
+      operationId: operation.id,
+      request: resolved.value!,
+      context: requestContext,
+    });
+
     const key = canonical(call);
     let pending = this.requests.get(key);
     if (!pending) {
-      const scoped = this.scope.capture(call);
-      const request: PendingOptions = {
-        request: scoped,
-        promise: Promise.resolve().then(() => {
-          if (!scoped.current()) throw retired();
-          return this.services.loadOptions(call, scoped.signal);
-        }).then(value => {
-          if (!scoped.current()) throw retired();
-          request.value = value;
-          return value;
-        }).catch(error => {
-          if (this.requests.get(key) === request) this.requests.delete(key);
-          throw error;
-        })
-      };
-      pending = request;
-      this.requests.set(key, request);
+      pending = this.startRequest(call, key);
     }
+
     const raw = await pending.promise;
-    if (!pending.request.current()) throw retired();
+    if (!pending.request.current()) {
+      throw retired();
+    }
+
     return project(raw, source);
   }
 
+  private startRequest(call: OperationCall, key: string): PendingOptions {
+    const scoped = this.scope.capture(call);
+    const request: PendingOptions = {
+      request: scoped,
+      promise: Promise.resolve()
+        .then(() => {
+          if (!scoped.current()) {
+            throw retired();
+          }
+
+          return this.services.loadOptions(call, scoped.signal);
+        })
+        .then((value) => {
+          if (!scoped.current()) {
+            throw retired();
+          }
+
+          request.value = value;
+          return value;
+        })
+        .catch((error) => {
+          if (this.requests.get(key) === request) {
+            this.requests.delete(key);
+          }
+
+          throw error;
+        }),
+    };
+
+    this.requests.set(key, request);
+    return request;
+  }
+
   /** Returns accepted cached options synchronously, including empty successes, for stable control updates. */
-  peek(source: Extract<OptionSource, { kind: "operation" }>, schema: EditorSchema, context: BindingContext, requestContext: RequestContext): readonly OptionItem[] | undefined {
-    if (this.disposed || !schema.operations.some(item => item.id === source.operation.operationId && item.effect === "read")) return undefined;
+  peek(
+    source: Extract<OptionSource, { kind: "operation" }>,
+    schema: EditorSchema,
+    context: BindingContext,
+    requestContext: RequestContext,
+  ): readonly OptionItem[] | undefined {
+    if (
+      this.disposed ||
+      !schema.operations.some((item) => item.id === source.operation.operationId && item.effect === "read")
+    ) {
+      return undefined;
+    }
+
     try {
       const resolved = resolveBinding(source.operation.request, context);
-      if (!resolved.found) return undefined;
-      const pending = this.requests.get(canonical({ operationId: source.operation.operationId, request: resolved.value, context: requestContext }));
-      return pending && pending.request.current() && Object.hasOwn(pending, "value") ? project(pending.value!, source) : undefined;
-    } catch { return undefined; }
+      if (!resolved.found) {
+        return undefined;
+      }
+
+      const pending = this.requests.get(
+        canonical({ operationId: source.operation.operationId, request: resolved.value, context: requestContext }),
+      );
+
+      return pending && pending.request.current() && Object.hasOwn(pending, "value")
+        ? project(pending.value!, source)
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Aborts pending reads and clears accepted results so obsolete work cannot repopulate this cache. */
@@ -80,22 +144,40 @@ export class InspectorOptions {
   }
 
   /** Retires all option work before a deliberate refresh or retry. */
-  refresh(): void { this.retire(); }
+  refresh(): void {
+    this.retire();
+  }
 
   /** Releases this instance and prevents subsequent loads or late publications. */
-  dispose(): void { if (!this.disposed) { this.disposed = true; this.retire(); } }
+  dispose(): void {
+    if (!this.disposed) {
+      this.disposed = true;
+      this.retire();
+    }
+  }
 }
 
 function project(raw: JsonValue, source: Extract<OptionSource, { kind: "operation" }>): readonly OptionItem[] {
-    const projected = readPath(raw, source.items);
-    if (!projected.found || !Array.isArray(projected.value)) return [];
-    const options: OptionItem[] = [];
-    for (const item of projected.value) {
-      const value = readPath(item, source.value), label = readPath(item, source.label);
-      if (!value.found || !label.found) continue;
-      options.push({ value: cloneJson(value.value!), label: typeof label.value === "string" ? label.value : JSON.stringify(label.value) });
+  const projected = readPath(raw, source.items);
+  if (!projected.found || !Array.isArray(projected.value)) {
+    return [];
+  }
+
+  const options: OptionItem[] = [];
+  for (const item of projected.value) {
+    const value = readPath(item, source.value),
+      label = readPath(item, source.label);
+    if (!value.found || !label.found) {
+      continue;
     }
-    return options;
+
+    options.push({
+      value: cloneJson(value.value!),
+      label: typeof label.value === "string" ? label.value : JSON.stringify(label.value),
+    });
+  }
+
+  return options;
 }
 
 function retired(): Error {
@@ -105,8 +187,18 @@ function retired(): Error {
 }
 
 function canonical(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+
+  if (Array.isArray(value)) {
+    return `[${value.map(canonical).join(",")}]`;
+  }
+
   const object = value as Record<string, unknown>;
-  return `{${Object.keys(object).sort().map(key => `${JSON.stringify(key)}:${canonical(object[key])}`).join(",")}}`;
+
+  return `{${Object.keys(object)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(object[key])}`)
+    .join(",")}}`;
 }

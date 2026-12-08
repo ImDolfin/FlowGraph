@@ -62,8 +62,7 @@ export interface EditorDocument {
 
 /** An authored element target. Element IDs are unique across one document. */
 export type ElementTarget =
-  | { readonly kind: "document" }
-  | { readonly kind: "node" | "block" | "connection"; readonly id: string };
+  { readonly kind: "document" } | { readonly kind: "node" | "block" | "connection"; readonly id: string };
 
 /** Detached selection; primary, when present, must also occur in targets. */
 export interface EditorSelection {

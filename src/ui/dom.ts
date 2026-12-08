@@ -6,15 +6,29 @@ export interface KeyValueStorage {
 
 /** Recognizes editable controls without ambient DOM constructors. */
 export function isTextEditingTarget(target: EventTarget | null | undefined): boolean {
-  if (!target || typeof target !== "object") return false;
+  if (!target || typeof target !== "object") {
+    return false;
+  }
+
   const element = target as HTMLElement;
-  return element.isContentEditable === true || ["INPUT", "TEXTAREA", "SELECT"].includes(String(element.tagName).toUpperCase());
+
+  return (
+    element.isContentEditable === true ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(String(element.tagName).toUpperCase())
+  );
 }
 
 /** Creates an element in the caller's document realm. */
-export function element<K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className?: string): HTMLElementTagNameMap[K] {
+export function element<K extends keyof HTMLElementTagNameMap>(
+  document: Document,
+  tag: K,
+  className?: string,
+): HTMLElementTagNameMap[K] {
   const value = document.createElement(tag);
-  if (className) value.className = className;
+  if (className) {
+    value.className = className;
+  }
+
   return value;
 }
 

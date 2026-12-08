@@ -18,8 +18,18 @@ export interface MetadataEntry {
 /** A finite description of JSON data, without executable validators or expressions. */
 export type ValueShape =
   | { readonly type: "any" | "null" | "boolean" }
-  | { readonly type: "string"; readonly minLength?: number; readonly maxLength?: number; readonly enum?: readonly string[] }
+  | {
+      readonly type: "string";
+      readonly minLength?: number;
+      readonly maxLength?: number;
+      readonly enum?: readonly string[];
+    }
   | { readonly type: "number"; readonly minimum?: number; readonly maximum?: number; readonly integer?: boolean }
   | { readonly type: "array"; readonly items: ValueShape; readonly minItems?: number; readonly maxItems?: number }
-  | { readonly type: "object"; readonly properties: Readonly<Record<string, ValueShape>>; readonly required?: readonly string[]; readonly additionalProperties?: boolean }
+  | {
+      readonly type: "object";
+      readonly properties: Readonly<Record<string, ValueShape>>;
+      readonly required?: readonly string[];
+      readonly additionalProperties?: boolean;
+    }
   | { readonly type: "union"; readonly anyOf: readonly ValueShape[] };

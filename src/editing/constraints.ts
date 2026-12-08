@@ -5,81 +5,157 @@ import { getDocumentIndex, rulesFor, type DocumentIndex } from "../core/indexes.
 import { FlowGraphError } from "../contracts/error.js";
 
 /** Checks structural edits only, without repairing or rejecting unrelated loaded invalid content. */
-export function checkEdits(before: EditorDocument, after: EditorDocument, schema: EditorSchema, preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument>): void {
-  const beforeIndex = getDocumentIndex(schema, before), afterIndex = getDocumentIndex(schema, after);
+export function checkEdits(
+  before: EditorDocument,
+  after: EditorDocument,
+  schema: EditorSchema,
+  preserved: ReadonlyMap<string, NodeDocument | ConnectionDocument>,
+): void {
+  const beforeIndex = getDocumentIndex(schema, before),
+    afterIndex = getDocumentIndex(schema, after);
   for (const connection of after.connections) {
-    const old = beforeIndex.connection(connection.id) ?? preserved.get(`connection:${connection.id}`) as ConnectionDocument | undefined;
-    if (old && old.type === connection.type && equal(old.source, connection.source) && equal(old.target, connection.target)) {
+    const old =
+      beforeIndex.connection(connection.id) ??
+      (preserved.get(`connection:${connection.id}`) as ConnectionDocument | undefined);
+    if (
+      old &&
+      old.type === connection.type &&
+      equal(old.source, connection.source) &&
+      equal(old.target, connection.target)
+    ) {
       continue;
     }
+
     checkConnection(after, schema, connection, afterIndex);
   }
+
   for (const owner of [...after.nodes, ...after.connections]) {
     const isNode = afterIndex.node(owner.id) !== undefined;
     const kind = isNode ? "node" : "connection";
-    const old = (isNode ? beforeIndex.node(owner.id) : beforeIndex.connection(owner.id)) ?? preserved.get(`${kind}:${owner.id}`);
-    const slots: readonly BlockSlotSchema[] | undefined = isNode ? afterIndex.rules(owner.id)?.blockSlots : afterIndex.definitions.connection(owner.type)?.blockSlots;
-    for (const [slotId, blocks] of Object.entries(owner.blocks)) {
-      const prior = old && Object.hasOwn(old.blocks, slotId) ? old.blocks[slotId]! : [];
-      const changed = blocks.filter(block => !prior.some(item => item.id === block.id && item.type === block.type));
+    const old =
+      (isNode ? beforeIndex.node(owner.id) : beforeIndex.connection(owner.id)) ?? preserved.get(`${kind}:${owner.id}`);
+    const slots: readonly BlockSlotSchema[] | undefined = isNode
+      ? afterIndex.rules(owner.id)?.blockSlots
+      : afterIndex.definitions.connection(owner.type)?.blockSlots;
+    checkOwnerSlots(owner, old, slots, isNode, afterIndex);
+  }
+}
+
+function checkEffectEligibility(blocks: NodeDocument["blocks"][string], index: DocumentIndex): void {
+  for (const block of blocks) {
+    if (index.definitions.block(block.type)?.allowAsEffect !== true) {
+      throw new FlowGraphError(
+        "block-incompatible",
+        "Block definition must allow use as an effect for a new connection attachment.",
+      );
+    }
+  }
+}
+
+function checkOwnerSlots(
+  owner: NodeDocument | ConnectionDocument,
+  old: NodeDocument | ConnectionDocument | undefined,
+  slots: readonly BlockSlotSchema[] | undefined,
+  isNode: boolean,
+  index: DocumentIndex,
+): void {
+  for (const [slotId, blocks] of Object.entries(owner.blocks)) {
+    const prior = old && Object.hasOwn(old.blocks, slotId) ? old.blocks[slotId]! : [];
+    const changed = blocks.filter((block) => !prior.some((item) => item.id === block.id && item.type === block.type));
+    if (!isNode) {
+      checkEffectEligibility(changed, index);
+    }
+
+    if (!slots) {
       if (!isNode && changed.length) {
-        for (const block of changed) {
-          if (afterIndex.definitions.block(block.type)?.allowAsEffect !== true) {
-            throw new FlowGraphError("block-incompatible", "Block definition must allow use as an effect for a new connection attachment.");
-          }
-        }
+        throw new FlowGraphError("unknown-slot", "New effects require a declared connection block slot.");
       }
-      if (!slots) {
-        if (!isNode && changed.length) {
-          throw new FlowGraphError("unknown-slot", "New effects require a declared connection block slot.");
-        }
-        continue;
+
+      continue;
+    }
+
+    const slot = slots.find((item) => item.id === slotId);
+    if (changed.length && !slot) {
+      // An unknown slot copied with its owner is authored data, not a requested new attachment.
+      if (old || !isNode) {
+        throw new FlowGraphError("unknown-slot", "Unknown destination block slot.");
       }
-      const slot = slots.find(item => item.id === slotId);
-      if (changed.length && !slot) {
-        // An unknown slot copied with its owner is authored data, not a requested new attachment.
-        if (old || !isNode) {
-          throw new FlowGraphError("unknown-slot", "Unknown destination block slot.");
-        }
-        continue;
-      }
-      if (!slot) {
-        continue;
-      }
-      if (changed.length) {
-        maximum(blocks.length, slot.maxItems, "slot-full");
-      }
-      for (const block of changed) {
-        if (!slot.allowedTypes.includes(block.type)) {
-          throw new FlowGraphError("block-incompatible", "Block type is incompatible with its slot.");
-        }
+
+      continue;
+    }
+
+    if (!slot) {
+      continue;
+    }
+
+    if (changed.length) {
+      maximum(blocks.length, slot.maxItems, "slot-full");
+    }
+
+    for (const block of changed) {
+      if (!slot.allowedTypes.includes(block.type)) {
+        throw new FlowGraphError("block-incompatible", "Block type is incompatible with its slot.");
       }
     }
   }
 }
 
 /** Checks one route against current rules; unchanged loaded routes are skipped by the transaction-level checker. */
-export function checkConnection(document: EditorDocument, schema: EditorSchema, connection: ConnectionDocument, index: DocumentIndex = getDocumentIndex(schema, document)): void {
-  if (!index.definitions.connection(connection.type)) return;
+export function checkConnection(
+  document: EditorDocument,
+  schema: EditorSchema,
+  connection: ConnectionDocument,
+  index: DocumentIndex = getDocumentIndex(schema, document),
+): void {
+  if (!index.definitions.connection(connection.type)) {
+    return;
+  }
+
   const source = index.node(connection.source.nodeId);
   const target = index.node(connection.target.nodeId);
-  if (!source || !target) throw new FlowGraphError("unknown-target", "A connection needs existing endpoint nodes.");
-  const sourceRules = rulesFor(schema, document, source), targetRules = rulesFor(schema, document, target);
+  if (!source || !target) {
+    throw new FlowGraphError("unknown-target", "A connection needs existing endpoint nodes.");
+  }
+
+  const sourceRules = rulesFor(schema, document, source),
+    targetRules = rulesFor(schema, document, target);
   // Unknown definitions stay copyable; the integration can report their missing rules.
-  if (!sourceRules || !targetRules) return;
-  const output = sourceRules.ports.find(item => item.id === connection.source.portId);
-  const input = targetRules.ports.find(item => item.id === connection.target.portId);
-  if (!output || output.direction !== "output" || !input || input.direction !== "input") throw new FlowGraphError("port-incompatible", "Connection ports must be an output and input.");
-  if ([output, input].some(port => port.connectionTypes !== undefined && !port.connectionTypes.includes(connection.type))) throw new FlowGraphError("port-incompatible", "Connection type is incompatible with its port.");
-  if (source.id === target.id && !sourceRules.allowSelfConnections) throw new FlowGraphError("self-connection", "Self-connections are disabled.");
+  if (!sourceRules || !targetRules) {
+    return;
+  }
+
+  const output = sourceRules.ports.find((item) => item.id === connection.source.portId);
+  const input = targetRules.ports.find((item) => item.id === connection.target.portId);
+  if (!output || output.direction !== "output" || !input || input.direction !== "input") {
+    throw new FlowGraphError("port-incompatible", "Connection ports must be an output and input.");
+  }
+
+  if (
+    [output, input].some(
+      (port) => port.connectionTypes !== undefined && !port.connectionTypes.includes(connection.type),
+    )
+  ) {
+    throw new FlowGraphError("port-incompatible", "Connection type is incompatible with its port.");
+  }
+
+  if (source.id === target.id && !sourceRules.allowSelfConnections) {
+    throw new FlowGraphError("self-connection", "Self-connections are disabled.");
+  }
+
   const outgoing = index.outgoing(source.id);
   const incoming = index.incoming(target.id);
   maximum(outgoing.length, sourceRules.maxOutgoing);
   maximum(incoming.length, targetRules.maxIncoming);
-  maximum(outgoing.filter(item => item.source.portId === output.id).length, output.maxConnections);
-  maximum(incoming.filter(item => item.target.portId === input.id).length, input.maxConnections);
+  maximum(outgoing.filter((item) => item.source.portId === output.id).length, output.maxConnections);
+  maximum(incoming.filter((item) => item.target.portId === input.id).length, input.maxConnections);
 }
 
-function maximum(actual: number, limit: number | undefined, code: "slot-full" | "connection-limit" = "connection-limit"): void {
-  if (limit !== undefined && actual > limit) throw new FlowGraphError(code, "Schema maximum would be exceeded.");
+function maximum(
+  actual: number,
+  limit: number | undefined,
+  code: "slot-full" | "connection-limit" = "connection-limit",
+): void {
+  if (limit !== undefined && actual > limit) {
+    throw new FlowGraphError(code, "Schema maximum would be exceeded.");
+  }
 }

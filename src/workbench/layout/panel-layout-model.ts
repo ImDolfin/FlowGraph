@@ -21,7 +21,7 @@ export interface Size {
 export function getDockedPanelNormalizeOptions(
   panelResize: PanelResizeState,
   panelKey: PanelKey,
-  dockTo: DockEdge | null | undefined
+  dockTo: DockEdge | null | undefined,
 ): PanelAnchorEdges | null {
   if (!panelResize?.isResizing || panelResize.panelKey !== panelKey || !dockTo) {
     return null;
@@ -31,7 +31,7 @@ export function getDockedPanelNormalizeOptions(
     anchorTop: panelResize.startTop,
     anchorBottom: panelResize.startTop + panelResize.startHeight,
     anchorLeft: panelResize.startLeft,
-    anchorRight: panelResize.startLeft + panelResize.startWidth
+    anchorRight: panelResize.startLeft + panelResize.startWidth,
   };
 }
 
@@ -40,14 +40,40 @@ export function normalizeDockedPanelPosition(
   layout: Pick<PanelLayoutState, "dockTo" | "left" | "top">,
   panelSize: Size,
   viewportSize: Size,
-  options: PanelAnchorEdges | null = null
+  options: PanelAnchorEdges | null = null,
 ): { left: number; top: number } | null {
   if (!layout?.dockTo) {
     return null;
   }
-  assertFiniteGeometry(layout.left, layout.top, panelSize.width, panelSize.height, viewportSize.width, viewportSize.height);
-  if (options) for (const anchor of Object.values(options)) if (anchor !== undefined) assertFiniteGeometry(anchor);
 
+  assertFiniteGeometry(
+    layout.left,
+    layout.top,
+    panelSize.width,
+    panelSize.height,
+    viewportSize.width,
+    viewportSize.height,
+  );
+  if (options) {
+    for (const anchor of Object.values(options)) {
+      if (anchor !== undefined) {
+        assertFiniteGeometry(anchor);
+      }
+    }
+  }
+
+  return (
+    normalizeHorizontalDock(layout, panelSize, viewportSize, options) ??
+    normalizeVerticalDock(layout, panelSize, viewportSize, options)
+  );
+}
+
+function normalizeHorizontalDock(
+  layout: Pick<PanelLayoutState, "dockTo" | "left" | "top">,
+  panelSize: Size,
+  viewportSize: Size,
+  options: PanelAnchorEdges | null,
+): { left: number; top: number } | null {
   const dockedMinLeft = PANEL_DOCK_MARGIN;
   const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
   const dockedMinTop = PANEL_DOCK_MARGIN;
@@ -56,28 +82,50 @@ export function normalizeDockedPanelPosition(
   if (layout.dockTo === "top") {
     return {
       left: clamp(layout.left, dockedMinLeft, dockedMaxLeft),
-      top: clamp(options?.anchorTop ?? PANEL_DOCK_MARGIN, dockedMinTop, dockedMaxTop)
+      top: clamp(options?.anchorTop ?? PANEL_DOCK_MARGIN, dockedMinTop, dockedMaxTop),
     };
   }
 
   if (layout.dockTo === "bottom") {
     return {
       left: clamp(layout.left, dockedMinLeft, dockedMaxLeft),
-      top: clamp((options?.anchorBottom ?? (viewportSize.height - PANEL_DOCK_MARGIN)) - panelSize.height, dockedMinTop, dockedMaxTop)
+      top: clamp(
+        (options?.anchorBottom ?? viewportSize.height - PANEL_DOCK_MARGIN) - panelSize.height,
+        dockedMinTop,
+        dockedMaxTop,
+      ),
     };
   }
+
+  return null;
+}
+
+function normalizeVerticalDock(
+  layout: Pick<PanelLayoutState, "dockTo" | "left" | "top">,
+  panelSize: Size,
+  viewportSize: Size,
+  options: PanelAnchorEdges | null,
+): { left: number; top: number } | null {
+  const dockedMinLeft = PANEL_DOCK_MARGIN;
+  const dockedMaxLeft = Math.max(viewportSize.width - panelSize.width - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
+  const dockedMinTop = PANEL_DOCK_MARGIN;
+  const dockedMaxTop = Math.max(viewportSize.height - panelSize.height - PANEL_DOCK_MARGIN, PANEL_DOCK_MARGIN);
 
   if (layout.dockTo === "left") {
     return {
       left: clamp(options?.anchorLeft ?? PANEL_DOCK_MARGIN, dockedMinLeft, dockedMaxLeft),
-      top: clamp(layout.top, dockedMinTop, dockedMaxTop)
+      top: clamp(layout.top, dockedMinTop, dockedMaxTop),
     };
   }
 
   if (layout.dockTo === "right") {
     return {
-      left: clamp((options?.anchorRight ?? (viewportSize.width - PANEL_DOCK_MARGIN)) - panelSize.width, dockedMinLeft, dockedMaxLeft),
-      top: clamp(layout.top, dockedMinTop, dockedMaxTop)
+      left: clamp(
+        (options?.anchorRight ?? viewportSize.width - PANEL_DOCK_MARGIN) - panelSize.width,
+        dockedMinLeft,
+        dockedMaxLeft,
+      ),
+      top: clamp(layout.top, dockedMinTop, dockedMaxTop),
     };
   }
 
