@@ -37,6 +37,7 @@ export function nodePosition(document: EditorDocument, index: number): Point {
 }
 
 function connectionControlOffset(start: Point, end: Point): number {
+  // Keep a minimum horizontal control offset when ports share an x coordinate.
   const { horizontalRatio, minimum } = CONNECTION_CONTROL_REACH;
   return Math.max(Math.abs(end.x - start.x) * horizontalRatio, minimum);
 }
@@ -58,6 +59,8 @@ export function connectionCurve(start: Point, end: Point, loopTop?: number): str
 /** Resolves a marker point on the rendered cubic, including backward and close-spaced routes. */
 export function connectionMidpoint(start: Point, end: Point, loopTop?: number): Point {
   const offset = connectionControlOffset(start, end);
+  // At t = 0.5 the endpoint weights are 1/8 and the handle weights are 3/8.
+  // Using the rendered handles keeps the marker on loops as well as ordinary curves.
   const { endpointDivisor, handleWeight } = CUBIC_MIDPOINT_WEIGHTS;
   return {
     x: start.x / endpointDivisor + (start.x + offset) * handleWeight + (end.x - offset) * handleWeight +

@@ -62,6 +62,7 @@ export class GraphRenderer {
     this.lastSnapshot = snapshot;
     this.lastView = view;
 
+    // Reuse existing cards when only the viewport or transient geometry changes.
     if (this.canRenderPreview(previous, previousView, snapshot, view, marksKey)) {
       this.renderPreview(snapshot, view);
       return;
@@ -227,6 +228,7 @@ export class GraphRenderer {
   private renderPreview(snapshot: DocumentSnapshot, view: GraphRenderView): void {
     const changed = this.nodes.movePreviewNodes(view);
     this.routes.capturePreviewConnections(view);
+    // Refresh changed card bounds before projecting routes that depend on those obstacles and anchors.
     this.nodes.measurePreview(snapshot.document, changed);
     this.connections.renderPreview(snapshot, view, changed);
   }

@@ -97,6 +97,7 @@ export class GraphInteractionView {
       return;
     }
 
+    // A changed surface size invalidates the measurements behind any active gesture.
     const size = { width: this.renderer.surface.clientWidth, height: this.renderer.surface.clientHeight };
     if (
       this.hooks.projection().gesture &&

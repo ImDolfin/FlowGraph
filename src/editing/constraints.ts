@@ -14,9 +14,11 @@ export function checkEdits(
   const beforeIndex = getDocumentIndex(schema, before),
     afterIndex = getDocumentIndex(schema, after);
   for (const connection of after.connections) {
+    // Pasted owners have their own baseline because their new IDs have no match in the old document.
     const old =
       beforeIndex.connection(connection.id) ??
       (preserved.get(elementIdentityKey(ELEMENT_KIND.connection, connection.id)) as ConnectionDocument | undefined);
+    // Leave unchanged connections alone, including unsupported data loaded from elsewhere.
     if (
       old &&
       old.type === connection.type &&
@@ -61,7 +63,9 @@ function checkOwnerSlots(
   index: DocumentIndex,
 ): void {
   for (const [slotId, blocks] of Object.entries(owner.blocks)) {
+    // Compare IDs and types, not positions: reordering an existing block is not a new attachment.
     const prior = old && Object.hasOwn(old.blocks, slotId) ? old.blocks[slotId]! : [];
+    // Check new attachments without rejecting older slot contents that the schema no longer knows.
     const changed = blocks.filter((block) => !prior.some((item) => item.id === block.id && item.type === block.type));
     if (!isNode) {
       checkEffectEligibility(changed, index);

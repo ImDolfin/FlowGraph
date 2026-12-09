@@ -48,7 +48,9 @@ export interface BlockDocument {
   readonly extensions?: JsonObject;
 }
 
-/** An authored node. Missing schema definitions never authorize discarding its contents. */
+/** An authored node. Missing schema definitions never authorize discarding its contents.
+ * A null position leaves placement to the editor.
+ */
 export interface NodeDocument {
   readonly id: string;
   readonly type: string;

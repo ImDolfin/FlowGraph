@@ -77,6 +77,7 @@ export function decorateField(
     FIELD_CLASSES.toggleLeft,
     hasMetadata(field, METADATA_NAMES.ToggleLeft) && field.control === FIELD_CONTROL.boolean,
   );
+  // Custom decorators receive the complete built-in field frame.
   hints.decorate(wrapper, field);
 }
 

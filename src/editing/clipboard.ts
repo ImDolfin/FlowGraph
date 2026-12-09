@@ -36,6 +36,7 @@ export function copyGraphSelection(document: EditorDocument, selection: EditorSe
   const connections = document.connections.filter(
     (connection) => nodeIds.has(connection.source.nodeId) && nodeIds.has(connection.target.nodeId),
   );
+  // Blocks already travel with their selected owner and must not be copied twice.
   const owned = new Set(
     [...nodes, ...connections].flatMap((owner) =>
       Object.values(owner.blocks)
@@ -78,6 +79,7 @@ export function pasteGraphClipboard(
   const content = clone(clipboard);
   const remap = new Map<string, string>();
   const targets: ElementTarget[] = [];
+  // Assign node IDs first so connections can point to their pasted endpoints.
   pasteNodes(content, options, targets, remap, destination);
   pasteConnections(content, options, targets, remap, destination);
   pasteBlocks(content, options, targets, destination);
@@ -94,6 +96,7 @@ function pasteNodes(
   for (const node of content.nodes) {
     const oldId = node.id;
     node.id = destination.id(ELEMENT_KIND.node);
+    // Keep the old-to-new mapping until every copied connection has been rewired.
     remap.set(oldId, node.id);
     if (node.position && options.offset) {
       node.position.x += options.offset.x;
@@ -101,6 +104,7 @@ function pasteNodes(
     }
 
     remapBlocks(node, destination);
+    // Save the pasted owner as a baseline for later checks in this same transaction.
     destination.preserved.set(elementIdentityKey(ELEMENT_KIND.node, node.id), clone(node));
     destination.document().nodes.push(node);
     destination.invalidateIndex();

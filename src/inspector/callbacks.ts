@@ -4,7 +4,7 @@ import type { DocumentSnapshot } from "../editing/types.js";
 export interface InspectorCallbacks {
   /** Tests the render generation and captured authored context. */
   current(snapshot: DocumentSnapshot, generation: number): boolean;
-  /** Tests whether the render generation is still active. */
+  /** Checks the view generation alone. Provider replies also compare the captured authored snapshot. */
   rendering(generation: number): boolean;
   /** Reconciles the mounted view. */
   refresh(): void;

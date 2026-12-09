@@ -1,3 +1,4 @@
+// Public entry point for mounting and configuring the workbench.
 export { mountWorkbench } from "./workbench/mount-workbench.js";
 export type * from "./workbench/types.js";
 export type * from "./graph/types.js";

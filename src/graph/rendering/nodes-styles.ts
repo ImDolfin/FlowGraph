@@ -11,6 +11,7 @@ import {
   PORT_LABEL_TOGGLE_SIZE,
 } from "./style-values.js";
 
+// Folded labels expand on hover or focus without shifting the port row.
 /** Graph nodes stylesheet rules. */
 export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   box-sizing: border-box;

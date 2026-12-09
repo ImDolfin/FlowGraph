@@ -43,6 +43,7 @@ export function parseGraphViewport(value: unknown): GraphViewport | null {
 export function zoomAt(viewport: GraphViewport, point: Point, deltaY: number): GraphViewport {
   const factor = deltaY < 0 ? WHEEL_ZOOM_FACTORS.in : WHEEL_ZOOM_FACTORS.out;
   const scale = Math.max(MIN_GRAPH_SCALE, Math.min(MAX_GRAPH_SCALE, viewport.scale * factor));
+  // Surface position equals world position times scale plus translation. Solve it for the new translation.
   const world = worldPoint(point, viewport);
   return { x: point.x - world.x * scale, y: point.y - world.y * scale, scale };
 }
@@ -53,6 +54,7 @@ export function dragDelta(start: Point, delta: Point, enabled: boolean, size: nu
     return { ...delta };
   }
 
+  // Round the destination, then subtract the starting point to get one delta for the drag group.
   return {
     x: Math.round((start.x + delta.x) / size) * size - start.x,
     y: Math.round((start.y + delta.y) / size) * size - start.y,
@@ -66,6 +68,7 @@ export function fitBounds(
   height: number,
   padding: number = GRAPH_FIT_PADDING,
 ): GraphViewport {
+  // The tighter axis sets the zoom. Center the world bounds after clamping to the supported zoom range.
   const scale = Math.max(
     MIN_GRAPH_SCALE,
     Math.min(MAX_GRAPH_SCALE, Math.min(width / (bounds.width + padding * 2), height / (bounds.height + padding * 2))),

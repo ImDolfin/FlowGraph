@@ -21,6 +21,7 @@ export const GALLERY_CLASS = Object.freeze({
   secondaryButton: "secondary",
 } as const);
 
+// Keep these hooks stable across rebuilds so controls can be found by their logical identity.
 /** Data attributes used to locate gallery view and metadata controls. */
 export const GALLERY_CONTROL_ATTRIBUTES = Object.freeze({
   metadata: "data-gallery-metadata",

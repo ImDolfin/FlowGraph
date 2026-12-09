@@ -39,8 +39,10 @@ export function canConnect(
     return denied(FLOW_GRAPH_ERROR_CODES.selfConnection, EDIT_ERROR_MESSAGE.selfConnectionDisabled);
   }
 
+  // Exclude the connection being moved before counting its replacement.
   const outgoing = index.outgoing(source.nodeId).filter((route) => route.id !== connectionId);
   const incoming = index.incoming(target.nodeId).filter((route) => route.id !== connectionId);
+  // Count the proposed route once against both node-wide and individual port limits.
   if (
     exceeds(outgoing.length + 1, sourceRules.maxOutgoing) ||
     exceeds(incoming.length + 1, targetRules.maxIncoming) ||

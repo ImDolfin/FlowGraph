@@ -294,6 +294,7 @@ export class GraphController {
         return;
       }
 
+      // Coalesce external model notifications into one render of the latest snapshot.
       this.pendingModelUpdate = true;
       this.workspace.window.queueMicrotask(() => {
         this.pendingModelUpdate = false;

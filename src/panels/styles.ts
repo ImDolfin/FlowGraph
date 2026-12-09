@@ -2,6 +2,7 @@ import { PANEL_OPERATION_STATUS } from "./types.js";
 import { PANEL_ATTRIBUTES, PANEL_CLASSES, PANEL_CSS_PROPERTY } from "./dom-hooks.js";
 
 import { FIELD_CLASSES } from "../fields/dom-hooks.js";
+// Compact action rows keep success feedback available to assistive technology.
 /** Generated-panel presentation shares the existing field controls inside the workbench shadow root. */
 export const CUSTOM_PANEL_CSS = `
 .${PANEL_CLASSES.custom} {

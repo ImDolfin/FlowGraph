@@ -1,3 +1,4 @@
+// The gallery reads the custom property names from this stylesheet to inherit the active palette.
 /** Scoped theme shared by the editor and metadata gallery. */
 export const WORKBENCH_THEME_CSS = `
 :host {

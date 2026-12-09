@@ -66,6 +66,7 @@ export class GraphContextMenu {
       this.element.append(label);
     }
 
+    // Show the menu before reading its size for edge clamping.
     this.element.hidden = false;
     const position = menuPosition(point.x, point.y, width, height, this.element.offsetWidth, this.element.offsetHeight);
     this.element.style.left = `${position.left}px`;

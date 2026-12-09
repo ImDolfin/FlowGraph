@@ -3,7 +3,7 @@ import type { RequestContext } from "../contracts/providers.js";
 
 /** Render-generation checks and edit effects supplied by the mounted controller. */
 export interface PanelRenderCallbacks {
-  /** Checks the generation and optional captured model context. */
+  /** Checks the render generation and also fences provider replies by their captured model context. */
   current(generation: number, context?: RequestContext): boolean;
   /** Reconciles the mounted view after a retry. */
   render(): void;

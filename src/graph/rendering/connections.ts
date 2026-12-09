@@ -34,6 +34,7 @@ export class GraphConnections {
   /** Updates only connections affected by a moved card or marker. */
   renderPreview(snapshot: DocumentSnapshot, view: GraphRenderView, changed: ReadonlySet<string>): void {
     for (const connection of this.routes.orderedConnections(snapshot.document)) {
+      // A moved card can affect a route even when neither endpoint is on that card.
       const cached = this.connections.get(connection.id)?.geometry;
       const waypoint = view.connectionPositions?.get(connection.id) ?? connection.position ?? undefined;
       if (

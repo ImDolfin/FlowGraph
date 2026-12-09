@@ -59,6 +59,7 @@ export function orthogonalContact(points: readonly Point[], center: Point): Orth
   for (let index = 1; index < points.length; ++index) {
     const from = points[index - 1];
     const to = points[index];
+    // Clamping each coordinate gives the nearest point because one axis is fixed.
     const point = {
       x: Math.max(Math.min(from.x, to.x), Math.min(center.x, Math.max(from.x, to.x))),
       y: Math.max(Math.min(from.y, to.y), Math.min(center.y, Math.max(from.y, to.y))),
@@ -102,6 +103,7 @@ export function validOrthogonalGuide(points: readonly Point[], request: Orthogon
     }
 
     for (const card of request.obstacles) {
+      // Only the first or last segment may pass through its own port card.
       if ((index === 1 && card === request.source) || (index === points.length - 1 && card === request.target)) {
         continue;
       }

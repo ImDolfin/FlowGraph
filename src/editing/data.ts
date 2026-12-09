@@ -64,6 +64,7 @@ export function targetExists(document: EditorDocument, target: ElementTarget): b
 export function selectionFor(document: EditorDocument, selection: EditorSelection): EditorSelection {
   const available = targetsFor(document),
     seen = new Set<string>();
+  // Keep the first occurrence of each existing target, preserving the caller's selection order.
   const targets = selection.targets.filter((target) => {
     if (!isElementKind(target.kind)) {
       throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownTarget, UNKNOWN_SELECTION_KIND_MESSAGE);
@@ -77,6 +78,7 @@ export function selectionFor(document: EditorDocument, selection: EditorSelectio
     seen.add(key);
     return true;
   });
+  // Keep the primary only when its target survived selection cleanup.
   const primary = selection.primary && targets.find((target) => equal(target, selection.primary));
 
   return clone(primary ? { targets, primary } : { targets });
@@ -104,6 +106,7 @@ function targetsFor(document: EditorDocument): ReadonlySet<string> {
     }
   }
 
+  // Mutable documents may change in place, so only cache immutable snapshots.
   if (Object.isFrozen(document)) {
     targetSets.set(document, keys);
   }

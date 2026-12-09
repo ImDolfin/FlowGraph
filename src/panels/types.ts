@@ -41,6 +41,7 @@ export interface RuntimeProviders {
 /** Notifications distinguish transient panel publications from authored document edits. */
 export interface RuntimeCallbacks {
   readonly onChange: () => void;
+  /** Lets the host reconcile an action's document proposal after the model accepts it. */
   readonly onDocumentChange: () => void;
 }
 

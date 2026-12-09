@@ -1,3 +1,4 @@
+// The main entry combines contract, model and browser APIs for consumers that need the full editor.
 export * from "./contracts/json.js";
 export { METADATA_NAMES } from "./contracts/metadata.js";
 export * from "./contracts/version.js";

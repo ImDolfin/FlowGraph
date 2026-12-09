@@ -11,6 +11,7 @@ export const SVG_ELEMENT = {
   circle: "circle",
   text: "text",
   title: "title",
+  // Connection block panels use HTML controls inside the SVG route layer.
   foreignObject: "foreignObject",
 } as const;
 /** Attribute names used for route and mask geometry. */

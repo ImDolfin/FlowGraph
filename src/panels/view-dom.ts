@@ -16,6 +16,7 @@ export class PanelDom {
   /** Creates an accessible panel button with an explicit activation handler. */
   button(label: string, activate: () => void): HTMLButtonElement {
     const button = this.element(HTML_TAG.button);
+    // Keep panel actions from submitting an enclosing host form.
     button.type = INPUT_TYPE.button;
     button.textContent = label;
     button.setAttribute(ARIA_ATTRIBUTE.label, label);

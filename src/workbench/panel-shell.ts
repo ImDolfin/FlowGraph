@@ -32,6 +32,7 @@ export function createPanelShell(document: Document, definition: PanelSchema, ti
   body.setAttribute(WORKBENCH_ATTRIBUTE.panelBody, "");
   section.append(header, body);
 
+  // Keep all handles in the shell. CSS chooses the usable ones for the layout mode.
   for (const edge of [...DOCK_SIDES, CORNER_RESIZE_EDGE] as const) {
     const handle = element(document, "div", WORKBENCH_CLASS.panelResize);
     handle.setAttribute(WORKBENCH_ATTRIBUTE.resizeHandleEdge, edge);

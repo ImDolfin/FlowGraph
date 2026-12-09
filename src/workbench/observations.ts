@@ -40,6 +40,7 @@ export class WorkbenchObservations {
         throw new TypeError("An observation subscription must return cleanup.");
       }
 
+      // The provider may publish synchronously and retire this subscription before returning its cleanup.
       if (this.disposed || generation !== this.generation) {
         cleanup();
       } else {
@@ -76,6 +77,7 @@ export class WorkbenchObservations {
         throw new TypeError("Observation annotations must be an array.");
       }
 
+      // Advance the sequence after validation so a malformed frame cannot block a later valid one.
       this.sequence = detached.sequence;
       this.publish(detached);
     } catch (failure) {
@@ -92,11 +94,13 @@ export class WorkbenchObservations {
   }
 
   private retire(): void {
+    // Invalidate callbacks before aborting because an abort listener can call back synchronously.
     ++this.generation;
     this.controller?.abort();
     this.controller = null;
 
     const cleanup = this.cleanup;
+    // Detach cleanup before invoking provider code that might reenter the workbench.
     this.cleanup = null;
 
     try {

@@ -19,6 +19,7 @@ export function getContextEntity(context: GalleryContext): unknown {
     return context.document;
   }
 
+  // Blocks live on either kind of graph element and may be grouped under several collections.
   return [...context.document.nodes, ...context.document.connections]
     .flatMap((owner) => Object.values(owner.blocks).flat())
     .find((block) => block.id === targetId);

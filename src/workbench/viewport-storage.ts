@@ -24,6 +24,7 @@ export function restoreViewport(options: WorkbenchOptions, documentId: string): 
       return null;
     }
 
+    // Each storage key holds one document's transform, replacing the previous one on save.
     const entry = saved as { documentId: unknown; viewport: unknown };
     return entry.documentId === documentId ? parseGraphViewport(entry.viewport) : null;
   } catch {

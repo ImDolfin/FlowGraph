@@ -50,6 +50,7 @@ export class FieldView {
     ) {
       const next = this.create(model);
       if (this.scalar(model) && equalJson(previous.field, model.field)) {
+        // Reset delayed edit tracking only when the authored value changes. Option updates keep that baseline.
         syncScalar(this.control, next, !equalJson(previous.value, model.value));
       } else {
         this.control.replaceWith(next);
@@ -79,6 +80,7 @@ export class FieldView {
   }
 
   private create(model: FieldViewModel): HTMLElement {
+    // Retained event listeners read from the latest model, including reordered choices.
     const currentItems = () => this.current.items;
     return createFieldControl(this.element.ownerDocument, {
       ...model,
@@ -135,11 +137,13 @@ export class FieldViewPool {
         continue;
       }
 
+      // Copy the attributes applied by layout before swapping in the live control.
       if (placeholder.firstElementChild) {
         syncScalar(view.element, placeholder.firstElementChild as HTMLElement);
       }
 
       const moveBefore = (parent as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore;
+      // Moving between connected parents preserves native focus when the browser supports it.
       if (moveBefore && view.element.isConnected && parent.isConnected) {
         moveBefore.call(parent, view.element, placeholder);
       } else {
@@ -155,6 +159,7 @@ export class FieldViewPool {
   commit(container: HTMLElement, previousChildren: readonly ChildNode[]): void {
     this.mount(container);
 
+    // A retained view may have been a direct child in both layouts. Skip it when clearing the old children.
     const retained = new Set([...this.views.values()].map((view) => view.element));
     for (const child of previousChildren) {
       if (!retained.has(child as HTMLElement)) {
@@ -186,6 +191,7 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
 
   if (VALUE_CONTROL_TAG_NAMES.includes(current.tagName)) {
     const input = current as HTMLInputElement;
+    // Reassigning the same value can disturb the caret in a retained input.
     if (input.value !== nextValue) {
       input.value = nextValue;
     }
@@ -199,6 +205,7 @@ function syncScalar(current: HTMLElement, next: HTMLElement, resetBaseline = fal
     }
   }
 
+  // Compatible children are paired by position to keep the live nodes and their event listeners.
   for (const [index, node] of [...current.childNodes].entries()) {
     const replacement = next.childNodes[index];
     if (!replacement) {

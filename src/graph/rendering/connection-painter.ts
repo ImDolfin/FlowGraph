@@ -223,6 +223,7 @@ export class ConnectionPainter {
     elements.blockObject.style.display =
       !elements.slots.element.hidden && (isSelected || containsSelectedBlock) ? "" : CSS_VALUE.none;
 
+    // Place the panel below both endpoint cards and the link marker.
     const bodyTop = Math.max(
       midpoint.y + CONNECTION_BLOCK_PANEL.markerGap,
       sourceBounds ? sourceBounds.top + sourceBounds.height + CONNECTION_BLOCK_PANEL.cardGap : 0,
@@ -233,6 +234,7 @@ export class ConnectionPainter {
   }
 
   private fitText(element: SVGTextElement, value: string, maximumWidth: number, previous?: TextLayout): TextLayout {
+    // Round space down for a stable cache key that keeps text within the safe width.
     const width = Math.floor(maximumWidth * TEXT_WIDTH_ROUNDING_FACTOR) / TEXT_WIDTH_ROUNDING_FACTOR;
     if (previous?.value === value && previous.width === width) {
       return previous;

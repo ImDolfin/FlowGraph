@@ -44,6 +44,7 @@ export function isTextEditingTarget(target: EventTarget | null | undefined): boo
     return false;
   }
 
+  // Property checks also work for elements from another document or browser realm.
   const element = target as HTMLElement;
 
   return (
@@ -68,6 +69,7 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 
 /** Restricts a scalar to an inclusive interval. */
 export function clamp(value: number, minimum: number, maximum: number): number {
+  // If the bounds are reversed, collapse the range to the minimum instead of returning below it.
   return Math.min(Math.max(value, minimum), Math.max(minimum, maximum));
 }
 

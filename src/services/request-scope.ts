@@ -27,6 +27,7 @@ export class RequestScope<T = unknown> {
       this.requests.delete(controller);
     };
 
+    // A generation change invalidates every captured request, even if its provider ignores abort.
     return {
       context,
       signal: controller.signal,
@@ -50,6 +51,7 @@ export class RequestScope<T = unknown> {
       }
 
       const result = await load(request.signal);
+      // Providers can finish after cancellation, so check again before publishing.
       if (!request.current()) {
         return false;
       }
@@ -61,6 +63,7 @@ export class RequestScope<T = unknown> {
         throw failure;
       }
 
+      // Failures from retired requests belong to an old view and should not replace its current state.
       return false;
     } finally {
       request.retire();

@@ -27,6 +27,7 @@ export function getDockedPanelNormalizeOptions(
     return null;
   }
 
+  // Capture both edges of each axis so the snapped edge stays fixed as the panel size changes.
   return {
     anchorTop: panelResize.startTop,
     anchorBottom: panelResize.startTop + panelResize.startHeight,
@@ -87,6 +88,7 @@ function normalizeHorizontalDock(
   }
 
   if (layout.dockTo === DOCK_SIDE.bottom) {
+    // The bottom anchor is an edge coordinate. Subtract the new height to recover the top.
     return {
       left: clamp(layout.left, dockedMinLeft, dockedMaxLeft),
       top: clamp(
@@ -119,6 +121,7 @@ function normalizeVerticalDock(
   }
 
   if (layout.dockTo === DOCK_SIDE.right) {
+    // Right anchoring works from the far edge inward as the panel's width changes.
     return {
       left: clamp(
         (options?.anchorRight ?? viewportSize.width - PANEL_EDGE_MARGIN) - panelSize.width,

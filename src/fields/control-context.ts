@@ -22,6 +22,7 @@ export function fieldControlContext(document: Document, options: FieldControlOpt
 
   const button = (label: string, activate: () => void) => {
     const node = element(HTML_TAG.button);
+    // Controls can be mounted inside a host form. These buttons handle only their own action.
     node.type = INPUT_TYPE.button;
     node.textContent = label;
     node.addEventListener(DOM_EVENT.click, activate);

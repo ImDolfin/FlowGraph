@@ -122,6 +122,7 @@ export class GraphPointerInteraction {
       return;
     }
 
+    // Measure drag intent in screen pixels before coalescing events. A quick out-and-back still counts.
     if (
       this.pointerOrigin &&
       (Math.abs(event.clientX - this.pointerOrigin.x) > DRAG_MOVEMENT_THRESHOLD ||
@@ -130,6 +131,7 @@ export class GraphPointerInteraction {
       gesture.moved = true;
     }
 
+    // Only the latest coordinates survive until the frame. The threshold check above preserves drag intent.
     this.pendingPointer = event;
     this.scheduleProjection();
   }
@@ -148,6 +150,7 @@ export class GraphPointerInteraction {
 
     let point = this.workspace.surfacePoint(event.clientX, event.clientY);
     if (gesture.kind === GESTURE_KIND.marquee) {
+      // Capture keeps delivering motion outside the canvas. Keep the selection box inside it.
       point = {
         x: Math.max(0, Math.min(this.workspace.surface.clientWidth, point.x)),
         y: Math.max(0, Math.min(this.workspace.surface.clientHeight, point.y)),
@@ -194,6 +197,7 @@ export class GraphPointerInteraction {
   private projectNodes(gesture: Gesture, delta: Point): void {
     const start = gesture.positions.get(gesture.anchor!)!;
     const preferences = this.getPreferences();
+    // Snap the grabbed node in world units. Move the other nodes by that same delta to preserve their spacing.
     const movement = dragDelta(
       start,
       { x: delta.x / this.view.viewport.scale, y: delta.y / this.view.viewport.scale },
@@ -220,6 +224,7 @@ export class GraphPointerInteraction {
   }
 
   private projectConnection(gesture: Gesture, event: PointerEvent): void {
+    // The canvas owns pointer capture. Hit-test the actual location to find the port under it.
     const hit = this.workspace.hit(event.clientX, event.clientY);
     gesture.target =
       hit && closestGraphAttribute(hit, GRAPH_DOM_ATTRIBUTES.portDirection) === PORT_DIRECTION.input
@@ -276,12 +281,14 @@ export class GraphPointerInteraction {
       return;
     }
 
+    // The release may land between frames. Resolve its coordinates before committing the preview.
     this.cancelProjection();
     this.applyPointer(event);
     if (this.gesture !== gesture) {
       return;
     }
 
+    // Give the renderer the final preview before the document update so it can retain the route on commit.
     this.view.render(true);
     if (gesture.moved) {
       this.postGestureClick = gesture.pointerId;
@@ -342,6 +349,7 @@ export class GraphPointerInteraction {
       return false;
     }
 
+    // Keyboard clicks were excluded above. Older mouse click events may have no pointer ID.
     const pointerId = (event as PointerEvent).pointerId;
     const matches = pointerId === undefined || pointerId === this.postGestureClick;
     this.postGestureClick = null;

@@ -44,6 +44,7 @@ export class GalleryMetadataEditor {
     this.element.className = GALLERY_CLASS.metadataEditor;
     this.element.setAttribute(ARIA_ATTRIBUTE.label, METADATA_EDITOR_LABEL);
     this.element.setAttribute(GALLERY_CONTROL_ATTRIBUTES.metadata, "");
+    // Presets can supply pre-effect settings so removing an attribute reveals the original value.
     this.fields = target.fields.map(
       (field) =>
         createGalleryFieldDraft(
@@ -57,6 +58,7 @@ export class GalleryMetadataEditor {
   }
 
   private commit(): void {
+    // Keep invalid edits in the draft while the preview shows the last accepted schema.
     const entries = [...this.metadata, ...this.fields.flatMap((field) => field.metadata)];
     const metadataError = metadataValidationError(entries, this.catalog.attributes);
     if (metadataError !== undefined) {
@@ -64,6 +66,7 @@ export class GalleryMetadataEditor {
       return;
     }
 
+    // Check bounds after applying attributes, since separate effects can set opposite ends of a range.
     const fields = this.fields.map((field) => compileGalleryField(field, this.catalog.attributes));
     const fieldError = fieldValidationError(fields);
     if (fieldError !== undefined) {
@@ -76,6 +79,7 @@ export class GalleryMetadataEditor {
   }
 
   private render(): void {
+    // Rebuilding the editor can collapse its scroll range. Restore the position after the new controls are in place.
     const top = this.element.parentElement?.scrollTop ?? 0;
     this.element.replaceChildren();
     const heading = document.createElement(HTML_TAG.h3);
@@ -167,6 +171,7 @@ export class GalleryMetadataEditor {
           id = getUniqueGalleryFieldName(field.base.id, this.fields);
         Reflect.set(copy.base, FIELD_PROPERTY.id, id);
         Reflect.set(copy.base, FIELD_PROPERTY.label, field.base.label + COPIED_FIELD_LABEL_SUFFIX);
+        // Give the copy its own value path and redirect supported references from the old ID to the new one.
         Reflect.set(copy.base, FIELD_PROPERTY.binding, [AUTHORED_PROPERTY.values, id]);
         copy.metadata = remapGalleryMetadata(copy.metadata, new Map([[field.base.id, id]])) as MetadataEntry[];
         this.fields.push(copy);
@@ -202,6 +207,7 @@ export class GalleryMetadataEditor {
                   : VALUE_TYPE.string;
           const valueShape = type === VALUE_TYPE.array ? { type, items: { type: VALUE_TYPE.string } } : { type };
           Reflect.set(field.base, FIELD_PROPERTY.value, valueShape);
+          // Reset authored data to a value the replacement control can read.
           this.changeValue(
             field.base,
             type === VALUE_TYPE.boolean ? false : type === VALUE_TYPE.number ? 0 : type === VALUE_TYPE.array ? [] : "",
@@ -233,6 +239,7 @@ export class GalleryMetadataEditor {
     summary.textContent = "Base field settings";
     settings.append(summary);
 
+    // Include common optional settings even when the example did not declare them.
     for (const [key, initial] of Object.entries({
       required: false,
       readOnly: false,
@@ -268,6 +275,7 @@ export class GalleryMetadataEditor {
   private appendMetadataSelector(): void {
     const choice = document.createElement(HTML_TAG.select);
     choice.setAttribute(ARIA_ATTRIBUTE.label, "Edit metadata for");
+    // A field can use any ID, including one that looks like the component option.
     let componentToken: string = COMPONENT_TARGET_TOKEN;
     while (this.fields.some((field) => field.base.id === componentToken)) {
       componentToken += COMPONENT_TOKEN_SUFFIX;
@@ -334,6 +342,7 @@ export class GalleryMetadataEditor {
     legend.textContent = entry.name;
     panel.append(legend);
 
+    // Iterate the stored keys to keep parameters editable even when the catalog does not describe them.
     for (const [key, value] of Object.entries(entry.values)) {
       const parameter = definition?.parameters[key];
       panel.append(
@@ -341,6 +350,7 @@ export class GalleryMetadataEditor {
           `${entry.name} ${parameter?.label ?? humanize(key)}`,
           structuredClone(value ?? null),
           (next) => {
+            // An unset optional parameter is represented by an absent property.
             if (next === null && parameter?.type === GALLERY_PARAMETER.optional) {
               Reflect.deleteProperty(entry.values, key);
             } else {

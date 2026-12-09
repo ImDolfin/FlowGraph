@@ -12,6 +12,7 @@ export function createGalleryValueEditor(
 ): HTMLElement {
   const wrapper = document.createElement(HTML_TAG.div);
   wrapper.className = GALLERY_CLASS.metadataValue;
+  // Nullable field references use an unset choice within the list of IDs.
   if (parameter.reference === GALLERY_PARAMETER.fieldReference && parameter.nullable && !Array.isArray(value)) {
     return createReferenceEditor(wrapper, label, value, commit, parameter);
   }
@@ -84,6 +85,7 @@ function createNullableEditor(
   const content = document.createElement(HTML_TAG.div);
   const render = (current: JsonValue): void => {
     content.replaceChildren();
+    // The mode control owns nullability. Its nested editor handles the concrete value.
     if (current !== null) {
       const editor = createGalleryValueEditor(label, current, commit, {
         ...parameter,
@@ -96,6 +98,7 @@ function createNullableEditor(
   };
 
   mode.addEventListener(DOM_EVENT.change, () => {
+    // Start the newly selected type with a value its nested control can display.
     value = mode.value === VALUE_TYPE.null
       ? null
       : mode.value === VALUE_TYPE.boolean ? true : mode.value === VALUE_TYPE.number ? 0 : "";
@@ -149,6 +152,7 @@ function createArrayEditor(
           item,
           (next) => {
             (value as JsonValue[])[index] = next;
+            // The row keeps editing its local array while the caller receives a detached snapshot.
             commit(structuredClone(value));
           },
           parameter.reference === GALLERY_PARAMETER.fieldReference
@@ -159,6 +163,7 @@ function createArrayEditor(
       const remove = button("Remove item", () => {
         (value as JsonValue[]).splice(index, 1);
         commit(structuredClone(value));
+        // Rebuild rows to bind callbacks to their shifted array indices.
         render();
       });
       remove.setAttribute(ARIA_ATTRIBUTE.label, `Remove ${label} ${index + 1}`);
@@ -168,6 +173,7 @@ function createArrayEditor(
 
     wrapper.append(
       button(`Add ${label}`, () => {
+        // Copy an existing item when possible to preserve the shape of structured values.
         const sample = (value as JsonValue[])[0];
         (value as JsonValue[]).push(structuredClone(sample ?? parameter.itemDefault ?? ""));
         commit(structuredClone(value));
@@ -216,6 +222,7 @@ function createScalarEditor(
 
   input.setAttribute(ARIA_ATTRIBUTE.label, label);
   input.addEventListener(DOM_EVENT.input, () => {
+    // Keep the last committed number while the input is empty, incomplete or out of range.
     if (
       input instanceof HTMLInputElement &&
       input.type === INPUT_TYPE.number &&

@@ -55,6 +55,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 export function restoreUi(state: MutableUiState, options: WorkbenchOptions): void {
+  // Apply the caller's initial layout first, then layer on any saved preferences.
   restoreSavedUi(state, options.initialUi);
 
   if (!options.storage || !options.storageKey) {
@@ -83,6 +84,7 @@ function restoreSavedUi(state: MutableUiState, saved: unknown): void {
   if (object(saved.activeTabs)) {
     for (const [group, id] of Object.entries(saved.activeTabs)) {
       if (typeof id === "string" && state.panels.has(id)) {
+        // Group IDs are arbitrary strings. Define an own property even for names such as "__proto__".
         Object.defineProperty(state.activeTabs, group, {
           value: id,
           writable: true,
@@ -97,6 +99,7 @@ function restoreSavedUi(state: MutableUiState, saved: unknown): void {
     state.panelOrder = [
       ...new Set(saved.panelOrder.filter((id): id is string => typeof id === "string" && state.panels.has(id))),
     ];
+    // Append panels introduced by the current schema after the surviving saved order.
     state.panelOrder.push(...[...state.panels.keys()].filter((id) => !state.panelOrder.includes(id)));
   }
 
@@ -108,6 +111,7 @@ function restoreSavedUi(state: MutableUiState, saved: unknown): void {
 }
 
 function restorePanels(state: MutableUiState, panels: Record<string, unknown>): void {
+  // The current schema determines which panels exist. Saved entries only refine those panels' settings.
   for (const [id, panel] of state.panels) {
     if (!Object.hasOwn(panels, id)) {
       continue;
@@ -127,6 +131,7 @@ function restorePanels(state: MutableUiState, panels: Record<string, unknown>): 
     }
 
     const layout = entry.layout;
+    // Coordinates may be negative. Dimensions accept positive sizes, with null leaving sizing to the layout.
   for (const key of [PANEL_GEOMETRY_FIELD.left, PANEL_GEOMETRY_FIELD.top] as const) {
       if (typeof layout[key] === "number" && Number.isFinite(layout[key])) {
         panel.layout[key] = layout[key];
@@ -165,6 +170,7 @@ export function saveUi(state: MutableUiState, options: WorkbenchOptions): void {
     options.storage.setItem(
       `${UI_STORAGE_PREFIX}${options.storageKey}`,
       JSON.stringify({
+        // Compact mode is derived from the host width and recalculated on each mount.
         panels: Object.fromEntries(state.panels),
         panelOrder: state.panelOrder,
         preferences: state.preferences,

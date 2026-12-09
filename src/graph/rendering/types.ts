@@ -9,6 +9,7 @@ export interface GraphPendingConnection {
   readonly source: PortReference;
   readonly current: Point;
   readonly target?: PortReference;
+  /** Compatibility of the current target. The preview is neutral without a target. */
   readonly valid?: boolean;
   /** Existing authored steering point retained while reconnecting a link. */
   readonly position?: Point;
@@ -20,6 +21,7 @@ export interface GraphPendingConnection {
 export interface GraphRenderView {
   readonly viewport: GraphViewport;
   readonly markedNodeIds?: readonly string[];
+  /** Temporary node positions in world coordinates keyed by node ID. */
   readonly positions?: ReadonlyMap<string, Point>;
   /** Previewed link-marker positions, separate from authored document values. */
   readonly connectionPositions?: ReadonlyMap<string, Point>;

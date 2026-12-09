@@ -104,6 +104,7 @@ function badgeText(value: JsonValue | undefined, field: FieldSchema | undefined)
     return "";
   }
 
+  // Try an exact option match before treating an array value as a list of badges.
   if (field?.options?.kind === OPTION_SOURCE_KIND.static) {
     const option = field.options.items.find((item) => equalJson(item.value, value));
     if (option) {
@@ -191,10 +192,12 @@ export function fitGraphText(value: string, maximumWidth: number, measure: (valu
     return "";
   }
 
+  // Search by code point to keep surrogate pairs intact when truncating.
   const characters = Array.from(value);
   let low = 0,
     high = characters.length;
   while (low < high) {
+    // Keep the longest fitting prefix. Round up so a fitting trial advances even when one character remains.
     const middle = Math.ceil((low + high) / 2);
     if (measure(characters.slice(0, middle).join("") + TRUNCATION_ELLIPSIS) <= maximumWidth) {
       low = middle;

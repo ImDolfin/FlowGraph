@@ -64,6 +64,7 @@ function navigationCommands<C>(actions: CommandActions): readonly EditorCommand<
     {
       id: GRAPH_ACTIONS.jump,
       label: "Jump",
+      // The picker tracks available jump targets independently of the current selection.
       enabled: () => !actions.picker.disabled,
       run: () => actions.view.jump(actions.picker.value),
     },
@@ -139,6 +140,7 @@ function editingCommands<C>(actions: CommandActions): readonly EditorCommand<C>[
 function connectionCommands<C>(actions: CommandActions): readonly EditorCommand<C>[] {
   return [
     {
+      // A link with no authored marker position already uses automatic routing.
       id: GRAPH_ACTIONS.resetConnectionPosition,
       label: "Reset link position",
       enabled: () => {

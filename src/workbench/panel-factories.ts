@@ -46,6 +46,7 @@ export class BuiltinPanelFactories {
   setObservations(observations: Readonly<Record<string, JsonObject>>): void {
     this.observations = observations;
 
+    // Each observation frame replaces the previous one, including data for omitted panels.
     for (const [id, controller] of this.custom) {
       controller.setObservation(Object.hasOwn(observations, id) ? observations[id]! : {});
     }
@@ -81,6 +82,7 @@ export class BuiltinPanelFactories {
         (definition) => definition.kind === PANEL_KIND.custom,
         (body, definition, context) => this.createCustomView(body, definition, context),
       ),
+      // Keep a body available for built-in panels whose content is supplied by the host.
       builtin(
         `${PANEL_KIND.builtin}:empty`,
         () => true,

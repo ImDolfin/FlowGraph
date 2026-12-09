@@ -64,6 +64,7 @@ export class GalleryPreview {
     );
     if (viewport && viewport.scale > MAX_PREVIEW_SCALE && graph) {
       const { width, height } = this.currentWorkbench.panelBody(graph.id).getBoundingClientRect();
+      // Divide the translation relative to center by the old scale to keep the graph point under center at scale 1.
       this.currentWorkbench.setGraphViewport({
         x: width / 2 + (viewport.x - width / 2) / viewport.scale,
         y: height / 2 + (viewport.y - height / 2) / viewport.scale,
@@ -83,9 +84,11 @@ export class GalleryPreview {
     }
 
     const current = this.currentWorkbench;
+    // The first frame lets the remounted workbench lay out its panels. Fit using the resulting size on the next.
     this.fitFrame = window.requestAnimationFrame(() => {
       this.fitFrame = window.requestAnimationFrame(() => {
         this.fitFrame = 0;
+        // A newer preview may have replaced this one during the wait.
         if (this.currentWorkbench === current && !this.disposed()) {
           this.fitPreview();
         }
@@ -132,6 +135,7 @@ export class GalleryPreview {
     this.appendBuiltinPreviewContent();
     this.currentWorkbench.model.select({ targets: [this.context.target], primary: this.context.target });
     this.currentWorkbench.refresh();
+    // Bind after the initial selection and refresh, then copy the resulting state explicitly.
     this.stopSynchronize = this.currentWorkbench.on(WORKBENCH_EVENT.change, this.synchronize);
     if (this.columns) {
       this.scheduleFit();

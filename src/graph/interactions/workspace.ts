@@ -211,6 +211,7 @@ export class GraphWorkspace {
 
   /** Finds an element beneath viewport coordinates within this workspace. */
   hit(x: number, y: number): Element | null {
+    // Hit testing in the owning tree can reach controls inside a shadow root.
     const tree = this.root.getRootNode() as Document | ShadowRoot;
     const element = tree.elementFromPoint(x, y);
     return element && this.root.contains(element) ? element : null;

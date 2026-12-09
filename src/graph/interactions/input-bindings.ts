@@ -108,6 +108,7 @@ export class GraphInputBindings {
   }
 
   private wheel(event: WheelEvent): void {
+    // Leave the wheel event to a scrollable block list before applying canvas zoom.
     const scrollingBlocks = event
       .composedPath()
       .some(

@@ -91,6 +91,7 @@ export class GraphGestureActions {
       this.links.retireReconnect();
     }
 
+    // Keep the connection selected while changing its endpoints.
     if (!connectionId) {
       this.edits.select({
         targets: [{ kind: ELEMENT_KIND.node, id: port.nodeId }],
@@ -126,6 +127,7 @@ export class GraphGestureActions {
       if (!event.ctrlKey && !event.metaKey) {
         const current = this.model.snapshot;
         const ids = this.edits.authoringNodeIds();
+        // Capture the group's starting positions once so each drag frame can use the same origin.
         const positions = new Map(
           current.document.nodes.flatMap((item, index) =>
             ids.includes(item.id) ? [[item.id, nodePosition(current.document, index)] as const] : [],
@@ -155,6 +157,7 @@ export class GraphGestureActions {
     } else if (gesture.kind === GESTURE_KIND.connectionMarker && gesture.moved && gesture.anchor) {
       this.commitMarkerMove(gesture, connectionPositions);
     } else if (gesture.kind === GESTURE_KIND.nodes && gesture.anchor) {
+      // Press preserves a possible drag group. A release without a drag selects just the clicked node.
       this.edits.selectNode(gesture.anchor, false);
     } else if (gesture.kind === GESTURE_KIND.marquee) {
       this.commitMarquee(gesture);
@@ -165,6 +168,7 @@ export class GraphGestureActions {
 
   private commitNodeMove(previewPositions: Map<string, Point>): void {
     const positions = new Map(previewPositions);
+    // Clear the preview before the model update triggers a render of the authored positions.
     previewPositions.clear();
 
     this.edits.perform(positions.size > 1 ? "Move nodes" : "Move node", (draft) => {
@@ -188,6 +192,7 @@ export class GraphGestureActions {
 
   private commitMarquee(gesture: Gesture): void {
     if (gesture.moved) {
+      // The marquee is drawn in surface pixels. Compare against cards in world coordinates.
       const from = worldPoint(gesture.start, this.view.viewport),
         to = worldPoint(gesture.current, this.view.viewport);
       const area = {
@@ -202,6 +207,7 @@ export class GraphGestureActions {
           return bounds && intersects(bounds, area);
         })
         .map((node) => ({ kind: ELEMENT_KIND.node, id: node.id }));
+      // Merge with the marks captured on press. The last hit becomes the primary inspector target.
       const combined = gesture.additive
         ? [...gesture.marks.map((id) => ({ kind: ELEMENT_KIND.node, id })), ...targets]
         : targets;
@@ -239,6 +245,7 @@ export class GraphGestureActions {
       });
     } else if (gesture.moved) {
       const hit = this.workspace.hit(event.clientX, event.clientY);
+      // Empty canvas can offer node creation for a new link. Reconnection requires an existing input port.
       if (!gesture.connectionId && hit && this.renderer.surface.contains(hit) && !hit.closest(GRAPH_ENTITY_SELECTOR)) {
         this.catalog.connectedNodeMenu(gesture.source!, gesture.current);
       } else {

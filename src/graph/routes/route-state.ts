@@ -48,6 +48,7 @@ export function translateRoutedConnection(route: RoutedConnection, delta: Point)
 
   const move = (point: Point): Point => ({ x: point.x + delta.x, y: point.y + delta.y });
   let coordinate = 0;
+  // The generated M, L and C commands contain alternating absolute x and y values.
   const path = route.path.replace(SVG_COORDINATE_PATTERN, (value) => {
     const offset = coordinate++ % 2 === 0 ? delta.x : delta.y;
     return String(Number(value) + offset);
@@ -79,6 +80,7 @@ export function translateRoutedConnection(route: RoutedConnection, delta: Point)
 }
 
 function translateRouteState(route: RoutedConnection, translated: RoutedConnection, move: (point: Point) => Point): void {
+  // Move stored world positions with the painted geometry. Section indices and parameters still refer to the same shape.
   const origin = retentionOrigins.get(route);
   if (origin) {
     retentionOrigins.set(translated, { start: move(origin.start), end: move(origin.end) });

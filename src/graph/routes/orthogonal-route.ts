@@ -45,6 +45,7 @@ export function orthogonalRoute(
   const context = orthogonalContext(start, end, obstacles, sourceId, targetId, options);
   if (!context.center || !context.cards.some((card) => inside(context.center!, card))) {
     const retained = retainedOrthogonalRoute(context);
+    // Try the preferred clearance first. Keep an adapted route when replanning gives no improvement.
     for (const clearance of CLEARANCES) {
       const points = planOrthogonalGuide(orthogonalRequest(context, clearance));
       if (points) {
@@ -104,6 +105,7 @@ function orthogonalGeometry(
 ): RoutedConnection {
   const { center, radius, cards } = context;
   const contact = center ? orthogonalContact(points, center) : undefined;
+  // Straight cubics let cardinal segments use the same marker and caption machinery as splines.
   const curves = points.slice(1).map((point, index) => straightCurve(points[index], point));
   const placement = center
     ? {
@@ -145,6 +147,7 @@ function orthogonalDiskGeometry(
   radius: number,
   attachment: Point | undefined,
 ): RoutedConnection {
+  // Include the whole steering disk in the route bounds even when contact is at the rim.
   const left = Math.min(route.bounds.left, center.x - radius);
   const top = Math.min(route.bounds.top, center.y - radius);
   const right = Math.max(route.bounds.left + route.bounds.width, center.x + radius);
@@ -166,6 +169,7 @@ function orthogonalDiskGeometry(
 
 function orthogonalRequest(context: OrthogonalContext, clearance: number): OrthogonalGuideRequest {
   const { start, end, center, radius, source, target } = context;
+  // The gates extend each horizontal port rail to the outside edge of its padded card.
   const expanded = context.cards.map((card) => inflate(card, clearance));
   return {
     start,
@@ -243,6 +247,7 @@ function orthogonalFallback(context: OrthogonalContext): RoutedConnection {
   const current = orthogonalRequest(context, ROUTE_OBSTACLE_CLEARANCE);
   const { start, end, center } = context;
   const y = center?.y ?? Math.min(start.y, end.y) - OUTER_DETOUR_MARGIN;
+  // Keep the link visible and attached to its guide even when cards block every planned route.
   const points = planOrthogonalGuide({
     ...current,
     radius: 0,
@@ -271,10 +276,12 @@ function slideOrthogonalContact(input: readonly Point[], center: Point, radius: 
     return points;
   }
 
+  // Use the along-axis gap to compute how far the segment can shift across the disk.
   const reach = radius ? radius * Math.sqrt(Math.max(0, 1 - (distance / radius) ** 2)) : 0;
   const allowedLow = center[axis] - reach;
   const allowedHigh = center[axis] + reach;
 
+  // Favor the overlap with the interval between neighboring coordinates, keeping the current position when it fits.
   const preferredLow = Math.min(points[segment - 2][axis], points[segment + 1][axis]);
   const preferredHigh = Math.max(points[segment - 2][axis], points[segment + 1][axis]);
   const overlapLow = Math.max(allowedLow, preferredLow);
@@ -292,6 +299,7 @@ function slideOrthogonalContact(input: readonly Point[], center: Point, radius: 
 function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: Point): readonly Point[] | undefined {
   const adapted = points.map((point) => ({ ...point }));
   for (const axis of [ROUTE_AXIS.x, ROUTE_AXIS.y]) {
+    // Move each equal-coordinate run together to preserve its cardinal alignment.
     let first = 0;
     while (first < points.length) {
       let last = first;
@@ -301,6 +309,7 @@ function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: 
 
       const sourceAttached = first < 2;
       const targetAttached = last >= points.length - 2;
+      // A shared axis run cannot follow both ports when their translations disagree.
       if (sourceAttached && targetAttached && sourceDelta[axis] !== targetDelta[axis]) {
         return undefined;
       }
@@ -314,6 +323,7 @@ function adaptGuides(points: readonly Point[], sourceDelta: Point, targetDelta: 
     }
   }
 
+  // Reject a moved segment that flips direction. A zero-length segment can be simplified later.
   for (let index = 1; index < points.length; ++index) {
     const before = points[index - 1];
     const after = points[index];

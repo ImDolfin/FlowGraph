@@ -255,6 +255,7 @@ export class GraphNodes {
       card.element.style.transform = `translate(${position.x}px, ${position.y}px)`;
     }
 
+    // A translation keeps sizes and relative anchors intact, so move the cached geometry with the card.
     this.scene.moveLabelMask(id, position);
     if (previous) {
       const dx = position.x - previous.x,
@@ -287,6 +288,7 @@ export class GraphNodes {
         [connection.source, PORT_DIRECTION.output],
         [connection.target, PORT_DIRECTION.input],
       ] as const) {
+        // Give retained links an anchor even when their authored port is missing from the schema.
         if (endpoint.nodeId === nodeId && !ports.has(endpoint.portId)) {
           ports.set(endpoint.portId, { id: endpoint.portId, label: endpoint.portId, direction, unsupported: true });
         }
@@ -319,6 +321,7 @@ export class GraphNodes {
       const anchors = new Map<string, Point>();
       const rules = cardPorts(card);
       for (const port of rules) {
+        // Attach at the center height of the outward-facing port edge.
         const portRect = port.getBoundingClientRect();
         const x =
           port.getAttribute(GRAPH_DOM_ATTRIBUTES.portDirection) === PORT_DIRECTION.output ? portRect.right : portRect.left;
@@ -339,6 +342,7 @@ export class GraphNodes {
       return;
     }
 
+    // Keep an existing card's original bounds for route invalidation when it changes twice in one frame.
     const before = this.obstacleChanges.get(id)?.before ?? previous;
     this.obstacleChanges.set(id, { before, after: next });
     if (next) {

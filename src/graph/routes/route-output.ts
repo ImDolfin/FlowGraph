@@ -107,6 +107,7 @@ function curveMarker(
 
   const lengths = curves.map((curve) => curveLength(curve));
   const total = lengths.reduce((sum, length) => sum + length, 0);
+  // Try extra clearance first and relax it only if no sampled point fits.
   for (const margin of CAPTION_VERTICAL_MARGINS) {
     let distanceBefore = 0;
     let best: { point: Point; width: number; curve: number; t: number } | undefined;
@@ -123,7 +124,9 @@ function curveMarker(
         // Breathing room chooses the point; the normal safe box determines visible text capacity.
         const width = margin === CAPTION_VERTICAL_MARGIN ? preferredWidth : captionSpace(point, cards)!;
         const tangent = cubicTangent(curve, t);
+        // Normalize the tangent so a steep section scores the same regardless of curve speed.
         const horizontal = Math.abs(tangent.x) / (Math.hypot(tangent.x, tangent.y) || 1);
+        // Use the section's length times t as an estimate of travel within that section.
         const score =
           preferredWidth * CAPTION_SCORE_WEIGHTS.width +
           horizontal * CAPTION_SCORE_WEIGHTS.horizontal -
@@ -150,6 +153,7 @@ function retainedCurveMarker(curves: readonly RouteCubic[], cards: readonly Rect
     return undefined;
   }
 
+  // Retain the same curve parameter while the caption still clears nearby cards.
   const point = cubicPoint(curves[previous.curve], previous.t);
   const width = captionSpace(point, cards);
   return width === undefined ? undefined : { point, width, ...previous };
@@ -166,6 +170,7 @@ export function captionSpace(
   let left = point.x - GRAPH_CAPTION_MAX_WIDTH / 2;
   let right = point.x + GRAPH_CAPTION_MAX_WIDTH / 2;
   for (const card of cards) {
+    // Only cards intersecting the caption's vertical band can narrow its horizontal room.
     if (point.y <= card.top - verticalMargin || point.y >= card.bottom + verticalMargin) {
       continue;
     }
@@ -179,5 +184,6 @@ export function captionSpace(
     }
   }
 
+  // Center the caption on its marker. The tighter side limits both halves.
   return Math.max(0, Math.min(GRAPH_CAPTION_MAX_WIDTH, 2 * Math.min(point.x - left, right - point.x)));
 }

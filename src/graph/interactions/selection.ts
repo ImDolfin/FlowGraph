@@ -49,5 +49,6 @@ export function selectedNodeIds(document: EditorDocument, selection: EditorSelec
     }
   }
 
+  // Loaded connections can mention missing endpoints. Navigation needs a node it can measure.
   return [...ids].filter((id) => document.nodes.some((node) => node.id === id));
 }

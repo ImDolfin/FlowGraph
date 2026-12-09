@@ -2,6 +2,7 @@ import { GALLERY_CLASS } from "./dom-hooks.js";
 import { GALLERY_COLUMNS_HOST } from "../ui/gallery-preview.js";
 import { WORKBENCH_THEME_CSS } from "../workbench/styles.js";
 
+// Match both collapsed side regions together because their individual grid rules can overlap.
 const COLLAPSED_GALLERY_SIDES =
   `.${GALLERY_CLASS.layout}.${GALLERY_CLASS.casesCollapsed}` + `:has(> .${GALLERY_CLASS.detailsCollapsed})`;
 

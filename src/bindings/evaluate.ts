@@ -24,6 +24,7 @@ export function resolveBinding(binding: ValueBinding, context: BindingContext): 
   }
 
   if (binding.source === BINDING_SOURCE.array) {
+    // A missing item makes the whole binding unavailable; partial requests could be misleading.
     const values: JsonValue[] = [];
     for (const item of binding.items) {
       const resolved = resolveBinding(item, context);
@@ -45,6 +46,7 @@ export function resolveBinding(binding: ValueBinding, context: BindingContext): 
         return { found: false };
       }
 
+      // Define an own property even for keys such as "__proto__".
       Object.defineProperty(values, key, {
         value: resolved.value!,
         enumerable: true,
@@ -101,6 +103,7 @@ export function matchesCondition(condition: Condition | undefined, context: Bind
   }
 
   if (condition.operator === CONDITION_OPERATOR.notEquals) {
+    // A missing value cannot equal the comparison value, even when that value is null.
     return !resolved.found || !equalJson(resolved.value, condition.value);
   }
 

@@ -6,6 +6,7 @@ export function orderChildren(parent: Element, children: readonly Element[]): vo
       parent.insertBefore(child, current);
     }
 
+    // Advance from the child's final position, which may have changed after insertion.
     current = child.nextElementSibling;
   }
 }

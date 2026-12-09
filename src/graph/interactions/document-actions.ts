@@ -64,6 +64,7 @@ export class GraphDocumentActions {
 
     try {
       const selection = this.model.selection;
+      // This edit renders its own outcome, so the model subscription can skip its notification.
       this.localMutation = true;
       const outcome = this.model.transact(label, edit);
       this.localMutation = false;
@@ -161,6 +162,7 @@ export class GraphDocumentActions {
       }
     }
 
+    // Each successful paste steps farther from the copied position.
     const offset = PASTE_OFFSET_STEP * (this.pasteCount + 1);
     if (
       this.perform("Paste selection", (draft) => {

@@ -153,6 +153,7 @@ export class PanelLocalState {
     }
 
     const available = this.listRows(id).map((row) => row.key);
+    // Keep the first occurrence of each available key. Strict equality keeps strings distinct from numbers.
     const selected = keys.filter((key, index) => available.some((item) => item === key) && keys.indexOf(key) === index);
     if (equalJson(selected, this.selection[id] ?? [])) {
       return;
@@ -171,8 +172,10 @@ export class PanelLocalState {
 
   private editInputs(field: FieldSchema, value: JsonValue | undefined, remove: boolean): void {
     try {
+      // Stage the edit and dependent resets before publishing any local values.
       const state = cloneJson(this.state());
       writePath(state, field.binding, remove ? undefined : value);
+      // Reset only the inputs that declare a direct dependency on the edited field.
       for (const dependent of this.host.definition().fields) {
         if (dependent.id === field.id || !dependent.dependsOn?.includes(field.id)) {
           continue;
@@ -210,6 +213,7 @@ export class PanelLocalState {
 
     const rows: PanelRow[] = [],
       keys: (string | number)[] = [];
+    // Keep the first row for each valid key. A repeat cannot reliably identify a second selection.
     let invalid = false;
     for (const item of result.value) {
       const key = readInspectorPath(item, list.rowKey);

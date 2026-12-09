@@ -82,16 +82,19 @@ export class DocumentIndex {
       this.nodes.set(node.id, node);
     }
 
+    // Build both directional and incident lists in one pass for connection checks and deletion.
     for (const connection of document.connections) {
       this.connections.set(connection.id, connection);
       append(this.outgoingRoutes, connection.source.nodeId, connection);
       append(this.incomingRoutes, connection.target.nodeId, connection);
       append(this.incidents, connection.source.nodeId, connection);
+      // A self-connection is incident to the same node only once.
       if (connection.target.nodeId !== connection.source.nodeId) {
         append(this.incidents, connection.target.nodeId, connection);
       }
     }
 
+    // A block ID alone is not enough for moving it: retain the owner, slot and array position.
     for (const [kind, owners] of [
       [ELEMENT_KIND.node, document.nodes],
       [ELEMENT_KIND.connection, document.connections],
@@ -170,6 +173,7 @@ export class DocumentIndex {
   }
 }
 
+// Weak keys let old immutable snapshots and their indexes be collected together.
 const schemaIndexes = new WeakMap<EditorSchema, SchemaIndex>();
 const documentIndexes = new WeakMap<EditorDocument, WeakMap<EditorSchema, DocumentIndex>>();
 
@@ -193,6 +197,7 @@ export function getDocumentIndex(schema: EditorSchema, document: EditorDocument)
     return new DocumentIndex(schema, document);
   }
 
+  // The same document can be viewed with different schemas, each with different effective rules.
   let bySchema = documentIndexes.get(document);
   if (!bySchema) {
     documentIndexes.set(document, (bySchema = new WeakMap()));

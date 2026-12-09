@@ -43,7 +43,9 @@ export interface OptionItem {
   readonly label: string;
 }
 
-/** Static options or a read operation whose raw response is projected for this field. */
+/** Static options or a read operation whose raw response is projected for this field.
+ * Operation paths locate the items and each item's value and label.
+ */
 export type OptionSource =
   | { readonly kind: typeof OPTION_SOURCE_KIND.static; readonly items: readonly OptionItem[] }
   | {

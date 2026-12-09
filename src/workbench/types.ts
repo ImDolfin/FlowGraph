@@ -127,6 +127,7 @@ export interface WorkbenchUiSnapshot {
   readonly panels: Readonly<Record<string, WorkbenchPanelState>>;
   readonly panelOrder: readonly string[];
   readonly preferences: WorkbenchPreferences;
+  /** Layout mode measured from the current host width. */
   readonly compact: boolean;
   readonly toolbarCollapsed: boolean;
   /** Active panel ID for each schema-declared tab group. */

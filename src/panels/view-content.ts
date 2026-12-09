@@ -75,6 +75,7 @@ export class PanelContent {
     generation: number,
   ): HTMLTableRowElement {
     const tr = this.dom.element(HTML_TAG.tr);
+    // Encode the key with its type so numeric and string keys remain distinct during focus restoration.
     tr.setAttribute(PANEL_ATTRIBUTES.rowKey, JSON.stringify(row.key));
     if (list.selectable !== false) {
       const choice = this.dom.element(HTML_TAG.input);
@@ -87,6 +88,7 @@ export class PanelContent {
           return;
         }
 
+        // Read the latest selection before changing this row so other selected rows are preserved.
         const keys = Object.hasOwn(this.runtime.snapshot.state.selection, list.id)
           ? this.runtime.snapshot.state.selection[list.id]!
           : [];

@@ -48,6 +48,7 @@ export function towards(start: Point, end: Point, amount: number): Point {
     return { ...start };
   }
 
+  // Normalize the endpoint difference so the requested amount is measured in world units.
   return { x: start.x + ((end.x - start.x) / length) * amount, y: start.y + ((end.y - start.y) / length) * amount };
 }
 
@@ -63,6 +64,8 @@ export function pointLineDistance(point: Point, start: Point, end: Point): numbe
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const square = dx * dx + dy * dy;
+  // The dot product divided by squared length gives the projected fraction along the segment.
+  // Clamp it so a point past either end measures to that endpoint.
   const t = square ? Math.min(1, Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / square)) : 0;
   return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy);
 }

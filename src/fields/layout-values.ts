@@ -31,6 +31,7 @@ export function readFiniteNumber(value: unknown): number {
 
 /** Normalize Title Alignment. */
 export function normalizeTitleAlignment(value: unknown): TextAlignment {
+  // Accept the authored alignment alias and return its CSS spelling.
   switch (String(value ?? "").toLowerCase()) {
     case "centered":
     case TEXT_ALIGNMENT.center:

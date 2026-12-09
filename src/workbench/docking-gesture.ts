@@ -104,6 +104,7 @@ export class DockingGesture {
 
     const rootRect = this.host.root.getBoundingClientRect(),
       rect = section.getBoundingClientRect();
+    // Store layout coordinates relative to the workbench and keep the starting state for cancellation.
     this.gesture = {
       kind: edge ? GESTURE_KIND.resize : GESTURE_KIND.drag,
       id,
@@ -146,6 +147,7 @@ export class DockingGesture {
     }
 
     const layout = this.host.ui().panels.get(gesture.id)!.layout;
+    // Keep the measured rectangle when a docked panel starts floating under the pointer.
     if (!gesture.moved) {
       gesture.moved = true;
       const side = layout.dockTo;
@@ -153,6 +155,7 @@ export class DockingGesture {
       layout.autoPosition = false;
       layout.width = gesture.rect.width;
       layout.height = gesture.rect.height;
+      // Removing a slot invalidates the strip's previous proportions.
       for (const panel of this.host.ui().panels.values()) {
         if (panel.layout.dockTo === side) {
           panel.layout.dockSpan = null;
@@ -160,6 +163,7 @@ export class DockingGesture {
       }
     }
 
+    // Add total pointer travel to the starting rectangle to preserve where the header was grabbed.
     layout.left = gesture.rect.left + event.clientX - gesture.start.x;
     layout.top = gesture.rect.top + event.clientY - gesture.start.y;
 
@@ -172,6 +176,7 @@ export class DockingGesture {
     const rootRect = this.host.root.getBoundingClientRect();
     const point = { x: event.clientX - rootRect.left, y: event.clientY - rootRect.top };
     const graph = this.host.geometry().graphRect;
+    // Center on the remaining graph area, which can move as docks change.
     const left = graph.left + (graph.width - DOCK_COMPASS_SIZE) / 2,
       top = graph.top + (graph.height - DOCK_COMPASS_SIZE) / 2;
     this.host.compass.style.left = `${left}px`;
@@ -210,6 +215,7 @@ export class DockingGesture {
       const vertical = drop.dockTo === DOCK_SIDE.left || drop.dockTo === DOCK_SIDE.right;
       const rect = { ...target };
 
+      // Insertion previews use half the target slot. Edge previews hug the chosen side of the graph.
       if (drop.kind === PANEL_DROP_KIND.panel) {
         if (vertical) {
           rect.height /= 2;
@@ -262,6 +268,7 @@ export class DockingGesture {
     if (isDockSpanResizeEdge(side, edge)) {
       const result = resolveSharedDockResize(gesture.docked, gesture.id, edge, dx, dy, limits);
       if (result) {
+        // Seed every slot from its starting size. The layout uses custom spans only when the strip has a full set.
         for (const panel of gesture.docked) {
           if (panel.dockTo === layout.dockTo) {
             this.host.ui().panels.get(panel.panelKey)!.layout.dockSpan = panel.rect[result.dimension];
@@ -274,6 +281,7 @@ export class DockingGesture {
       }
     } else {
       const dimension = getDockThicknessDimension(side);
+      // Dragging a leading edge toward the origin increases thickness.
       const delta = edge === DOCK_SIDE.left ? -dx : edge === DOCK_SIDE.right ? dx : edge === DOCK_SIDE.top ? -dy : dy;
       const requested = gesture.rect[dimension] + delta;
       const result = resolveDockThicknessResize(gesture.docked, side, requested, limits);
@@ -296,6 +304,7 @@ export class DockingGesture {
     });
 
     Object.assign(layout, changes);
+    // In a viewport smaller than the resize minimum, the viewport size takes precedence.
     layout.width = clamp(
       layout.width ?? gesture.rect.width,
       Math.min(PANEL_RESIZE_MINIMUM.width, this.host.root.clientWidth),
@@ -323,6 +332,7 @@ export class DockingGesture {
     if (gesture.kind === GESTURE_KIND.drag && gesture.moved && gesture.drop) {
       const source = gesture.before.panels[gesture.id].layout;
       if (gesture.drop.kind === PANEL_DROP_KIND.panel && source.dockTo === gesture.drop.dockTo) {
+        // Use the original dock slots for same-strip reordering. The drag temporarily removed one of them.
         this.host.ui().panelOrder = [...gesture.before.panelOrder];
         this.host.ui().panels.get(gesture.id)!.layout.dockTo = source.dockTo;
         this.host.geometry().panels = gesture.docked;

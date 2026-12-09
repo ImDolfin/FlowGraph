@@ -33,12 +33,16 @@ export function clampedSpline(knots: readonly Point[], terminalSpeed: number, co
     return [straightCurve(knots[0], knots[0])];
   }
 
+  // Square-root chord spacing keeps long runs from dominating short turns.
+  // A 100-unit chord gets five times the interval of a 4-unit chord.
   const intervals = knots
     .slice(1)
     .map((point, index) => Math.sqrt(Math.max(SPLINE_INTERVAL_DISTANCE_FLOOR, euclidean(knots[index], point))));
   const derivatives = splineTerminalDerivatives(knots, intervals, terminalSpeed, compactAutomatic);
   solveSplineInterior(knots, intervals, derivatives);
 
+  // A cubic's endpoint derivative is three times its handle vector in local segment time.
+  // Multiply by the knot interval to convert the shared spline derivative to that segment's time.
   const curves = knots.slice(1).map((end, index) => ({
     start: knots[index],
     control1: {
@@ -70,6 +74,7 @@ function splineTerminalDerivatives(
   const last = knots.length - 1;
   const horizontal = knots[last].x - knots[0].x;
   const vertical = Math.abs(knots[last].y - knots[0].y);
+  // Shorten the handles of a direct automatic curve when most of the separation is vertical.
   const { compactDistanceRatio, compactVerticalRatio, compactVerticalLimit, minimum, distanceRatio } = SPLINE_ENDPOINT_REACH;
   const compactReach =
     compactAutomatic && knots.length === 2
@@ -93,9 +98,11 @@ function solveSplineInterior(knots: readonly Point[], intervals: readonly number
   const diagonal = new Array<number>(knots.length).fill(0);
   const upper = new Array<number>(knots.length).fill(0);
   const values = knots.map(() => ({ x: 0, y: 0 }));
+  // Match second derivatives at each knot. Each equation involves only the neighboring three derivatives.
   for (let index = 1; index < last; ++index) {
     const before = intervals[index - 1];
     const after = intervals[index];
+    // A shorter adjacent interval gets more influence on the tangent at their shared knot.
     const beforeWeight = before / (before + after);
     const afterWeight = after / (before + after);
     const lower = afterWeight / 2;
@@ -112,8 +119,10 @@ function solveSplineInterior(knots: readonly Point[], intervals: readonly number
           beforeWeight * ((knots[index + 1].y - knots[index].y) / after)),
     };
     if (index === 1) {
+      // The first derivative is already fixed. Its vertical component is zero.
       values[index].x -= lower * derivatives[0].x;
     } else {
+      // Eliminate the preceding derivative using the row already reduced in the last iteration.
       const factor = lower / diagonal[index - 1];
       diagonal[index] -= factor * upper[index - 1];
       values[index].x -= factor * values[index - 1].x;
@@ -121,6 +130,7 @@ function solveSplineInterior(knots: readonly Point[], intervals: readonly number
     }
   }
 
+  // Back-substitute the interior derivatives after eliminating the lower diagonal.
   for (let index = last - 1; index > 0; --index) {
     derivatives[index] = {
       x: (values[index].x - upper[index] * derivatives[index + 1].x) / diagonal[index],
@@ -152,6 +162,7 @@ export function reasonableSpline(curves: readonly RouteCubic[], knots: readonly 
 
   for (const [index, curve] of curves.entries()) {
     if (index > 0) {
+      // A collapsed handle leaves no usable tangent at the join and can produce a cusp.
       const before = curves[index - 1];
       const scale = Math.min(euclidean(before.start, before.end), euclidean(curve.start, curve.end));
       if (
@@ -178,6 +189,7 @@ export function reasonableSpline(curves: readonly RouteCubic[], knots: readonly 
       return false;
     }
 
+    // Neighboring cubics share a knot. Keep one sample there to avoid a zero-length segment.
     samples.push(...points.slice(samples.length ? 1 : 0));
   }
 
@@ -188,6 +200,7 @@ function splineCrossesItself(samples: readonly Point[]): boolean {
   for (let first = 1; first < samples.length; ++first) {
     const a = samples[first - 1];
     const b = samples[first];
+    // Adjacent segments share a sample, so skip them when testing for intersections.
     for (let second = first + 2; second < samples.length; ++second) {
       const c = samples[second - 1];
       const d = samples[second];
@@ -200,6 +213,7 @@ function splineCrossesItself(samples: readonly Point[]): boolean {
         continue;
       }
 
+      // A strict crossing puts the endpoints of each segment on opposite sides of the other line.
       const cross = (start: Point, end: Point, point: Point): number =>
         (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x);
       const opposite = (one: number, two: number): boolean =>

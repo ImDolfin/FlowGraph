@@ -66,6 +66,7 @@ function appendNumericSlider(context: ControlContext, input: HTMLInputElement, s
     slider.step = input.step;
     slider.value = input.value;
     slider.setAttribute(ARIA_ATTRIBUTE.label, `${field.label} slider`);
+    // Mirror the drag in the number input and commit when the slider fires change.
     slider.addEventListener(DOM_EVENT.input, () => {
       input.value = slider.value;
     });
@@ -86,6 +87,7 @@ function appendNumericProgress(context: ControlContext, wrapper: HTMLElement): v
     meter.setAttribute(ARIA_ATTRIBUTE.valueNow, String(value ?? progress.minimum));
     const fill = element(HTML_TAG.div, FIELD_CLASSES.progressFill);
     const amount = typeof value === "number" ? value : progress.minimum;
+    // Measure from the declared minimum and clamp the fill to the track for out-of-range authored values.
     const percent = Math.min(
       PERCENT_PER_UNIT,
       Math.max(0, ((amount - progress.minimum) / (progress.maximum - progress.minimum)) * PERCENT_PER_UNIT),
@@ -97,6 +99,7 @@ function appendNumericProgress(context: ControlContext, wrapper: HTMLElement): v
 
     meter.style.height = `${progress.height}px`;
     meter.classList.toggle(FIELD_CLASSES.progressSegmented, progress.segmented);
+    // Start with roughly one segment per unit and cap the count to keep wide ranges readable.
     const segments = Math.min(MAX_PROGRESS_SEGMENTS, Math.max(1, Math.round(progress.maximum - progress.minimum)));
     meter.style.setProperty(FIELD_STYLE_PROPERTY.progressSegmentSize, `${PERCENT_PER_UNIT / segments}%`);
     meter.append(fill);

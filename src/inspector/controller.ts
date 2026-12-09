@@ -102,6 +102,7 @@ export class InspectorController {
         return;
       }
 
+      // Coalesce model changes and let any synchronous render reach the newest snapshot first.
       this.refreshQueued = true;
       queueMicrotask(() => {
         this.refreshQueued = false;
@@ -125,6 +126,7 @@ export class InspectorController {
     const focused = this.focus.capture();
     const scroll = this.body.scrollTop;
     this.blocks.begin();
+    // Capture the current disclosure state before the old elements are removed.
     for (const details of this.body.querySelectorAll<HTMLDetailsElement>(FIELD_SELECTORS.foldout)) {
       this.foldouts.set(details.getAttribute(FIELD_ATTRIBUTES.group)!, details.open);
     }
@@ -143,6 +145,7 @@ export class InspectorController {
     this.appendFieldCard(state, fields, elements);
     this.appendTargetDetails(state);
 
+    // Move nested inspectors into their new parents before retiring the old cards.
     this.blocks.reconcileChildren();
     this.fieldViews.commit(this.body, previousChildren);
     resizeMultilineControls(this.body);
@@ -199,6 +202,7 @@ export class InspectorController {
       card.append(summary);
 
       if (identity) {
+        // The summary already shows this value. Keep editable or broken fields visible for interaction and feedback.
         for (const field of resolved.fields) {
           if (
             (field.readOnly || hasMetadata(field, METADATA_NAMES.ReadOnly)) &&
@@ -256,6 +260,7 @@ export class InspectorController {
         ? { ...source, fields: this.options.fields.flatMap((id) => source.fields.filter((field) => field.id === id)) }
         : source;
 
+    // Option requests are scoped to the inspected entity as well as the graph selection.
     const contextKey = JSON.stringify([snapshot.changeId, snapshot.selection, resolved.target]);
     if (contextKey !== this.contextKey || snapshot.schema !== this.contextSchema) {
       this.loader.retire();
@@ -336,6 +341,7 @@ export class InspectorController {
       return false;
     }
 
+    // The model can advance while its queued refresh is still pending.
     const current = this.model.snapshot;
     return current.changeId === snapshot.changeId && equalJson(current.selection, snapshot.selection);
   }
@@ -347,6 +353,7 @@ export class InspectorController {
     const ownedFocus = Boolean(active && this.body.contains(active));
 
     this.options.onChange();
+    // The host can render synchronously from onChange. Refresh only if that did not already happen.
     if (!this.disposed && generation === this.generation) {
       this.refresh();
     }

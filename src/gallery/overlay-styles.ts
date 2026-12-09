@@ -1,5 +1,6 @@
 import { GALLERY_CLASS } from "./dom-hooks.js";
 
+// The column layout builds on these base rules and overrides them in a separate stylesheet.
 /** Base gallery and overlay presentation. */
 export const GALLERY_OVERLAY_CSS = `
 :host {

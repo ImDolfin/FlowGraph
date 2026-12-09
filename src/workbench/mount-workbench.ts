@@ -115,6 +115,7 @@ class MountedWorkbench implements Workbench {
   }
 
   private createContent(options: WorkbenchOptions): WorkbenchContent {
+    // These callbacks read shell and UI state later, once mounted views need it.
     return new WorkbenchContent(
       this.model,
       this.options,
@@ -203,6 +204,7 @@ class MountedWorkbench implements Workbench {
       return;
     }
 
+    // Remember any schema change in this batch, even when later notifications concern document data.
     this.schemaUpdate ||= schemaChanged;
     if (this.pendingModelUpdate) {
       return;
@@ -210,6 +212,7 @@ class MountedWorkbench implements Workbench {
 
     this.pendingModelUpdate = true;
     this.window.queueMicrotask(() => {
+      // Clear the queued flag before refreshing so changes emitted during refresh can schedule the next batch.
       this.pendingModelUpdate = false;
       if (this.disposed) {
         return;
@@ -382,6 +385,7 @@ class MountedWorkbench implements Workbench {
     this.syncContent();
     this.layout.render();
 
+    // Persist after layout has applied shared tab geometry and initialized floating positions.
     saveUi(this.ui, this.options);
     this.events.emit(WORKBENCH_EVENT.ui, this.uiSnapshot);
     this.commands.invalidate();

@@ -47,9 +47,11 @@ export function combineGalleryPreset(
     (field) =>
       createGalleryFieldDraft(field, context.baseFields?.find((base) => base.id === field.id) ?? field) as EditableGalleryField,
   );
+  // Save the old paths before assigning new ones. Operation requests still refer to the old paths.
   const bindings = new Map(incoming.map((field) => [field, structuredClone(field.base.binding)]));
   const names = new Map<string, string>();
 
+  // Claim all destination names first. A field may reference another field farther down the import.
   for (const field of incoming) {
     const id = getUniqueGalleryFieldName(field.base.id, fields);
     names.set(field.base.id, id);
@@ -64,6 +66,7 @@ export function combineGalleryPreset(
   }
 
   mergeOperations(destination, context);
+  // The destination keeps its graph display settings when another example is added.
   metadata.push(
     ...remapGalleryMetadata(target.metadata ?? [], names).filter((entry) => entry.name !== METADATA_NAMES.GraphDisplay),
   );
@@ -74,6 +77,7 @@ function groupRemapper(
   fields: readonly EditableGalleryField[],
   incoming: readonly EditableGalleryField[],
 ): (path: string) => string {
+  // Existing roots can appear in the base group or in an attribute that supplies a group ID.
   const groups = new Map<string, string>(),
     occupied = new Set(
       fields
@@ -82,6 +86,7 @@ function groupRemapper(
         .map((value) => value.split(METADATA_GROUP_PATH_SEPARATOR)[0])
         .filter(Boolean),
     );
+  // Rename the root once per import and keep the nested group structure intact.
   const remapGroup = (path: string): string => {
     const [root, ...tail] = path.split(METADATA_GROUP_PATH_SEPARATOR);
     if (!root) {
@@ -144,12 +149,14 @@ function importField(
     );
   }
 
+  // Read the example value using the original schema. The imported draft already points at its new location.
   const source = target.fields.find((source) => source.id === oldId)!;
   const entity = getContextEntity(context);
   changeValue(field.base, getGalleryPath(entity, source.binding) ?? null);
 }
 
 function mergeOperations(destination: GalleryContext, context: GalleryContext): void {
+  // A shared ID can reuse an identical declaration. Different declarations would give existing fields new behavior.
   const operations = new Map(destination.schema.operations.map((operation) => [operation.id, operation]));
   for (const operation of context.schema.operations) {
     const previous = operations.get(operation.id);
@@ -172,6 +179,7 @@ function remapRequest(
   fields: readonly EditableGalleryField[],
   original: ReadonlyMap<EditableGalleryField, JsonPath>,
 ): ValueBinding {
+  // Rewrite only target references, descending through request containers to reach nested references.
   if (binding.source === BINDING_SOURCE.literal) {
     return structuredClone(binding);
   }
@@ -202,6 +210,7 @@ function remapTargetRequest(
   original: ReadonlyMap<EditableGalleryField, JsonPath>,
 ): ValueBinding {
   const equal = (a: JsonPath, b: JsonPath): boolean => a.length === b.length && a.every((value, index) => value === b[index]);
+  // Replace a moved field's path prefix and preserve the suffix that selects data inside the field.
   for (const field of fields) {
     const path = original.get(field)!;
     if (binding.path.length >= path.length && equal(binding.path.slice(0, path.length), path)) {
@@ -209,6 +218,7 @@ function remapTargetRequest(
     }
   }
 
+  // A reference to the old parent has no single new path. Rebuild its direct children under their original keys.
   const children = fields.filter((field) => {
     const path = original.get(field)!;
     return path.length === binding.path.length + 1 && equal(path.slice(0, -1), binding.path);

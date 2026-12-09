@@ -108,6 +108,7 @@ export class WorkbenchContent {
       (id) => ui.panels.get(id)!.visible && panels.activePanel(id) === id,
     );
 
+    // Use the inspector's rendered title when its selected entity supplies one.
     for (const panel of panels.values()) {
       if (panel.definition.kind === PANEL_KIND.builtin && panel.definition.role === PANEL_ROLE.inspector) {
         panel.header.querySelector(HTML_TAG.h2)!.textContent =

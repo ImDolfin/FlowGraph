@@ -72,5 +72,6 @@ export interface RoutedConnection {
 export interface Rect extends RouteObstacle {
   readonly right: number;
   readonly bottom: number;
+  /** Padding already included in the rectangle's edges. */
   readonly clearance: number;
 }

@@ -79,7 +79,9 @@ export interface EditProposal {
   readonly selection: EditorSelection;
 }
 
-/** A synchronous policy decision. Accepted schema updates carry effective rules atomically. */
+/** A synchronous policy decision. Accepted schema updates carry effective rules atomically.
+ * Rejection leaves the document unchanged and returns diagnostics to the caller.
+ */
 export type EditDecision =
   | {
       readonly kind: typeof EDIT_POLICY_DECISION.accept;

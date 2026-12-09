@@ -30,6 +30,7 @@ export interface FocusSnapshot {
   readonly field?: string;
   readonly action?: string;
   readonly list?: string;
+  /** Serialized key retains the distinction between string and numeric row IDs. */
   readonly row?: string;
   readonly index: number;
   readonly start: number | null;

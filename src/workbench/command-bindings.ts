@@ -65,6 +65,7 @@ export function registerWorkbenchCommands(commands: CommandRegistry<Workbench>):
     },
   });
 
+  // Resolve the graph when the command runs. A schema update can replace its controller.
   for (const [id, label, action] of GRAPH_COMMAND_BINDINGS) {
     commands.register({
       id,

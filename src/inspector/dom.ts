@@ -15,6 +15,7 @@ export class InspectorDom {
   /** Creates an inspector button with an explicit activation handler. */
   button(label: string, activate: () => void): HTMLButtonElement {
     const button = this.element(HTML_TAG.button);
+    // An inspector embedded in a form must keep its actions from submitting that form.
     button.type = INPUT_TYPE.button;
     button.textContent = label;
     button.addEventListener(DOM_EVENT.click, activate);

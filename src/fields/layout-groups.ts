@@ -44,6 +44,7 @@ function configureFoldout(
   summary.textContent = item.label;
   details.append(summary);
   details.addEventListener(DOM_EVENT.toggle, () => {
+    // Ignore toggle events from retired layouts to preserve the current disclosure state.
     if (!details.isConnected) {
       return;
     }
@@ -75,13 +76,16 @@ function configureToggle(
   );
   const controller =
     controllerItem?.kind === FIELD_LAYOUT_KIND.field ? options.elements.get(controllerItem.field.id) : undefined;
+  // Reuse a direct child controller in the header. Other bindings need a checkbox of their own.
   if (controller && field?.control === FIELD_CONTROL.boolean) {
     appendToggleController(context, group, item, disabled, field, controller);
+    // Exclude the controller from the body; mounting it again would move it out of the header.
     members = item.items.filter((child) => child !== controllerItem);
   } else {
     appendToggleFallback(context, group, item, disabled, field, binding, value);
   }
 
+  // Only the group members depend on the toggle value.
   childDisabled ||= !value;
   return { members, childDisabled };
 }
@@ -171,6 +175,7 @@ function appendToggleFallback(
     input = element(HTML_TAG.input);
   input.type = INPUT_TYPE.checkbox;
   input.checked = value;
+  // The fallback still follows the controller field's permissions, including its visibility.
   input.disabled =
     disabled ||
     Boolean(binding.error) ||

@@ -86,6 +86,7 @@ export class GraphCatalog {
     const orders: Record<CatalogGroupKey, HTMLElement[]> = { nodes: nodeOrder, actions: [], effects: [] };
     this.refreshBlocks(snapshot, blockTypes, owner, slots, orders);
 
+    // A filtered view only needs headings when multiple groups are visible.
     const showGroupTitles =
       (filter.nodes === undefined && filter.blocks === undefined) ||
       Object.values(orders).filter((order) => order.length > 0).length > 1;
@@ -163,6 +164,7 @@ export class GraphCatalog {
         owner && slots
           ? slots.filter((slot) => canCreateBlock(snapshot.schema, snapshot.document, owner!, slot.id, definition.type))
           : [];
+      // Keep unavailable definitions visible as a single disabled entry.
       const entries = destinations.length ? destinations : [undefined];
       for (const slot of entries) {
         const { key, button } = this.updateBlockButton(definition, owner, slot, this.groups[group].body);

@@ -37,6 +37,7 @@ function permission(
   edit: (draft: DocumentDraft) => void,
   check?: (candidate: EditorDocument) => void,
 ): PermissionResult {
+  // Temporary IDs let the same draft checks run without consuming application IDs.
   const occupied = new Set(allElements(document).map((element) => element.id));
   let next = 0;
   const draft = new DocumentDraft(schema, document, { targets: [] }, (kind) => {
@@ -53,6 +54,7 @@ function permission(
     edit(draft);
     const candidate = draft.finish();
     checkState(schema, candidate.document);
+    // Run the same structural checks as a real edit against the original and proposed graphs.
     checkEdits(document, candidate.document, schema, candidate.preserved);
     check?.(candidate.document);
     return { ok: true };
@@ -126,6 +128,7 @@ export function getCompatibleNodeInputs(
     return [];
   }
 
+  // Test each input with both edits together, including node and port limits.
   return definition.rules.ports.filter(
     (port) =>
       port.direction === PORT_DIRECTION.input &&

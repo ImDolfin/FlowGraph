@@ -56,5 +56,6 @@ export interface InspectorRenderState {
   readonly resolved: ResolvedTarget;
   readonly generation: number;
   readonly context: BindingContext;
+  /** Provider-facing model identity captured before asynchronous work starts. */
   readonly requestContext: RequestContext;
 }

@@ -50,6 +50,7 @@ export const WORKBENCH_ATTRIBUTE = Object.freeze({
   panelTab: "data-panel-tab",
   panelToggle: "data-panel-toggle",
   preference: "data-preference",
+  // Pointer delegation and CSS use separate hooks on each resize handle.
   resizeEdge: "data-resize-edge",
   resizeHandleEdge: "data-edge",
 } as const);

@@ -6,8 +6,11 @@ export type GraphConnectionStyle = (typeof GRAPH_CONNECTION_STYLE)[keyof typeof 
 
 /** Instance canvas transform; authored coordinates remain independent of pan and zoom. */
 export interface GraphViewport {
+  /** Horizontal translation in surface pixels, applied after scaling world coordinates. */
   readonly x: number;
+  /** Vertical translation in surface pixels, applied after scaling world coordinates. */
   readonly y: number;
+  /** Surface pixels per world unit. */
   readonly scale: number;
 }
 

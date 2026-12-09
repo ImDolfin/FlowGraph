@@ -22,6 +22,7 @@ export function createStringListControl(context: ControlContext): HTMLElement {
     input.value = displayValue(item);
     input.setAttribute(ARIA_ATTRIBUTE.label, `${field.label} item ${index + 1}`);
     bindCommit(input, field, () => {
+      // Only the edited row becomes a string. Other rows retain their authored types.
       const next = [...values];
       next[index] = input.value;
       commit(next);
@@ -68,6 +69,7 @@ export function createStringMapControl(context: ControlContext): HTMLElement {
       const next = copy();
       let key = NEW_MAP_KEY,
         index = FIRST_DUPLICATE_KEY_SUFFIX;
+      // Probe for a free own key before inserting to preserve every existing entry.
       while (Object.hasOwn(next, key)) {
         key = `${NEW_MAP_KEY}${index++}`;
       }
@@ -135,6 +137,7 @@ function renameStringMapKey(
 
   const next = copy();
   delete next[key];
+  // Keep keys such as __proto__ as data properties when renaming entries.
   Object.defineProperty(next, name.value, { value: item, enumerable: true, configurable: true, writable: true });
   commit(next);
 }

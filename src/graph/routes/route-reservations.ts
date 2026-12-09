@@ -38,6 +38,7 @@ interface ReservedSegment {
 }
 
 function reservation(route: RoutedConnection): Reservation {
+  // Only planner-owned routes can reuse geometry cached by object identity.
   const cached = ownedRoutes.has(route) ? reservationCache.get(route) : undefined;
   if (cached) {
     return cached;
@@ -48,6 +49,7 @@ function reservation(route: RoutedConnection): Reservation {
     : route.points;
   const { maximumSamplesPerSegment, sampleSpacing, corridorRadius } = ROUTE_RESERVATION;
   const sampled: Point[] = [];
+  // Split long flat sections too, so one midpoint cannot represent an entire long shared run.
   for (let index = 1; index < points.length; ++index) {
     const count = Math.min(
       maximumSamplesPerSegment,
@@ -118,6 +120,7 @@ export function overlapLength(route: RoutedConnection, occupied: readonly Routed
   for (const segment of own.segments) {
     const { start, end, length } = segment;
     const middle = interpolate(start, end, 0.5);
+    // Links may share a port approach. Only count overlap away from the endpoints.
     if (
       !length ||
       euclidean(middle, route.points[0]) < endpointGap ||
@@ -130,6 +133,7 @@ export function overlapLength(route: RoutedConnection, occupied: readonly Routed
     if (shared) {
       run += length;
     } else {
+      // Charge sustained overlap and ignore isolated near passes.
       if (run >= minimumOverlap) {
         overlap += run;
       }
@@ -151,6 +155,7 @@ function sharesCorridor(segment: ReservedSegment, otherSegment: ReservedSegment,
     return false;
   }
 
+  // The absolute dot product treats parallel routes in either travel direction as sharing the corridor.
   const parallel = Math.abs(segment.direction.x * otherSegment.direction.x + segment.direction.y * otherSegment.direction.y);
   return (
     parallel > ROUTE_RESERVATION.parallelThreshold &&

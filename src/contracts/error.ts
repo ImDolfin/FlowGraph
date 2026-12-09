@@ -55,7 +55,9 @@ export class FlowGraphError extends TypeError {
   }
 }
 
-/** A permission result that can explain disabled operations without throwing. */
+/** A permission result that can explain disabled operations without throwing.
+ * A denied result carries the same code and message used by edit checks.
+ */
 export type PermissionResult =
   | { readonly ok: true }
   | {

@@ -63,6 +63,7 @@ export class InspectorEdits {
     }
 
     try {
+      // Keep the edit and its dependent resets together in one undo step.
       const outcome = this.model.transact(`Edit ${field.label}`, (draft) => {
         draft.set(target.target, field.binding, value);
         for (const dependent of target.fields) {

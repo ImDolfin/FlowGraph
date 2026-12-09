@@ -27,7 +27,9 @@ export const VALUE_TYPE = Object.freeze({
   union: "union",
 } as const);
 
-/** A finite description of JSON data, without executable validators or expressions. */
+/** A finite description of JSON data, without executable validators or expressions.
+ * Union shapes accept a value matching any one of their alternatives.
+ */
 export type ValueShape =
   | { readonly type: typeof VALUE_TYPE.any | typeof VALUE_TYPE.null | typeof VALUE_TYPE.boolean }
   | {

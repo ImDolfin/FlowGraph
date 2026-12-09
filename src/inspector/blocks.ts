@@ -188,6 +188,7 @@ export class InspectorBlocks {
     this.usedChildren.add(id);
     const previous = this.children.get(id);
     if (previous) {
+      // The placeholder marks the new position of the existing nested inspector.
       content.setAttribute(FIELD_ATTRIBUTES.childPlaceholder, id);
       previous.controller.refresh();
       return;

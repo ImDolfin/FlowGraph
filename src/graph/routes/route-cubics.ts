@@ -17,6 +17,7 @@ export function straightSection(curve: RouteCubic): boolean {
   const dx = curve.end.x - curve.start.x;
   const dy = curve.end.y - curve.start.y;
   const { squaredLengthFloor, ratio } = STRAIGHT_SECTION_TOLERANCE;
+  // The cross products measure line alignment. Scale their tolerance with the squared chord length.
   const tolerance = Math.max(squaredLengthFloor, dx * dx + dy * dy) * ratio;
   return (
     Math.abs(dx * (curve.control1.y - curve.start.y) - dy * (curve.control1.x - curve.start.x)) <= tolerance &&
@@ -32,6 +33,7 @@ export function curveLength(curve: RouteCubic): number {
 
 /** Subdivides a cubic into points within the configured flatness tolerance. */
 export function flattenCurve(curve: RouteCubic, depth = 0): Point[] | undefined {
+  // A cubic stays within the convex hull of its controls. A thin hull can use a single chord.
   const flatness = Math.max(
     pointLineDistance(curve.control1, curve.start, curve.end),
     pointLineDistance(curve.control2, curve.start, curve.end),
@@ -44,6 +46,7 @@ export function flattenCurve(curve: RouteCubic, depth = 0): Point[] | undefined 
     return undefined;
   }
 
+  // Split at the midpoint with de Casteljau subdivision to preserve the original curve.
   const a = interpolate(curve.start, curve.control1, 0.5);
   const b = interpolate(curve.control1, curve.control2, 0.5);
   const c = interpolate(curve.control2, curve.end, 0.5);
@@ -75,6 +78,7 @@ export function cubicPoint(curve: RouteCubic, t: number): Point {
 
 /** Evaluates the tangent vector at the supplied cubic parameter. */
 export function cubicTangent(curve: RouteCubic, t: number): Point {
+  // Differentiating a cubic gives a quadratic over the three successive handle differences.
   return {
     x:
       3 * (1 - t) ** 2 * (curve.control1.x - curve.start.x) +
@@ -89,6 +93,7 @@ export function cubicTangent(curve: RouteCubic, t: number): Point {
 
 /** Bounds the endpoint and control points of a cubic. */
 export function cubicBounds(curve: RouteCubic): GraphRect {
+  // These bounds enclose the entire curve without solving for its axis extrema.
   const points = [curve.start, curve.control1, curve.control2, curve.end];
   const left = Math.min(...points.map((point) => point.x));
   const top = Math.min(...points.map((point) => point.y));

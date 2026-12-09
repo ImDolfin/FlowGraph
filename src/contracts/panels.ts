@@ -152,7 +152,9 @@ export type PanelLayoutItem =
       readonly items: readonly PanelLayoutItem[];
     };
 
-/** A generated application panel, with no browser component or callback in its wire schema. */
+/** A generated application panel, with no browser component or callback in its wire schema.
+ * Its layout refers to the fields, lists, reads and actions declared here.
+ */
 export interface CustomPanelSchema extends PanelPresentation {
   readonly kind: typeof PANEL_KIND.custom;
   readonly initialValues?: JsonObject;

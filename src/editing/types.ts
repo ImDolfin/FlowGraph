@@ -73,7 +73,9 @@ export interface BlockCreationOptions {
   readonly index?: number;
 }
 
-/** A detached reusable fragment, including unknown nested authored content. */
+/** A detached reusable fragment, including unknown nested authored content.
+ * Standalone blocks are separate from blocks already carried by their owners.
+ */
 export interface GraphClipboard {
   readonly nodes: readonly NodeDocument[];
   readonly connections: readonly ConnectionDocument[];

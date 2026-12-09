@@ -46,6 +46,7 @@ export class InspectorFocus {
       return;
     }
 
+    // Nested block inspectors can reuse the same field ID. Match its owner before restoring focus.
     const field = [...this.body.querySelectorAll<HTMLElement>(FIELD_SELECTORS.field)].find(
       (field) =>
         field.getAttribute(FIELD_ATTRIBUTES.id) === focus.field &&

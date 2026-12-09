@@ -111,10 +111,12 @@ export class CustomPanelRuntime {
       return;
     }
 
+    // Accepted results and row keys belong to the declaration and authored context that produced them.
     if (changedDefinition || changedContext) {
       this.retire();
       this.local.clearResultsAndSelections();
     } else if (!visible && this.visible) {
+      // Closing the panel retires pending work while preserving accepted data.
       this.retire(true);
     }
 
@@ -216,6 +218,7 @@ export class CustomPanelRuntime {
         document: candidate,
         diagnostics,
       } = await this.services.runAction(pending.call, pending.document, pending.request.signal);
+      // The provider may complete after cancellation or after this action ID has a newer invocation.
       if (!this.calls.accepts(pending) || this.pendingActions.get(id) !== pending) {
         return;
       }
@@ -240,6 +243,7 @@ export class CustomPanelRuntime {
   }
 
   private finishAction(id: string, value: JsonValue, diagnostics: readonly Diagnostic[] | undefined, candidate: boolean): void {
+    // Remove this invocation before publishing values that may invalidate other calls.
     this.pendingActions.delete(id);
     this.local.setResult(id, cloneJson(value));
     put(this.actions, id, {
@@ -328,6 +332,7 @@ export class CustomPanelRuntime {
   }
 
   private retireChangedBindings(): void {
+    // Read invalidation can remove results or selections used by pending action bindings.
     this.reads.retireChangedBindings();
     for (const [id, pending] of this.pendingActions) {
       if (!this.calls.accepts(pending)) {

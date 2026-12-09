@@ -93,6 +93,7 @@ export class GraphRoutes {
         return true;
       }
 
+      // A departing card can free a shorter corridor just as an arriving card can block it.
       for (const bounds of [change.before, change.after]) {
         if (
           bounds &&
@@ -114,6 +115,7 @@ export class GraphRoutes {
   /** Plans reservations in stable authored-identity order, independently of document array ordering. */
   orderedConnections(document: EditorDocument): readonly ConnectionDocument[] {
     if (this.routingOrderSource !== document.connections) {
+      // Earlier routes claim lanes first. Use IDs so document reordering does not change those claims.
       this.routingOrderSource = document.connections;
       this.routingOrder = [...document.connections].sort((left, right) =>
         left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
@@ -127,6 +129,7 @@ export class GraphRoutes {
   private trackPreviewState(snapshot: DocumentSnapshot, view: GraphRenderView): void {
     if (view.positions?.size || view.connectionPositions?.size) {
       if (!this.previewBaseline) {
+        // A dragged card can change routes beyond its own links. Capture every route at preview start.
         this.previewBaseline = new Map([...this.readConnections()].map(([id, elements]) => [id, elements.geometry]));
         this.previewDocument = this.lastSnapshot()?.document ?? snapshot.document;
       }
@@ -142,6 +145,7 @@ export class GraphRoutes {
       snapshot.document.nodes.map((node, index) => [node.id, nodePosition(snapshot.document, index)]),
     );
     const connections = getDocumentIndex(snapshot.schema, snapshot.document);
+    // A changed document alone could be an unrelated edit. Match the authored positions to the final preview.
     const committed =
       snapshot.document !== this.previewDocument &&
       [...this.nodes.previewIds].every((id) => {
@@ -153,6 +157,7 @@ export class GraphRoutes {
         sameOptionalPoint(connections.connection(id)?.position ?? undefined, preview),
       );
 
+    // Restore reservations as well as geometry so canceled previews leave no routing influence.
     if (!committed) {
       this.routeReservations.clear();
       for (const [id, elements] of this.readConnections()) {
@@ -196,6 +201,7 @@ export class GraphRoutes {
       } else if (start && end) {
         const delta = { x: start.x - geometry.start.x, y: start.y - geometry.start.y };
         const endDelta = { x: end.x - geometry.end.x, y: end.y - geometry.end.y };
+        // A common translation preserves the route shape. An authored guide would stay fixed in world space.
         if (!geometry.waypoint && nearlyEqualPoint(delta, endDelta)) {
           let translated = this.movingReservations.get(id);
           if (!translated) {
@@ -243,6 +249,7 @@ export class GraphRoutes {
       style: this.connectionStyle,
       waypoint,
       route: routeConnection(start, end, this.nodes.routingObstacles(), sourceId, targetId, {
+        // Moving an existing guide can adapt its previous route. Adding or removing one changes the route constraint.
         previous:
           previous?.sourceId === sourceId &&
           previous.targetId === targetId &&

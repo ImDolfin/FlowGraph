@@ -12,7 +12,7 @@ import { ARIA_ATTRIBUTE, DOM_BOOLEAN, HTML_TAG, INPUT_TYPE } from "../ui/runtime
 
 const TEXT_INPUT_SELECTOR = `${HTML_TAG.input}:not([type="${INPUT_TYPE.checkbox}"]):not([type="${INPUT_TYPE.range}"])`;
 
-/** Scoped inspector cards and gallery overrides. */
+/** Scoped inspector cards and gallery overrides. Panel and block headers already label embedded inspectors. */
 export const INSPECTOR_CARD_CSS = `
 .${FIELD_CLASSES.root} {
   color: var(--text);

@@ -71,6 +71,7 @@ export class EditorServices {
     const cleanup = this.providers.observations.subscribe(
       documentId,
       (frame) => {
+        // Some providers can still call back after cleanup or abort; drop those late frames.
         if (active && !signal.aborted) {
           publish(cloneJson(frame));
         }
@@ -79,12 +80,14 @@ export class EditorServices {
     );
     const dispose = () => {
       if (active) {
+        // Flip the flag before calling host cleanup in case cleanup triggers another callback.
         active = false;
         signal.removeEventListener(RUNTIME_EVENT.abort, dispose);
         cleanup();
       }
     };
     signal.addEventListener(RUNTIME_EVENT.abort, dispose, { once: true });
+    // The provider may have aborted the signal during subscribe.
     if (signal.aborted) {
       dispose();
     }

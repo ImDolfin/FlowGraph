@@ -2,6 +2,7 @@ import { FEEDBACK_TONE } from "../../contracts/providers.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES as GRAPH_CLASS } from "../dom-hooks.js";
 import { GRAPH_LAYOUT_CSS, CONNECTION_STROKE_WIDTH } from "./style-values.js";
 
+// The transparent stroke handles pointer input across a wider area than the painted line.
 /** Graph connections stylesheet rules. */
 export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
   fill: none;

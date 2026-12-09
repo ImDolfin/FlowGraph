@@ -267,6 +267,7 @@ export class NodeCard {
     view: GraphRenderView,
   ): void {
     const feedback = feedbackFor({ kind: ELEMENT_KIND.node, id: node.id }, view.annotations, view.diagnostics, view.feedback);
+    // Movement alone leaves the card content unchanged.
     const { position: _position, ...content } = node;
     void _position;
     this.contentKey = JSON.stringify([content, definition, ports, slots, feedback]);

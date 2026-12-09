@@ -94,6 +94,7 @@ export class WorkbenchToolbarController {
   }
 
   private bindDocumentEvents(signal: AbortSignal): void {
+    // Follow a gesture beyond the workbench even when pointer capture was unavailable.
     this.document.addEventListener(DOM_EVENT.pointerMove, (event) => this.docking.movePointer(event), { signal });
     this.document.addEventListener(DOM_EVENT.pointerUp, (event) => this.docking.endPointer(event), { signal });
     this.document.addEventListener(
@@ -297,6 +298,7 @@ export class WorkbenchToolbarController {
       const { horizontalInset, bottomInset, minimumHeight } = TOOLBAR_MENU_BOUNDS;
       const anchorLeft = rect.left - rootRect.left;
       const maximumLeft = Math.max(this.root.clientWidth - menu.offsetWidth - horizontalInset, horizontalInset);
+      // Clamp in workbench coordinates, then convert back to an offset from the menu anchor.
       const left = clamp(anchorLeft, horizontalInset, maximumLeft) - anchorLeft;
 
       menu.style.left = `${left}px`;

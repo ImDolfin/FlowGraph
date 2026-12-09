@@ -1,6 +1,7 @@
 import { GRAPH_DOM_CLASSES as GRAPH_CLASS } from "../dom-hooks.js";
 import { GRAPH_LAYOUT_CSS } from "./style-values.js";
 
+// The viewport layers share a transform origin and let the surface clip their overflow.
 /** Graph surface stylesheet rules. */
 export const GRAPH_SURFACE_CSS = `
 .${GRAPH_CLASS.host} {

@@ -27,6 +27,7 @@ interface SearchLink {
 
 /** Finds the lowest-cost visible path through the orthogonal guide vertices. */
 export function search(vertices: readonly Point[], request: OrthogonalGuideRequest): readonly Point[] | undefined {
+  // An output portal can satisfy the disk constraint before the visibility search starts.
   const initiallyReached =
     !request.center ||
     (orthogonalContact([request.start, request.exit], request.center)?.distance ?? Infinity) <= request.radius + EPSILON;
@@ -42,13 +43,16 @@ export function search(vertices: readonly Point[], request: OrthogonalGuideReque
 
   while (open.size) {
     const { current, score } = nextSearchState(open, distances, vertices, request.entry);
+    // The score omits remaining bends, so even the best open state cannot beat this goal.
     if (goal >= 0 && score >= goalCost) {
       break;
     }
 
+    // The quotient selects the vertex. The offset within its block encodes heading and disk contact.
     const vertex = Math.floor(current / STATES_PER_VERTEX);
     const heading = Math.floor((current % STATES_PER_VERTEX) / CONTACT_STATES_PER_HEADING);
     const reached = current % CONTACT_STATES_PER_HEADING === 1;
+    // The fixed input segment can supply the last disk contact and can add one final bend.
     const finallyReached =
       reached ||
       !request.center ||
@@ -85,6 +89,7 @@ function reconstructGuide(
   const points: Point[] = [];
   while (previous.has(goal)) {
     const step = previous.get(goal)!;
+    // The previous link supplies this link's first vertex.
     points.unshift(...step.points.slice(1));
     goal = step.state;
   }
@@ -102,6 +107,8 @@ interface GuideSearchState {
 }
 
 function searchKey(vertex: number, heading: number, reached: boolean): number {
+  // Give each vertex eight keys: two contact states for each of the four incoming headings.
+  // For example, arriving from the same heading before and after touching the disk differs by one.
   return vertex * STATES_PER_VERTEX + heading * CONTACT_STATES_PER_HEADING + Number(reached);
 }
 
@@ -113,6 +120,8 @@ function nextSearchState(
 ): { current: number; score: number } {
   let current = -1;
   let score = Infinity;
+  // A point 3 units across and 4 down needs at least 7 units of cardinal travel.
+  // Obstacles, bends and required disk contact can only add to that estimate.
   for (const state of open) {
     const point = vertices[Math.floor(state / STATES_PER_VERTEX)];
     const estimate = distances.get(state)! + Math.abs(point.x - entry.x) + Math.abs(point.y - entry.y);
@@ -143,6 +152,7 @@ function expandSearch(
     const linkKey = `${vertex}:${next}`;
     let candidates = links.get(linkKey);
     if (!candidates) {
+      // Geometry depends on the vertex pair. Headings and contact history only affect how it can be used.
       candidates = visibleLinks(vertices[vertex], vertices[next], request);
       links.set(linkKey, candidates);
     }
@@ -152,6 +162,7 @@ function expandSearch(
         continue;
       }
 
+      // Link cost already includes any elbow. Add a bend only where the new link meets the previous one.
       const state = searchKey(next, link.last, reached || link.contact);
       const cost = distances.get(current)! + link.cost + (heading === link.first ? 0 : BEND_COST);
       if (closed.has(state) || cost >= (distances.get(state) ?? Infinity)) {
@@ -167,6 +178,7 @@ function expandSearch(
 
 function visibleLinks(start: Point, end: Point, request: OrthogonalGuideRequest): readonly SearchLink[] {
   const links: SearchLink[] = [];
+  // The two possible elbow orders can clear different cards and arrive with different headings.
   for (const input of [
     [start, { x: end.x, y: start.y }, end],
     [start, { x: start.x, y: end.y }, end],

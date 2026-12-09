@@ -33,6 +33,7 @@ export function routeConnection(
     throw new TypeError("Route style must be curved or orthogonal.");
   }
 
+  // Validate shared options before dispatching to either routing style.
   if (options.waypointRadius !== undefined && (!Number.isFinite(options.waypointRadius) || options.waypointRadius < 0)) {
     throw new TypeError("Route steering radius must be finite and nonnegative.");
   }

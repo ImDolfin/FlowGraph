@@ -21,6 +21,7 @@ export function attachWorkbench(
 
   try {
     container.append(root);
+    // Connect the shell before initialization so its layout can measure it.
     initialize();
     if (toolbarSource) {
       toolbarSource.element.slot = TOOLBAR_START_SLOT;

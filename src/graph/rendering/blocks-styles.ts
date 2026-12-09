@@ -3,6 +3,7 @@ import { GRAPH_VISIBLE_BLOCK_LIMIT } from "../presentation.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES as GRAPH_CLASS, GRAPH_STYLE_PROPERTIES } from "../dom-hooks.js";
 import { GRAPH_LAYOUT_CSS, BLOCK_LIST_HEIGHT } from "./style-values.js";
 
+// Node cards scroll their block summary as a whole. Connection panels can scroll each slot list.
 /** Graph blocks stylesheet rules. */
 export const GRAPH_BLOCKS_CSS = `.${GRAPH_CLASS.blockSlots} {
   ${GRAPH_STYLE_PROPERTIES.blockRowHeight}: ${GRAPH_LAYOUT_CSS.blockRowHeight};

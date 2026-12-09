@@ -21,6 +21,7 @@ const DISPLAY_WHITE_SPACE = { preserve: "pre-wrap", normal: "normal" } as const;
 export function createFieldControl(document: Document, options: FieldControlOptions): HTMLElement {
   const context = fieldControlContext(document, options);
   const { field } = context;
+  // DisplayAsString takes precedence over the underlying editor control.
   if (hasMetadata(field, METADATA_NAMES.DisplayAsString)) {
     return createDisplayControl(context);
   }

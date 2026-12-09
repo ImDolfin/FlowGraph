@@ -14,6 +14,7 @@ export function createChoiceControl(context: ControlContext): HTMLElement {
   const staticItems = field.options?.kind === OPTION_SOURCE_KIND.static ? field.options.items : undefined;
   const enumItems =
     field.value.type === VALUE_TYPE.string ? field.value.enum?.map((value) => ({ value, label: value })) : undefined;
+  // An empty provider result is authoritative. The enum is a fallback only when no option source supplies items.
   const items = options.items ?? staticItems ?? enumItems ?? [];
   if (field.control === FIELD_CONTROL.multiselect) {
     return createMultiselectControl(context, items);
@@ -36,6 +37,7 @@ function createMultiselectControl(context: ControlContext, items: readonly Optio
   wrapper.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.group);
   const stored = Array.isArray(value) ? value : [],
     inverted = getFirstMetadataEntry(field, METADATA_NAMES.SelectionList)?.values.storesUnselectedValues === true;
+  // Some schemas store the unchecked values. Convert them to checked rows before rendering.
   const checked = items
     .filter((item) => inverted !== stored.some((value) => equalJson(value, item.value)))
     .map((item) => item.value);
@@ -52,6 +54,7 @@ function createMultiselectControl(context: ControlContext, items: readonly Optio
     input.checked = checked.some((value) => equalJson(value, item.value));
     input.setAttribute(ARIA_ATTRIBUTE.label, item.label);
     input.addEventListener(DOM_EVENT.change, () => {
+      // Checkbox order matches the option order, which keeps the original JSON values available for the commit.
       const selected = [...wrapper.querySelectorAll<HTMLInputElement>(HTML_TAG.input)];
       const picked = items.filter((_, index) => selected[index]!.checked).map((item) => item.value);
       commit(multiselectValue(field, items, stored, picked));
@@ -111,6 +114,7 @@ function createSelectControl(
   const { options, field, value, commit, element, labelControl } = context;
   const select = labelControl(element(HTML_TAG.select));
   const selected = items.findIndex((item) => equalJson(item.value, value));
+  // Keep the authored value visible when the current options no longer contain it.
   if (selected < 0) {
     const unknown = element(HTML_TAG.option);
     unknown.value = "";
@@ -119,6 +123,7 @@ function createSelectControl(
     select.append(unknown);
   }
 
+  // Use the option index in the DOM to preserve typed values that stringify the same way.
   for (const [index, item] of items.entries()) {
     const option = element(HTML_TAG.option);
     option.value = String(index);

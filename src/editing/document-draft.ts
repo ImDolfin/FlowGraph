@@ -330,6 +330,7 @@ export class DocumentDraft {
   }
 
   private id(kind: IdentifiedElementKind, requested?: string): string {
+    // Reserved IDs stay unavailable throughout the transaction, even if an element is removed.
     const occupied = new Set([...this.reserved, ...allElements(this.document).map((item) => item.id)]);
     const id = requested ?? this.generate(kind, occupied);
     if (typeof id !== "string" || !id || occupied.has(id)) {
@@ -383,6 +384,7 @@ export class DocumentDraft {
   }
 
   private lookupIndex(): DocumentIndex {
+    // Mutations clear this index; repeated reads between mutations can reuse it.
     return (this.index ??= getDocumentIndex(this.schema, this.document));
   }
 

@@ -60,6 +60,7 @@ export class PanelLayout {
   explicitLayoutItems() {
     const explicitActions = new Set<string>();
     const explicitReads = new Set<string>();
+    // Find nested placements as well as root placements to keep fallback controls from appearing twice.
     const collectActions = (items: readonly PanelLayoutItem[]): void => {
       for (const item of items) {
         if (item.kind === PANEL_LAYOUT_KIND.action) {
@@ -97,6 +98,7 @@ export class PanelLayout {
       appendInspectorLayout(fieldContainer, {
         fields: this.definition().fields,
         context,
+        // Field paths point into panel state even when a condition also refers to the selected graph entity.
         fieldTarget: snapshot.state,
         elements: fields,
         tabs: this.tabs,
@@ -131,6 +133,7 @@ export class PanelLayout {
     const append = (parent: HTMLElement, items: readonly PanelLayoutItem[], path: string): void => {
       for (const [index, item] of items.entries()) {
         if (item.kind === PANEL_LAYOUT_KIND.group) {
+          // Groups have no required ID. Their path identifies disclosure state within the layout.
           const key = `${path}${PANEL_LAYOUT_PATH_SEPARATOR}${index}`;
           const { group, content } = this.layoutGroup(item, key);
           append(content, item.items, key);
@@ -151,6 +154,7 @@ export class PanelLayout {
           continue;
         }
 
+        // Appending the same element twice would move it away from its first location.
         if (seen.has(element)) {
           this.appendError(parent, `Repeated ${item.kind} layout reference: ${item.id}`);
           continue;

@@ -65,6 +65,7 @@ export class PanelFields {
 
     const renderControl: (items?: readonly OptionItem[], unavailable?: boolean) => void = (items, unavailable = false) =>
       this.renderFieldControl(content, field, value, generation, showError, items, unavailable);
+    // Reuse accepted options while rebuilding the panel so a ready control stays available.
     const cachedItems =
       field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error
         ? this.loader.peek(field.options, this.model.schema, context, requestContext)
@@ -130,6 +131,7 @@ export class PanelFields {
       }),
     );
     appendControlSuffix(content, field);
+    // Options can arrive after this field is mounted. Commit the new control without rebuilding the panel.
     if (content.isConnected) {
       this.fieldViews.commit(content, previous);
     }

@@ -32,6 +32,7 @@ const documentContract: EditorDocument = document;
 const connectionStyle: GraphConnectionStyle = "orthogonal";
 const positionedConnection: ConnectionDocument = { ...documentContract.connections[0]!, position: { x: 120, y: 80 } };
 const automaticConnection: ConnectionDocument = { ...positionedConnection, position: null };
+// These invalid examples are compiled to keep the package's type boundaries covered.
 const invalidConnection: ConnectionDocument = {
   ...positionedConnection,
   // @ts-expect-error Authored connection coordinates must be numeric.

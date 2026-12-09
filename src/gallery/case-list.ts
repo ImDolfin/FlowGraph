@@ -65,6 +65,7 @@ export class GalleryCaseList {
         end = search.selectionEnd;
       this.filter = search.value;
       this.render();
+      // Rendering replaces the search input. Restore focus and the caret to keep typing uninterrupted.
       const next = this.cases.querySelector<HTMLInputElement>(HTML_TAG.input)!;
       next.focus();
       if (start !== null && end !== null) {

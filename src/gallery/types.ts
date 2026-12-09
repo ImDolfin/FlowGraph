@@ -47,6 +47,7 @@ export interface GalleryContext {
   readonly schema: EditorSchema;
   readonly document: EditorDocument;
   readonly target: ElementTarget;
+  /** Optional unprojected settings used to rebuild fields when metadata is removed. */
   readonly baseFields?: readonly FieldSchema[];
   readonly controls?: readonly { readonly fieldId: string; readonly label: string }[];
 }

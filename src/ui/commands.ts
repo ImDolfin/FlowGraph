@@ -41,6 +41,7 @@ export class CommandRegistry<Context> {
     this.invalidate();
 
     return () => {
+      // An old cleanup must not remove a later registration that reused the same ID.
       if (this.entries.get(entry.id) === entry) {
         this.entries.delete(entry.id);
         this.invalidate();
@@ -76,6 +77,7 @@ export class CommandRegistry<Context> {
       return false;
     }
 
+    // Registration order decides which enabled command wins a shared shortcut.
     for (const command of this.entries.values()) {
       if (command.shortcut?.some((shortcut) => matchesShortcut(shortcut, event)) && this.execute(command.id)) {
         event.preventDefault();
@@ -112,6 +114,7 @@ export class CommandRegistry<Context> {
 
   /** Notifies UI consumers after context-dependent enablement changes. */
   invalidate(): void {
+    // Take a snapshot to tolerate listeners adding or removing subscriptions during notification.
     for (const listener of [...this.listeners]) {
       if (this.listeners.has(listener)) {
         try {
@@ -140,6 +143,7 @@ function matchesShortcut(shortcut: string, event: KeyboardEvent): boolean {
   const key = parts.pop();
   const mod = parts.includes(SHORTCUT_MODIFIER.platform);
 
+  // Extra Shift or Alt keys prevent a match; "mod" accepts either Control or Command.
   return (
     key === event.key.toLowerCase() &&
     parts.includes(SHORTCUT_MODIFIER.shift) === event.shiftKey &&

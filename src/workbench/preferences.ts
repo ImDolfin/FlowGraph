@@ -41,6 +41,7 @@ export function restoreWorkbenchPreferences(
   fallback: WorkbenchPreferences = createWorkbenchPreferences(),
 ): WorkbenchPreferences {
   const candidate = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  // Older settings use the execution timeline key for the same row count. Prefer the current key when present.
   const rows = Object.hasOwn(candidate, PREFERENCE_PROPERTY.listVisibleRows)
     ? candidate.listVisibleRows
     : Object.hasOwn(candidate, PREFERENCE_PROPERTY.executionTimelineRows)

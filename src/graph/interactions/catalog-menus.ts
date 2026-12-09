@@ -134,6 +134,7 @@ export class GraphCatalogMenus {
     const definitions = recent
       ? recentDefinitions(snapshot.schema.nodes, this.recents.nodes, (node) => node.type)
       : [...snapshot.schema.nodes];
+    // Creation uses the world point from when the menu opened. The menu itself is positioned in the workspace.
     const position = worldPoint(point, this.hooks.viewport());
 
     const entry = (definition: (typeof snapshot.schema.nodes)[number]): MenuEntry => ({
@@ -220,6 +221,7 @@ export class GraphCatalogMenus {
             inputPortId: input.id,
             run: () => {
               if (
+                // Create both in one edit so a rejected connection leaves no unlinked node.
                 this.edits.perform("Add connected node", (draft) => {
                   const id = draft.createNode(definition.type, { position });
                   draft.createConnection(type, source, { nodeId: id, portId: input.id });

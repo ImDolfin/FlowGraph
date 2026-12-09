@@ -14,6 +14,7 @@ export class PanelFocus {
 
   /** Captures the focused panel control and its text selection. */
   capture(): FocusSnapshot | null {
+    // Read the active element inside the shadow root when the editor is mounted in one.
     const root = this.body.getRootNode(),
       active = root instanceof this.document.defaultView!.ShadowRoot ? root.activeElement : this.document.activeElement;
     if (!active || !this.body.contains(active)) {

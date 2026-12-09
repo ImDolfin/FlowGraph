@@ -61,6 +61,7 @@ export function reduceGesture<T extends PointerGesture>(state: T | null, event: 
   return {
     ...state,
     current: event.point,
+    // Once a drag starts, returning to the origin still counts as a drag.
     moved: state.moved || Math.abs(delta.x) > DRAG_MOVEMENT_THRESHOLD || Math.abs(delta.y) > DRAG_MOVEMENT_THRESHOLD,
   };
 }

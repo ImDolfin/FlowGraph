@@ -21,6 +21,7 @@ export function buildPanelResizeChanges(
   );
 
   const dockTo = layout.dockTo ?? null;
+  // A corner handle supplies both deltas. Each axis uses the original rectangle as its reference.
   return {
     ...horizontalResizeChanges(dockTo, edge, deltaX, resizeState),
     ...verticalResizeChanges(dockTo, edge, deltaY, resizeState),
@@ -37,8 +38,10 @@ function horizontalResizeChanges(
   const isFloating = !dockTo;
   const isTopOrBottomDocked = dockTo !== null && !isVerticalDock(dockTo);
 
+  // A left-edge drag subtracts from the width. Moving the origin by the same delta keeps the right edge fixed.
   if (edge === DOCK_SIDE.left) {
     if (dockTo === DOCK_SIDE.right) {
+      // The dock already determines the right edge, so only the width changes.
       changes.width = resizeState.startWidth - deltaX;
     } else if (isFloating || isTopOrBottomDocked) {
       changes.width = resizeState.startWidth - deltaX;
@@ -65,6 +68,7 @@ function verticalResizeChanges(
   const isFloating = !dockTo;
   const isLeftOrRightDocked = dockTo !== null && isVerticalDock(dockTo);
 
+  // Moving the top down trades height for offset while keeping the bottom edge fixed.
   if (edge === DOCK_SIDE.top) {
     if (dockTo === DOCK_SIDE.bottom) {
       changes.height = resizeState.startHeight - deltaY;

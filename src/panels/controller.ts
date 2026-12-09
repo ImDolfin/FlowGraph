@@ -191,6 +191,7 @@ export class CustomPanelController {
     context: BindingContext,
     schema: ReturnType<CustomPanelController["modelSchema"]>,
   ): void {
+    // The resolved inputs can change without an authored document update.
     const optionsKey = JSON.stringify([
       requestContext,
       this.visible,
@@ -215,6 +216,7 @@ export class CustomPanelController {
     const wrapper = [...this.body.querySelectorAll<HTMLElement>(`[${PANEL_ATTRIBUTES.field}]`)].find(
       (field) => field.getAttribute(PANEL_ATTRIBUTES.field) === id,
     );
+    // The group header can turn a disabled group back on.
     if (!groupHeader && wrapper?.getAttribute(FIELD_ATTRIBUTES.groupDisabled) === "true") {
       return;
     }
@@ -231,6 +233,7 @@ export class CustomPanelController {
       return true;
     }
 
+    // A provider can finish after the model changes and before the queued render advances the generation.
     const current = this.model.snapshot;
 
     return (

@@ -10,6 +10,7 @@ export function collectGroupDefinitions(fields: readonly EditorFieldSchema[]): M
   const definitions = new Map<string, GroupDefinition>();
   for (const field of fields) {
     for (const definition of getFieldGroupDefinitions(field)) {
+      // Multiple fields can describe the same group. Merge their hints into the same path entry.
       const current = definitions.get(definition.groupId);
       definitions.set(definition.groupId, current ? mergeGroupDefinitions(current, definition) : definition);
     }
@@ -44,6 +45,7 @@ export function getFieldGroupDefinitions(field: EditorFieldSchema): GroupDefinit
     );
   }
 
+  // Use the plain group name only when there is no specialized layout metadata.
   if (definitions.length === 0 && field.group?.trim()) {
     definitions.push(
       createGroupDefinition(FIELD_LAYOUT_KIND.box, { name: "Field", values: { groupId: field.group.trim() } }, {}),
@@ -67,6 +69,7 @@ function createGroupDefinition(kind: GroupKind, metadata: EditorMetadata, overri
 }
 
 function mergeGroupDefinitions(current: GroupDefinition, next: GroupDefinition): GroupDefinition {
+  // A conditional declaration can add visibility rules without claiming the group's visual style.
   const visual = current.kind === FIELD_LAYOUT_KIND.conditional && next.kind !== FIELD_LAYOUT_KIND.conditional ? next : current;
 
   return {
@@ -84,6 +87,7 @@ function mergeGroupDefinitions(current: GroupDefinition, next: GroupDefinition):
 
 function mergeVisibilityMetadata(left: EditorMetadata[], right: EditorMetadata[]): EditorMetadata[] {
   const merged = [...left];
+  // Repeated declarations share a rule when both its name and serialized arguments match.
   for (const metadata of right) {
     if (
       !merged.some(
@@ -105,6 +109,7 @@ function appendTabDefinitions(definitions: GroupDefinition[], field: EditorField
       continue;
     }
 
+    // The tab strip owns shared settings. Each named page is a child path for placing its fields.
     definitions.push(
       createGroupDefinition(FIELD_LAYOUT_KIND.tabs, tabs, {
         order: readFiniteNumber(tabs.values.order),

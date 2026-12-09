@@ -1,6 +1,7 @@
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS, WORKBENCH_CSS_PROPERTY } from "./dom-hooks.js";
 import { DEFAULT_GRAPH_GRID_SIZE } from "./preferences.js";
 
+// Toolbar menus use the measured workbench width, which can be much narrower than the browser window.
 /** Base workbench and toolbar presentation. */
 export const TOOLBAR_CSS = `
 :host {

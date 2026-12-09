@@ -11,6 +11,7 @@ import { createWorkbenchToolbar } from "./toolbar.js";
 export function createWorkbenchChrome(document: Document) {
   const root = element(document, HTML_TAG.div, WORKBENCH_CLASS.root);
   root.setAttribute(WORKBENCH_ATTRIBUTE.root, "");
+  // The root can receive focus for a pointer gesture without adding a Tab stop.
   root.tabIndex = TAB_INDEX.programmaticOnly;
   root.setAttribute(ARIA_ATTRIBUTE.label, "Graph editor");
   const shadow = root.attachShadow({ mode: "open" });

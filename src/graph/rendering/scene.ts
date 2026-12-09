@@ -168,11 +168,13 @@ export class GraphScene {
 
   private updateLabelMaskViewport(): void {
     if (this.maskSizeDirty) {
+      // Surface size only needs a DOM read after a resize. Pan and zoom reuse the cached pixel dimensions.
       this.maskWidth = this.surface.clientWidth;
       this.maskHeight = this.surface.clientHeight;
       this.maskSizeDirty = false;
     }
 
+    // Convert the visible surface to world coordinates before sizing the SVG mask.
     const x = -this.viewport.x / this.viewport.scale,
       y = -this.viewport.y / this.viewport.scale;
     const width = this.maskWidth / this.viewport.scale,
@@ -229,6 +231,7 @@ export class GraphScene {
         plate = this.createMaskPlate(group);
       }
 
+      // Store plate coordinates relative to the card so moving it only updates the group transform.
       plate.setAttribute(SVG_ATTRIBUTE.x, String(point.x - position.x));
       plate.setAttribute(SVG_ATTRIBUTE.y, String(point.y - position.y));
       plate.setAttribute(SVG_ATTRIBUTE.width, String(rect.width / this.viewport.scale));

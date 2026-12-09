@@ -40,7 +40,7 @@ export class PanelContentRegistry {
       }
     }
 
-    // Graph dependencies (catalogs/navigation) resolve against the current graph instance.
+    // Reconcile the graph first. Catalog and navigation views may need the newly created controller.
     const ordered = [...regions].sort(
       (a, b) =>
         Number(b.definition.kind === PANEL_KIND.builtin && b.definition.role === PANEL_ROLE.graph) -
@@ -48,8 +48,10 @@ export class PanelContentRegistry {
     );
     for (const region of ordered) {
       const { definition, body } = region;
+      // The first match wins. Application renderers are registered before the built-in fallbacks.
       const factory = this.factories.find((candidate) => candidate.matches(definition));
       let content = this.contents.get(definition.id);
+      // Built-in views receive their field config at creation, so a change requires a fresh view.
       const fieldsChanged =
         content?.definition.kind === PANEL_KIND.builtin &&
         definition.kind === PANEL_KIND.builtin &&
@@ -84,6 +86,7 @@ export class PanelContentRegistry {
 
   retire(id: string): void {
     const content = this.contents.get(id);
+    // Remove the entry before invoking renderer cleanup, which can reenter through application code.
     this.contents.delete(id);
 
     try {

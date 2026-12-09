@@ -52,6 +52,7 @@ export class WorkbenchPanelShells {
       }
 
       let elements = this.panels.get(definition.id);
+      // Reuse the shell and its location when a schema change only calls for replacing the view.
       if (elements && panelContentKind(elements.definition) !== panelContentKind(definition)) {
         this.retirePanelContents(definition.id);
       }
@@ -157,6 +158,7 @@ export class WorkbenchPanelShells {
       return id;
     }
 
+    // A saved selection can outlive a schema change. Resolve it against the current members.
     const members = this.groupMembers(id),
       active = Object.hasOwn(this.ui.activeTabs, group.id) ? this.ui.activeTabs[group.id] : undefined;
     return members.find((member) => member.definition.id === active)?.definition.id ?? members[0]!.definition.id;
@@ -180,6 +182,7 @@ export class WorkbenchPanelShells {
         continue;
       }
 
+      // Each tab has a separate shell, with visibility and geometry copied from the group leader.
       const members = this.groupMembers(id),
         leader = this.ui.panels.get(members[0]!.definition.id)!;
       if (id !== members[0]!.definition.id) {
@@ -194,6 +197,7 @@ export class WorkbenchPanelShells {
       for (const tab of tabs.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
         const selected = tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === active;
         tab.setAttribute(ARIA_ATTRIBUTE.selected, String(selected));
+        // Tab enters the group at the current member. Arrow keys move within the group.
         tab.tabIndex = selected ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
       }
     }
@@ -201,6 +205,7 @@ export class WorkbenchPanelShells {
 
   private ensureGroupTabs(panel: PanelElements, title: string, members: PanelElements[]): HTMLElement {
     let tabs = panel.header.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.panelTabs}`);
+    // Keep the tab buttons while their labels and order match to avoid losing keyboard focus.
     const key = JSON.stringify(members.map((member) => [member.definition.id, member.definition.title]));
     if (!tabs || tabs.getAttribute(WORKBENCH_ATTRIBUTE.tabMembers) !== key) {
       tabs?.remove();
@@ -229,6 +234,7 @@ export class WorkbenchPanelShells {
 
     event.preventDefault();
     const index = members.findIndex((candidate) => candidate.definition.id === member.definition.id);
+    // Adding the count before taking the remainder wraps a left arrow from index zero to the last tab.
     const next =
       event.key === KEYBOARD_KEY.home
         ? 0
@@ -237,6 +243,7 @@ export class WorkbenchPanelShells {
           : (index + (event.key === KEYBOARD_KEY.arrowLeft ? -1 : 1) + members.length) % members.length;
 
     this.activate(members[next]!.definition.id);
+    // Activation can reveal another member's shell. Focus its corresponding button after the switch.
     this.panel(members[next]!.definition.id)
       .header.querySelector<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelTab}="${CSS.escape(members[next]!.definition.id)}"]`)
       ?.focus();

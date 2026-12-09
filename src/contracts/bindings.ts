@@ -22,7 +22,9 @@ export const CONDITION_OPERATOR = Object.freeze({
   truthy: "truthy",
 } as const);
 
-/** Declarative values only: path roots are captured request context, never executable code. */
+/** Declarative values only: path roots are captured request context, never executable code.
+ * Object and array bindings compose other bindings into one request value.
+ */
 export type ValueBinding =
   | { readonly source: typeof BINDING_SOURCE.literal; readonly value: JsonValue }
   | {

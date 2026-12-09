@@ -16,6 +16,7 @@ export class SelectionController {
     if (additive) {
       if (this.marks.has(id)) {
         this.marks.delete(id);
+        // The set keeps click order. Prefer the most recently marked node as the new primary.
         primaryId = [...this.marks].at(-1) ?? id;
       } else {
         this.marks.add(id);
@@ -31,6 +32,7 @@ export class SelectionController {
         : []),
       ...[...this.marks].map((id) => ({ kind: ELEMENT_KIND.node, id })),
     ];
+    // A primary inspector target must still appear in the selection after the last mark is removed.
     if (!targets.some((target) => target.kind === ELEMENT_KIND.node && target.id === primaryId)) {
       targets.push({ kind: ELEMENT_KIND.node, id: primaryId });
     }
@@ -52,6 +54,7 @@ export class SelectionController {
     }
 
     const ids = [...this.marks];
+    // The inspector can keep its primary node even after the node leaves the move group.
     if (!ids.includes(primary.id)) {
       ids.push(primary.id);
     }
@@ -81,6 +84,7 @@ export class SelectionController {
   /** External selection/history changes replace marks, while unrelated authored edits retain them. */
   synchronize(selection: EditorSelection, document: EditorDocument): void {
     if (selection !== this.observed) {
+      // Replacing an equivalent selection object should preserve the locally marked move group.
       if (JSON.stringify(selection) !== JSON.stringify(this.observed)) {
         this.marks.clear();
         for (const target of selection.targets) {
@@ -93,6 +97,7 @@ export class SelectionController {
       this.observed = selection;
     }
 
+    // Authored edits may remove nodes without replacing the inspector selection.
     const ids = new Set(document.nodes.map((node) => node.id));
     for (const id of this.marks) {
       if (!ids.has(id)) {

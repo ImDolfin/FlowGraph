@@ -115,5 +115,6 @@ export function closestGraphAttribute(
   target: Element | null | undefined,
   attribute: (typeof GRAPH_DOM_ATTRIBUTES)[keyof typeof GRAPH_DOM_ATTRIBUTES],
 ): string | undefined {
+  // Match only the attribute name in the selector. Authored IDs may contain selector syntax.
   return target?.closest(`[${attribute}]`)?.getAttribute(attribute) ?? undefined;
 }

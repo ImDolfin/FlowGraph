@@ -5,6 +5,7 @@ import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "../graph/dom-hooks.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 
 const NAVIGATION_PANEL = `.${WORKBENCH_CLASS.panel}[${WORKBENCH_ATTRIBUTE.panelRole}="${PANEL_ROLE.navigation}"]`;
+// Only navigation uses the graph controls in a grid. The graph itself has its own layout.
 const NAVIGATION_CONTROLS_SELECTOR = `${NAVIGATION_PANEL} .${GRAPH_DOM_CLASSES.controls}`;
 const CONSOLE_PANEL = `.${WORKBENCH_CLASS.panel}[${WORKBENCH_ATTRIBUTE.panelRole}="${PANEL_ROLE.console}"]`;
 const CONSOLE_LINE = `${CONSOLE_PANEL} [${WORKBENCH_ATTRIBUTE.consoleLine}]`;

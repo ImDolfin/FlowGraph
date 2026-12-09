@@ -46,6 +46,7 @@ export function recentDefinitions<T>(
   recent: readonly string[],
   type: (definition: T) => string,
 ): T[] {
+  // Skip saved keys that the current schema or destination no longer offers.
   const byType = new Map(definitions.map((definition) => [type(definition), definition]));
   return recent.flatMap((key) => (byType.has(key) ? [byType.get(key)!] : []));
 }

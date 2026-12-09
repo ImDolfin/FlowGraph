@@ -63,6 +63,7 @@ function mountToolbarSlot(document: Document, root: HTMLElement, source: Toolbar
     return undefined;
   }
 
+  // The preview reprojects this slot into the workbench, which is rebuilt when metadata changes.
   const slot = document.createElement(HTML_TAG.slot);
   slot.name = GALLERY_TOOLBAR_SLOT;
   source.element.slot = slot.name;
@@ -103,6 +104,7 @@ export function restoreGalleryToolbar(source: ToolbarSource | null): void {
     return;
   }
 
+  // Use the old sibling only if it still belongs to the original parent.
   if (source.parent) {
     source.parent.insertBefore(source.element, source.next?.parentNode === source.parent ? source.next : null);
   } else {

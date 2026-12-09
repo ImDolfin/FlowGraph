@@ -74,7 +74,9 @@ export interface ConnectionSchema extends ElementSchema {
   readonly blockSlots: readonly BlockSlotSchema[];
 }
 
-/** Effective rules scoped to one document, so reused schema catalogs do not mix instance identities. */
+/** Effective rules scoped to one document, so reused schema catalogs do not mix instance identities.
+ * Each matching node entry replaces its type's rules as a whole.
+ */
 export interface InstanceRules {
   readonly documentId: string;
   readonly nodes: Readonly<Record<string, NodeRules>>;

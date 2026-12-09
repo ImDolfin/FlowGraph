@@ -87,6 +87,7 @@ export class PanelView {
     const fields = new Map<string, HTMLElement>();
     const actions = new Map<string, HTMLElement>();
     const { actions: explicitActions, reads: explicitReads } = this.layout.explicitLayoutItems();
+    // Reads omitted from the explicit layout keep their status and any applicable controls.
     for (const [id, read] of reads) {
       if (!explicitReads.has(id)) {
         this.body.append(read);

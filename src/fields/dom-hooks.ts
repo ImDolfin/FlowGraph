@@ -65,6 +65,7 @@ export const FIELD_ATTRIBUTES = Object.freeze({
   id: "data-inspector-field",
   group: "data-inspector-group",
   groupDisabled: "data-inspector-group-disabled",
+  /** Marks controls that stay disabled even after their field or group becomes editable. */
   intrinsicDisabled: "data-inspector-intrinsic-disabled",
   reset: "data-inspector-reset",
   minimumRows: "data-inspector-minimum-rows",

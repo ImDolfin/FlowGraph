@@ -146,6 +146,7 @@ export class DocumentModel {
       const result: unknown = edit(draft);
       this.checkSynchronousResult(result);
       const candidate = draft.finish();
+      // A selection-only edit has no authored change, so it leaves policy and undo history alone.
       if (equal(before.document, candidate.document)) {
         const selection = selectionFor(before.document, candidate.selection);
         notification = this.installSelectionChange(before, selection, label);
@@ -153,12 +154,14 @@ export class DocumentModel {
         return this.outcome(EDIT_OUTCOME_KIND.unchanged);
       }
 
+      // Policy sees the complete candidate before anything is published or added to history.
       const evaluated = this.evaluateEditPolicy(before, candidate, label);
       if (EDIT_OUTCOME_KIND.rejected in evaluated) {
         return evaluated.rejected;
       }
 
       const after = this.validateEditState(before, evaluated.after, candidate);
+      // Policy may turn an authored edit back into the original state while changing selection.
       if (equal(before.document, after.document) && equal(before.schema, after.schema)) {
         notification = this.installSelectionChange(before, after.selection, label);
 
@@ -170,6 +173,7 @@ export class DocumentModel {
     } finally {
       draft.discard();
       this.busy = false;
+      // Notify after releasing the transaction lock so listeners can safely start another edit.
       if (notification) {
         this.notify(notification);
       }
@@ -240,6 +244,7 @@ export class DocumentModel {
       );
     }
 
+    // Keep document-specific rules attached when an explicit rename changes the document ID.
     if (after.document.id !== before.document.id && after.schema.instanceRules?.documentId === before.document.id) {
       after = {
         ...after,
@@ -255,6 +260,7 @@ export class DocumentModel {
 
   private acceptEdit(before: State, after: State, label: string, reason: TransactionReason): ModelChange {
     after = shareFrozen(after, before);
+    // A new edit after undo replaces the abandoned redo branch.
     this.history.splice(this.index);
     this.history.push({ before, after, label });
     if (this.history.length > this.limit) {
@@ -322,6 +328,7 @@ export class DocumentModel {
   }
 
   private notify(change: ModelChange): void {
+    // Queue reentrant changes until every listener has seen the current change.
     this.notifications.push(change);
     if (this.notifying) {
       return;
@@ -331,6 +338,7 @@ export class DocumentModel {
     try {
       while (this.notifications.length) {
         const current = this.notifications.shift()!;
+        // Snapshot the listeners, but honor removals made during an earlier callback.
         for (const listener of [...this.listeners]) {
           if (!this.listeners.has(listener)) {
             continue;

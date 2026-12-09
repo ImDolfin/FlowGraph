@@ -55,6 +55,7 @@ function findRoutePath(points: readonly Point[], cards: readonly Rect[], diagona
         continue;
       }
 
+      // Use straight-line or Manhattan distance to skip visibility checks that cannot improve the path.
       const minimum =
         distances[current] + (diagonal ? euclidean(points[current], points[next]) : distance(points[current], points[next]));
       if (minimum >= distances[next]) {
@@ -81,6 +82,7 @@ function routeSearchPoints(start: Point, end: Point, cards: readonly Rect[]): re
     (left, right) => detourDistance(left, start, end) - detourDistance(right, start, end) || compareRects(left, right),
   );
   const active = nearest.slice(0, SEARCH_OBSTACLES);
+  // Size the outside bypass from every card, even when only nearby corners become waypoints.
   const left = Math.min(start.x, end.x, ...cards.map((card) => card.left)) - OUTER_DETOUR_MARGIN;
   const right = Math.max(start.x, end.x, ...cards.map((card) => card.right)) + OUTER_DETOUR_MARGIN;
   const top = Math.min(start.y, end.y, ...cards.map((card) => card.top)) - OUTER_DETOUR_MARGIN;
@@ -111,6 +113,7 @@ function nearestSearchVertex(
   let current = -1;
   let score = Infinity;
   for (const index of open) {
+    // Ignore future obstacles and bends to get a lower bound on the remaining travel.
     const estimate = distances[index] + (diagonal ? euclidean(points[index], end) : distance(points[index], end));
     if (estimate < score || (estimate === score && index < current)) {
       current = index;
@@ -129,6 +132,7 @@ function reconstructSearchRoute(
   const route: Point[] = [];
   while (previous.has(current)) {
     const step = previous.get(current)!;
+    // Keep an elbow if the link has one, and let the preceding link supply the shared vertex.
     route.unshift(...step.link.points.slice(1));
     current = step.index;
   }

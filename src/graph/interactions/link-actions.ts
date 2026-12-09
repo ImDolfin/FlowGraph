@@ -28,6 +28,7 @@ export class GraphLinkActions {
 
   /** Keeps newly placed marker circles outside measured card bodies; imported data remains untouched. */
   canPositionConnection(point: Point): boolean {
+    // Test the marker center against expanded card bounds to allow for its radius.
     return this.model.document.nodes.every((node) => {
       const bounds = this.renderer.nodeBounds(node.id);
       return (

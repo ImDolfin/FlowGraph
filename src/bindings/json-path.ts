@@ -18,6 +18,7 @@ export function equalJson(left: unknown, right: unknown): boolean {
   const a = Object.keys(left),
     b = Object.keys(right);
 
+  // Equal key counts plus an exact match for each key catches extra and missing properties.
   return (
     a.length === b.length &&
     a.every(
@@ -33,6 +34,7 @@ export function readPath(root: unknown, path: JsonPath): { found: boolean; value
   let value = root;
   for (const key of path) {
     checkPathKey(value, key);
+    // Own-property lookup keeps inherited names from appearing as authored values.
     if (value === null || typeof value !== "object" || !Object.hasOwn(value, key)) {
       return { found: false };
     }
@@ -72,8 +74,10 @@ export function writePath(root: unknown, path: JsonPath, value: JsonValue | unde
       throw new TypeError("Cannot traverse a scalar path value.");
     }
 
+    // Check each parent before writing the last segment, including array index bounds.
     const last = index === path.length - 1;
     if (Array.isArray(current) && (key as number) > current.length) {
+      // Writing at length appends; skipping past it would leave holes that JSON cannot preserve.
       throw new RangeError("Path would create a sparse array.");
     }
 
@@ -84,10 +88,12 @@ export function writePath(root: unknown, path: JsonPath, value: JsonValue | unde
     }
 
     if (!Object.hasOwn(current, key)) {
+      // Removing a missing path is a no-op; writes create only the containers they need.
       if (value === undefined) {
         return;
       }
 
+      // The next path segment tells us whether the missing container must be an array or object.
       Object.defineProperty(current, key, {
         value: typeof path[index + 1] === "number" ? [] : {},
         enumerable: true,
@@ -107,6 +113,7 @@ function writePathValue(
 ): void {
   if (value === undefined) {
     if (Array.isArray(current) && Object.hasOwn(current, key)) {
+      // Splicing keeps the array dense after a removal.
       current.splice(key as number, 1);
     } else {
       delete current[key];

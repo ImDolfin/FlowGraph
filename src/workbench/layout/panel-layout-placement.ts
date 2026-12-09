@@ -30,6 +30,7 @@ interface Placement extends PanelPosition {
   dockTo?: null;
 }
 
+// Fallback placement measures how far the blockers extend inward from the requested dock edge.
 const BLOCKING_BAND_MODE = {
   maxRight: "max-right",
   minLeft: "min-left",
@@ -88,6 +89,7 @@ function resolveVerticalDockPlacement(
     return { left, top };
   }
 
+  // When the dock band is full, start the floating search just inside its innermost blocker.
   const mode = dockTo === DOCK_SIDE.left ? BLOCKING_BAND_MODE.maxRight : BLOCKING_BAND_MODE.minLeft;
   const extent = findBlockingBandExtent(occupiedRects, dockTo, size, viewportSize, mode);
   const left = dockTo === DOCK_SIDE.left ? extent + PANEL_LAYOUT_GAP : extent - size.width - PANEL_LAYOUT_GAP;
@@ -100,6 +102,7 @@ function resolveHorizontalDockPlacement(
   viewportSize: Size,
   occupiedRects: Rect[],
 ): Placement {
+  // Horizontal docks try the center first. The gap search can wrap back to the left margin.
   const centeredLeft = Math.max(Math.round((viewportSize.width - size.width) / 2), PANEL_EDGE_MARGIN);
   const left = findFirstAvailableDockOffset(
     getDockBlockingSegments(occupiedRects, dockTo, size, viewportSize),
@@ -123,6 +126,7 @@ function resolveHorizontalDockPlacement(
 }
 
 function getDockBlockingSegments(occupiedRects: Rect[], dockTo: DockEdge, size: Size, viewportSize: Size): Segment[] {
+  // Project only panels that cross the requested dock band. The remaining search needs just one axis.
   return occupiedRects
     .filter((panel) => doesRectBlockDockPlacement(panel, dockTo, size, viewportSize))
     .map((panel) => {
@@ -214,8 +218,7 @@ function findFirstAvailableDockOffset(
 }
 
 function findSegmentGap(segments: Segment[], size: number, startOffset: number, maxOffset: number, gap: number): number | null {
-  // Segments are sorted: skip covered positions and advance past blockers until the requested span fits, or the axis is
-  // exhausted.
+  // In start order, a gap before the next blocker cannot be crossed by any later blocker.
   let candidate = startOffset;
 
   for (const segment of segments) {
@@ -227,6 +230,7 @@ function findSegmentGap(segments: Segment[], size: number, startOffset: number, 
       return candidate;
     }
 
+    // Jump to the far edge of the blocker and keep the gap between panels.
     candidate = Math.max(candidate, segment.end + gap);
     if (candidate > maxOffset) {
       return null;
@@ -248,6 +252,7 @@ function resolveFloatingPanelPlacement(
   const startTop = clamp(preferredPosition.top, PANEL_EDGE_MARGIN, maxTop);
   const candidates: Array<{ left: number; top: number; distance: number }> = [];
 
+  // Score grid points by the combined horizontal and vertical travel from the preferred position.
   for (let top = PANEL_EDGE_MARGIN; top <= maxTop; top += FLOATING_PLACEMENT_STEP) {
     for (let left = PANEL_EDGE_MARGIN; left <= maxLeft; left += FLOATING_PLACEMENT_STEP) {
       candidates.push({
@@ -258,8 +263,6 @@ function resolveFloatingPanelPlacement(
     }
   }
 
-  // Search the finite grid nearest the preferred position first; when no free rectangle exists, retain a visible
-  // clamped fallback.
   candidates.sort((leftCandidate, rightCandidate) => leftCandidate.distance - rightCandidate.distance);
   for (const candidate of candidates) {
     if (!findOverlappingRect(candidate.left, candidate.top, size.width, size.height, occupiedRects)) {
@@ -267,6 +270,7 @@ function resolveFloatingPanelPlacement(
     }
   }
 
+  // If every grid point overlaps, keep the preferred position clamped to the viewport.
   return { left: startLeft, top: startTop, dockTo: null };
 }
 
@@ -285,6 +289,7 @@ function resolveDockFallbackFloatingPlacement(
   };
 
   const candidates = dockFallbackCandidates(start, { left: maxLeft, top: maxTop }, dockTo);
+  // Clamping different offsets can produce the same rectangle at the viewport edge.
   const seen = new Set<string>();
   for (const candidate of candidates) {
     const key = `${candidate.left}:${candidate.top}`;
@@ -308,6 +313,7 @@ function dockFallbackCandidates(start: PanelPosition, maximum: PanelPosition, do
   const direction = dockTo === DOCK_SIDE.left || dockTo === DOCK_SIDE.top ? 1 : -1;
   const candidates: PanelPosition[] = [];
 
+  // Search both ways along the dock before stepping farther inward from it.
   for (let across = 0; across <= maximum[acrossAxis] - PANEL_EDGE_MARGIN; across += FLOATING_PLACEMENT_STEP) {
     const fixed =
       across === 0 ? start[acrossAxis] : clamp(start[acrossAxis] + direction * across, PANEL_EDGE_MARGIN, maximum[acrossAxis]);
@@ -328,6 +334,7 @@ function findOverlappingRect(left: number, top: number, width: number, height: n
 }
 
 function rectanglesIntersect(leftRect: Rect, rightRect: Rect): boolean {
+  // Strict comparisons let rectangles touch at the edge without treating that as overlap.
   return (
     leftRect.left < rightRect.left + rightRect.width &&
     leftRect.left + leftRect.width > rightRect.left &&

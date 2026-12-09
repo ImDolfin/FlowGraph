@@ -56,6 +56,7 @@ export function curvedRoute(
 
   const occupied = (options.occupied ?? []).filter((route) => !route.obstructed);
   const search: SplineSearch = { start, end, cards, sourceId, targetId, options, waypoint, occupied };
+  // An authored marker can sit inside a loaded card. Keep its exact position in the blocked fallback.
   if (waypoint && cards.some((card) => inside(waypoint, card))) {
     return fitSpline(search, anchors, FULL_SPLINE_TENSION, 0, true)!;
   }
@@ -65,6 +66,7 @@ export function curvedRoute(
     return retained;
   }
 
+  // Fit the port anchors first. Search around cards only when no direct fit is good enough.
   return (
     solveSpline(search, anchors, ROUTE_OBSTACLE_CLEARANCE, DIRECT_SPLINE_TENSIONS) ??
     routeSplineCorridors(search) ??
@@ -93,6 +95,7 @@ function fitSpline(
 ): RoutedConnection | undefined {
   const { start, end, cards, options, waypoint } = search;
   const knots = removeDuplicates(input);
+  // The guide is a spline knot, so its marker is exactly at one cubic's endpoint.
   const marker = waypoint ? knots.findIndex((point) => samePoint(point, waypoint)) : -1;
   const curves = clampedSpline(knots, tension, !waypoint);
   if (!blocked && !validSplineFit(search, curves, knots)) {
@@ -158,6 +161,7 @@ function solveSpline(
 ): RoutedConnection | undefined {
   const { options, occupied, waypoint } = search;
   const cost = (route: RoutedConnection): number => routeLength(route) + overlapLength(route, occupied) * ROUTE_OVERLAP_COST;
+  // Try knot placement and endpoint handle length independently. Both affect how the spline bows around cards.
   for (const form of splineForms(knots, waypoint)) {
     for (const lane of splineLanes(form, waypoint, occupied.length > 0, options.laneKey)) {
       for (const tension of tensions) {
@@ -166,6 +170,7 @@ function solveSpline(
           continue;
         }
 
+        // Keep the cheapest valid fit in case no candidate meets the overlap target.
         if (!search.best || cost(candidate) < cost(search.best)) {
           search.best = candidate;
         }
@@ -185,6 +190,7 @@ function routeSplineCorridors(search: SplineSearch): RoutedConnection | undefine
   const sourceCard = cards.find((card) => card.id === sourceId);
   const targetCard = cards.find((card) => card.id === targetId);
   for (const clearance of CLEARANCES) {
+    // Padding gives the spline room to round the corridor. Its painted geometry is checked after fitting.
     const expanded = cards.map((card) => inflate(card, clearance));
     const exit = { x: sourceCard ? Math.max(start.x, sourceCard.right) + clearance : start.x, y: start.y };
     const entry = { x: targetCard ? Math.min(end.x, targetCard.left) - clearance : end.x, y: end.y };
@@ -215,6 +221,7 @@ function pruneSpline(search: SplineSearch, candidate: RoutedConnection, clearanc
   const { waypoint, occupied } = search;
   let knots = [...candidate.points];
   for (let index = 1; index < knots.length - 1;) {
+    // Prune detour knots while keeping the authored marker on the curve.
     if (waypoint && samePoint(knots[index], waypoint)) {
       ++index;
       continue;
@@ -231,6 +238,7 @@ function pruneSpline(search: SplineSearch, candidate: RoutedConnection, clearanc
     ) {
       candidate = pruned;
       knots = shorter;
+      // The next knot has shifted into this index. Try removing it before advancing.
     } else {
       ++index;
     }
@@ -247,6 +255,7 @@ function retainedSpline(search: SplineSearch): RoutedConnection | undefined {
     return undefined;
   }
 
+  // A common endpoint translation moves a whole automatic route. Only relative motion changes its shape.
   const relative = waypoint
     ? euclidean(state.origin, waypoint)
     : Math.hypot(start.x - state.origin.x - end.x + state.endpoint.x, start.y - state.origin.y - end.y + state.endpoint.y);

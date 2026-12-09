@@ -46,6 +46,7 @@ export class BlockSlots {
     selection: EditorSelection,
     view: GraphRenderView,
   ): void {
+    // Include authored slots that are absent from the current schema.
     const ids = [...new Set([...definitions.map((slot) => slot.id), ...Object.keys(blocks)])];
     for (const [id, slot] of this.slots) {
       if (!ids.includes(id)) {
@@ -112,6 +113,7 @@ export class BlockSlots {
     slot.add.title = `Add block to ${definition?.label || id}`;
     slot.add.setAttribute(ARIA_ATTRIBUTE.label, slot.add.title);
 
+    // A connection slot only offers definitions with explicit effect support.
     const eligibleDefinition = definition?.allowedTypes.some((type) => {
       const block = getSchemaIndex(schema).block(type);
       return block !== undefined && (this.owner.kind !== ELEMENT_KIND.connection || block.allowAsEffect === true);

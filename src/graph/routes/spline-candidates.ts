@@ -24,6 +24,7 @@ export function splineForms(knots: readonly Point[], waypoint: Point | undefined
     return [knots];
   }
 
+  // Endpoint tangents already enforce horizontal entry and exit. Try removing redundant rail knots.
   const first = knots[1].y === knots[0].y;
   const last = knots[knots.length - 2].y === knots[knots.length - 1].y;
   const forms: (readonly Point[])[] = [];
@@ -47,6 +48,7 @@ export function splineForms(knots: readonly Point[], waypoint: Point | undefined
     const end = knots[index];
     const length = euclidean(start, end);
     if (length > SPLINE_SEGMENT_GUARDS.minimumLength) {
+      // Extra knots on long runs limit how far the surrounding turns can pull the spline off its corridor.
       const offset = SPLINE_SEGMENT_GUARDS.endpointOffset;
       guarded.push(towards(start, end, offset), towards(end, start, offset));
     }
@@ -73,12 +75,14 @@ export function splineLanes(
     return candidates;
   }
 
+  // Use the connection key to choose which side to try first consistently.
   const sign = [...laneKey].reduce((sum, character) => sum + character.codePointAt(0)!, 0) % 2 ? 1 : -1;
   const start = knots[0];
   const end = knots[knots.length - 1];
   for (const offset of SPLINE_LANE_OFFSETS) {
     const lane = sign * offset;
     if (knots.length === 2) {
+      // Bend a direct curve by moving its midpoint along the unit normal to the endpoint chord.
       const length = euclidean(start, end) || 1;
       candidates.push([
         start,
@@ -130,6 +134,7 @@ export function splineCorridors(
   }
 
   const candidates = [removeDuplicates([start, ...first, ...second.slice(1), end])];
+  // Try routing each half around the other to avoid retracing near the waypoint.
   const alternateSecond = searchRoute(waypoint, entry, [...cards, ...corridorReservations(first, true)], true);
   if (alternateSecond) {
     candidates.push(removeDuplicates([start, ...first, ...alternateSecond.slice(1), end]));
@@ -154,6 +159,7 @@ function horizontalGuideDetours(
 ): readonly (readonly Point[])[] {
   const candidates: (readonly Point[])[] = [];
   if (start.y === waypoint.y && end.y === waypoint.y) {
+    // A guide beyond either port would make a direct pair of routes double back along the same line.
     for (const offset of HORIZONTAL_GUIDE_DETOURS) {
       if (waypoint.x >= end.x) {
         candidates.push(
@@ -193,6 +199,7 @@ function corridorReservations(points: readonly Point[], guideAtEnd: boolean): re
   for (let index = 1; index < points.length; ++index) {
     let start = points[index - 1];
     let end = points[index];
+    // Leave space around the shared guide so the other half can reach it.
     if (guideAtEnd && index === points.length - 1) {
       if (euclidean(start, end) <= endpointGap) {
         continue;

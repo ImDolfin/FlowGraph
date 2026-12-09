@@ -20,6 +20,7 @@ export class NavigationHistory {
       this.push(this.back, current);
     }
 
+    // Recording after going back starts a new branch even if the snapshot already matches.
     this.forward.length = 0;
   }
 

@@ -36,6 +36,7 @@ export function assertJson(value: unknown, ancestors = new Set<object>()): asser
     throw new TypeError("JSON keys must be strings.");
   }
 
+  // Track the current path, allowing shared objects while still rejecting cycles.
   ancestors.add(value);
   try {
     assertJsonMembers(value, ancestors);
@@ -45,9 +46,11 @@ export function assertJson(value: unknown, ancestors = new Set<object>()): asser
 }
 
 function assertJsonMembers(value: object, ancestors: Set<object>): void {
+  // Inspect descriptors without calling property getters.
   const descriptors = Object.getOwnPropertyDescriptors(value);
   const array = Array.isArray(value);
   if (array) {
+    // JSON.stringify turns holes into null, so reject them before a clone changes the data.
     for (let index = 0; index < value.length; index++) {
       if (!Object.hasOwn(descriptors, String(index))) {
         throw new TypeError("JSON arrays cannot be sparse.");
@@ -56,6 +59,7 @@ function assertJsonMembers(value: object, ancestors: Set<object>): void {
   }
 
   for (const [key, descriptor] of Object.entries(descriptors)) {
+    // Array length is a built-in non-enumerable property, not an authored array item.
     if (array && key === RUNTIME_PROPERTY.arrayLength) {
       continue;
     }
@@ -64,6 +68,7 @@ function assertJsonMembers(value: object, ancestors: Set<object>): void {
       throw new TypeError("JSON members must be enumerable data properties.");
     }
 
+    // Named properties and non-canonical indices would disappear when an array is serialized.
     if (array && (!ARRAY_INDEX_PATTERN.test(key) || Number(key) >= value.length)) {
       throw new TypeError("JSON arrays cannot contain named properties.");
     }

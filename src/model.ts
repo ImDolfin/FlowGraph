@@ -1,4 +1,6 @@
-/** Local editing and indexed permission helpers, usable without browser globals. */
+/** Local editing and indexed permission helpers, usable without browser globals.
+ * This entry exposes the model without requiring the browser workbench.
+ */
 export * from "./editing/types.js";
 export type { DocumentDraft } from "./editing/document-draft.js";
 export { DocumentModel } from "./editing/document-model.js";

@@ -54,6 +54,7 @@ export function createTextControl(context: ControlContext): HTMLElement {
       return;
     }
 
+    // Keep incomplete or invalid JSON out of the authored model.
     try {
       commit(JSON.parse(input.value) as JsonValue);
     } catch {
@@ -81,8 +82,10 @@ export function resizeMultilineControls(container: HTMLElement): void {
         FALLBACK_TEXTAREA_LINE_HEIGHT_PIXELS;
     const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0),
       border = (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.borderBottomWidth) || 0);
+    // Convert row bounds to outer heights. The measured scroll height already includes padding.
     const minimum = Number(area.getAttribute(FIELD_ATTRIBUTES.minimumRows) ?? undefined) * line + padding + border,
       maximum = Number(area.getAttribute(FIELD_ATTRIBUTES.maximumRows) ?? undefined) * line + padding + border;
+    // Reset the previous height before measuring so the area can shrink when text is removed.
     area.style.height = CSS_VALUE.auto;
     const needed = area.scrollHeight + border;
     area.style.height = `${Math.min(maximum, Math.max(minimum, needed))}px`;

@@ -88,6 +88,7 @@ export function checkEditableFieldPath(path: JsonPath, fields: () => readonly Fi
   }
 
   for (const field of fields()) {
+    // Block edits to both ancestors and descendants of a read-only field.
     if (field.readOnly && (isPrefix(path, field.binding) || isPrefix(field.binding, path))) {
       throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.readOnlyField, "Field is read-only.");
     }
@@ -116,6 +117,7 @@ function hasTraversableAncestors(entity: object, path: JsonPath): boolean {
   for (let length = 1; length < path.length; length++) {
     const ancestor = lookup(entity, path.slice(0, length));
     if (!ancestor.found) {
+      // The writer can create a missing parent before applying the default.
       return true;
     }
 

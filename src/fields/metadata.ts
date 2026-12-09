@@ -135,10 +135,12 @@ export function normalizeNumber(field: FieldSchema, value: number): number {
   const minimum = wrap?.values.minimum,
     maximum = wrap?.values.maximum;
   if (typeof minimum === "number" && typeof maximum === "number" && maximum > minimum && (value < minimum || value > maximum)) {
+    // Normalize the negative remainder so underflow wraps in the same interval as overflow.
     value = ((((value - minimum) % (maximum - minimum)) + maximum - minimum) % (maximum - minimum)) + minimum;
   }
 
   if (field.value.type === VALUE_TYPE.number) {
+    // Round fractional bounds inward to find the integers the schema actually allows.
     const minimum =
       field.value.minimum === undefined ? -Infinity : field.value.integer ? Math.ceil(field.value.minimum) : field.value.minimum;
     const maximum =
@@ -177,6 +179,7 @@ export function multilineOptions(field: FieldSchema): { minimumRows: number; max
 
   return {
     minimumRows,
+    // The upper limit also accommodates the minimum when the authored limits are reversed.
     maximumRows: area ? Math.max(minimumRows, rows(area.values.maximumLines, MULTILINE_ROWS.maximumDefault)) : minimumRows,
     expands: Boolean(area),
   };
@@ -249,6 +252,7 @@ export function multiselectValue(
   const known = items
     .filter((item) => inverted !== selected.some((value) => equalJson(value, item.value)))
     .map((item) => item.value);
+  // The rendered choices can update known values only. Carry forward stored values absent from the current options.
   const unknown = previous.filter((value) => !items.some((item) => equalJson(value, item.value)));
 
   return [...unknown, ...known];

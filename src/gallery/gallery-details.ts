@@ -80,6 +80,7 @@ export class GalleryDetails {
   showData(entity: unknown): void {
     const output = this.details.querySelector(`[${GALLERY_CONTROL_ATTRIBUTES.data}]`);
     if (output) {
+      // Show the values object for an element and the full object for other targets.
       output.textContent = JSON.stringify(
         entity && typeof entity === "object" && AUTHORED_PROPERTY.values in entity ? entity.values : entity,
         null,
@@ -102,6 +103,7 @@ export class GalleryDetails {
     for (const name of Object.values(GALLERY_TAB)) {
       const button = this.details.querySelector<HTMLElement>(`[${GALLERY_CONTROL_ATTRIBUTES.tab}="${name}"]`)!;
       button.setAttribute(ARIA_ATTRIBUTE.selected, String(name === this.tab));
+      // Only the current tab joins the normal Tab sequence. Arrow keys move between tabs.
       button.tabIndex = name === this.tab ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
       const panel = this.details.querySelector<HTMLElement>(`[${GALLERY_CONTROL_ATTRIBUTES.view}="${name}"]`)!;
       panel.hidden = name !== this.tab;

@@ -22,6 +22,7 @@ export function resolveTarget(
 
   const index = getDocumentIndex(snapshot.schema, document);
   const entity = index.entity(target);
+  // A selection can refer to an element removed from the current document. Fall back to the document fields.
   if (!entity) {
     return {
       target: { kind: ELEMENT_KIND.document },

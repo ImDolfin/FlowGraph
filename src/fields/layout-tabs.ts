@@ -46,6 +46,7 @@ export function appendTabs(
     return;
   }
 
+  // A condition can hide the saved page between renders. Start on the first page still visible.
   const preferred = options.tabs.get(item.groupId);
   const selected = visibleTabs.find((tab) => tab.groupId === preferred)?.groupId ?? visibleTabs[0]!.groupId;
   options.tabs.set(item.groupId, selected);
@@ -53,6 +54,7 @@ export function appendTabs(
   bar.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tablist);
   bar.setAttribute(ARIA_ATTRIBUTE.label, item.label);
   const pageContainer = element(HTML_TAG.div, FIELD_CLASSES.pages);
+  // Scope ARIA IDs to the rendered instance because separate panels can use the same schema groups.
   const instanceKey = document.defaultView?.crypto.randomUUID() ?? randomDomIdSuffix();
   const instanceId = TAB_IDS.instance + instanceKey;
   const pages: { button: HTMLButtonElement; page: HTMLElement; id: string }[] = [];
@@ -93,6 +95,7 @@ function selectTab(
     const active = entry.id === id;
     entry.button.setAttribute(ARIA_ATTRIBUTE.selected, String(active));
     entry.button.tabIndex = active ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
+    // Fixed-height tabs keep inactive pages in layout while excluding them from keyboard interaction.
     entry.page.hidden = !active && !item.useFixedHeight;
     entry.page.style.visibility = item.useFixedHeight && !active ? CSS_VISIBILITY.hidden : CSS_VISIBILITY.unset;
     entry.page.inert = !active;
@@ -156,6 +159,7 @@ function moveTab(
 
   const index = pages.findIndex((entry) => entry.id === selected);
   const step = event.key === KEYBOARD_KEY.arrowRight || event.key === KEYBOARD_KEY.arrowDown ? 1 : -1;
+  // Adding the page count before taking the remainder lets backward navigation wrap from the first page.
   const next =
     event.key === KEYBOARD_KEY.home
       ? 0

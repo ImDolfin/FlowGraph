@@ -88,6 +88,7 @@ export class GraphNavigationToolbar {
     }
 
     const primaryId = snapshot.selection.primary?.kind === ELEMENT_KIND.node ? snapshot.selection.primary.id : undefined;
+    // Keep the user's picker choice until selection moves to a different primary node.
     const desired = primaryId !== this.primaryId && primaryId !== undefined ? primaryId : selected;
     if ([...this.picker.options].some((option) => option.value === desired)) {
       this.picker.value = desired;

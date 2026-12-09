@@ -70,6 +70,7 @@ export class InspectorFields {
     }
 
     const render = this.renderFieldControl(content, field, state, value, enabled, showError);
+    // Reuse cached choices during a redraw to avoid temporarily disabling a ready control.
     const cachedItems =
       field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error
         ? this.loader.peek(field.options, snapshot.schema, context, requestContext)
@@ -108,6 +109,7 @@ export class InspectorFields {
       }
 
       const previous = [...content.childNodes];
+      // Scope the retained control to the inspected entity because schemas reuse field IDs.
       const control = this.fieldViews.control(
         this.document,
         JSON.stringify([this.body.getAttribute(FIELD_ATTRIBUTES.target) ?? undefined, field.id]),
@@ -124,6 +126,7 @@ export class InspectorFields {
 
       content.append(control);
       appendControlSuffix(content, field);
+      // An options response can update a mounted field directly. The initial render mounts through the full layout.
       if (content.isConnected) {
         this.fieldViews.commit(content, previous);
       }
@@ -174,6 +177,7 @@ export class InspectorFields {
     const retry = this.createOptionsRetry(field);
     wrapper.append(retry);
 
+    // A missing binding is a waiting state. The next render can start the request once the value exists.
     const request = resolveInspectorBinding(source.operation.request, context);
     if (!request.found) {
       loading.textContent = WAITING_FOR_VALUES;

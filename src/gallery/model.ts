@@ -37,8 +37,10 @@ export function createGalleryFieldDraft(field: FieldSchema, base: FieldSchema = 
 
 /** Applies declared exact-path effects in metadata priority order. */
 export function compileGalleryField(draft: GalleryFieldDraft, definitions: readonly GalleryAttribute[]): FieldSchema {
+  // Start from base settings each time. Removing an attribute then drops its old writes.
   const field = { ...structuredClone(draft.base), metadata: structuredClone(draft.metadata) };
 
+  // Keep declaration order when effects have the same priority, since they may write the same property.
   const ordered = draft.metadata
     .map((entry, index) => ({ entry, index, definition: definitions.find((item) => item.name === entry.name) }))
     .sort((a, b) => (a.definition?.priority ?? 0) - (b.definition?.priority ?? 0) || a.index - b.index);
@@ -46,6 +48,7 @@ export function compileGalleryField(draft: GalleryFieldDraft, definitions: reado
   for (const { entry, definition } of ordered) {
     for (const effect of definition?.effects ?? []) {
       const value = effect.parameter ? entry.values[effect.parameter] : effect.value;
+      // Null clears a shape constraint. An omitted parameter leaves the current property alone.
       if (value === null && effect.path[0] === FIELD_PROPERTY.value) {
         writePath(field, effect.path, undefined);
       } else if (value !== undefined) {
@@ -81,6 +84,7 @@ export function remapGalleryMetadata(
   return metadata.map((entry) => {
     const values = structuredClone(entry.values) as Record<string, JsonValue>;
 
+    // Rewrite known field references only. The same text can also be a literal label or option.
     for (const key of SCALAR_FIELD_REFERENCES) {
       const value = values[key];
       if (typeof value === "string" && names.has(value)) {

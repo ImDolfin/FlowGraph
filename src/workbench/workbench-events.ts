@@ -28,6 +28,7 @@ export class WorkbenchEvents {
       this.events.set(event, listeners);
     }
 
+    // Give each subscription its own entry so removing one leaves other registrations of that callback active.
     const entry = ((value: WorkbenchEventMap[K]) => listener(value)) as (value: never) => void;
     listeners.add(entry);
     const remove = () => {

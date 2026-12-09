@@ -105,6 +105,7 @@ export function resolvePanelReorderTarget(
   const targetStart = isVertical ? target.rect.top : target.rect.left;
   const targetSpan = isVertical ? target.rect.height : target.rect.width;
 
+  // Split the target along the strip's axis. Each half represents an insertion position.
   return {
     kind: PANEL_DROP_KIND.panel,
     panelKey: target.panelKey,
@@ -145,6 +146,7 @@ export function resolveSharedDockResize<TPanelKey extends string>(
     return null;
   }
 
+  // In strip order, the handle faces the previous slot at the leading edge and the next at the trailing edge.
   const sidePanels = panels.filter((candidate) => candidate.dockTo === panel.dockTo);
   const panelIndex = sidePanels.findIndex((candidate) => candidate.panelKey === panelKey);
   const adjacentPanel = sidePanels[panelIndex + (isLeadingEdge ? -1 : 1)];
@@ -156,6 +158,7 @@ export function resolveSharedDockResize<TPanelKey extends string>(
   const adjacentSpan = adjacentPanel.rect[dimension];
   const totalSpan = panelSpan + adjacentSpan;
   const pointerDelta = isVertical ? deltaY : deltaX;
+  // The same positive motion shrinks the slot at its start and grows it at its end.
   const requestedPanelSpan = panelSpan + (isLeadingEdge ? -pointerDelta : pointerDelta);
 
   const panelLimits = getLimits(panel.panelKey, dimension);
@@ -187,6 +190,7 @@ function resolveSharedPanelSpan(
     assertFiniteGeometry(adjacentLimits.maximum);
   }
 
+  // The neighbor gets totalSpan minus this slot's span. Its maximum sets a lower bound here and vice versa.
   const minimumPanelSpan = Math.max(panelLimits.minimum, totalSpan - (adjacentLimits.maximum ?? totalSpan));
   const maximumPanelSpan = Math.min(panelLimits.maximum ?? totalSpan, totalSpan - adjacentLimits.minimum);
   if (minimumPanelSpan > maximumPanelSpan) {
@@ -219,6 +223,7 @@ export function resolveDockThicknessResize<TPanelKey extends string>(
     }
   }
 
+  // All panels on the strip need the same thickness. Use the intersection of their allowed ranges.
   const minimum = Math.max(...limits.map((limit) => limit.minimum));
   const maximum = Math.min(...limits.map((limit) => limit.maximum ?? Number.POSITIVE_INFINITY));
   if (minimum > maximum) {
@@ -243,6 +248,7 @@ export function resolvePanelDockLayout<TPanelKey extends string>(
 
   const viewportWidth = Math.max(Math.round(viewportSize.width), 0);
   const viewportHeight = Math.max(Math.round(viewportSize.height), 0);
+  // On a very short viewport, limit the toolbar reservation to preserve as much graph height as possible.
   const protectedTop = clamp(Math.round(taskbarClearance), 0, Math.max(viewportHeight - MINIMUM_GRAPH_HEIGHT, 0));
   const leftPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.left);
   const rightPanels = panels.filter((panel) => panel.dockTo === DOCK_SIDE.right);
@@ -296,6 +302,7 @@ function dockStripRects(
   topHeight: number,
   bottomHeight: number,
 ): Record<DockEdge, Rect> {
+  // Side strips own the corners. The top and bottom strips fit between them.
   const sideHeight = viewport.height - protectedTop;
   return {
     left: { left: 0, top: protectedTop, width: graph.left, height: sideHeight },
@@ -307,11 +314,11 @@ function dockStripRects(
 
 function getStripSize<TPanelKey extends string>(panels: DockedPanel<TPanelKey>[], dockSide: DockEdge): number {
   const dimension = getDockThicknessDimension(dockSide);
+  // Panels divide the strip along its length, so the thickest request determines its cross-axis size.
   return panels.reduce((size, panel) => Math.max(size, Math.round(panel.preferredSize[dimension])), 0);
 }
 
 function fitDockPair(first: number, second: number, available: number): [number, number] {
-  // Scale both strips proportionally when space is scarce; assign the remainder to the second strip so pixels are conserved.
   const firstSize = Math.max(first, 0);
   const secondSize = Math.max(second, 0);
   const availableSize = Math.max(Math.round(available), 0);
@@ -324,10 +331,12 @@ function fitDockPair(first: number, second: number, available: number): [number,
     return [0, 0];
   }
 
+  // Normalize both weights before adding them to avoid overflow with very large saved sizes.
   const scale = Math.max(firstSize, secondSize);
   const firstWeight = firstSize / scale;
   const secondWeight = secondSize / scale;
   const fittedFirst = Math.round(availableSize * (firstWeight / (firstWeight + secondWeight)));
+  // Give the second strip the leftover pixels to keep rounding from changing the combined thickness.
   return [fittedFirst, availableSize - fittedFirst];
 }
 
@@ -353,6 +362,7 @@ function splitDockedPanels<TPanelKey extends string>(
   const preferredSpans = panels.map((panel) => (hasExplicitSpans ? (panel.dockSpan as number) : 1));
   let preferredTotal = preferredSpans.reduce((total, panelSpan) => total + panelSpan, 0);
   if (!Number.isFinite(preferredTotal)) {
+    // Very large individual spans can be valid while their sum overflows. Fall back to equal weights.
     preferredSpans.fill(1);
     preferredTotal = count;
   }
@@ -363,7 +373,7 @@ function splitDockedPanels<TPanelKey extends string>(
     const total = preferredTotal || count;
     const start = Math.round((preferredStart / total) * span);
     preferredStart += panelSpan;
-    // Derive widths from cumulative rounded boundaries; the final slot consumes the remainder without gaps or overlap.
+    // Both neighbors use the same rounded boundary, which keeps adjacent slots flush.
     const end = index === count - 1 ? span : Math.round((preferredStart / total) * span);
     return {
       panelKey: panel.panelKey,

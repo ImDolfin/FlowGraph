@@ -61,6 +61,7 @@ export class NodePorts {
       label.append(short, full);
       this.portLabels.set(port.id, { short, full });
       const button = element;
+      // The label focuses its port without starting a drag on the canvas.
       label.addEventListener(DOM_EVENT.pointerDown, (event) => event.stopPropagation());
       label.addEventListener(DOM_EVENT.click, (event) => {
         event.stopPropagation();

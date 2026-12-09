@@ -29,6 +29,7 @@ export type LayoutContext = {
 /** Visible. */
 export function visible(context: LayoutContext, item: SchemaFieldLayoutItem): boolean {
   const { options, fieldTarget } = context;
+  // A group needs at least one visible descendant in addition to passing its own conditions.
   return item.kind === FIELD_LAYOUT_KIND.field
     ? Boolean(options.elements.get(item.field.id) && !options.elements.get(item.field.id)!.hidden)
     : item.visibilityMetadata.every((rule) =>

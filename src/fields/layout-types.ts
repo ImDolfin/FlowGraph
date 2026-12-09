@@ -106,7 +106,7 @@ export type SchemaFieldLayoutItem = SchemaFieldLayoutField | SchemaFieldLayoutGr
 /** Group Kind. */
 export type GroupKind = SchemaFieldLayoutGroup["kind"];
 
-/** Group Definition. */
+/** Metadata collected across fields before a group becomes a layout node. */
 export interface GroupDefinition {
   alignment?: TextAlignment;
   boldTitle?: boolean;
@@ -117,6 +117,7 @@ export interface GroupDefinition {
   horizontalLine?: boolean;
   indent?: boolean;
   kind: GroupKind;
+  /** An omitted group order is derived from its descendants. */
   order: number | null;
   paddingless?: boolean;
   showLabel: boolean;

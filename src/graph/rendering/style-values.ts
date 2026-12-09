@@ -46,6 +46,7 @@ export const GRAPH_LAYOUT_CSS = {
   documentFeedbackInset: "8px",
   documentFeedbackMaximumWidth: "70%",
   documentFeedbackFontSize: "11px",
+  // Give SVG layers a nonzero viewport while allowing world-space content to overflow.
   viewportLayerSize: "1px",
   nodeTitleFontSize: "11.84px",
   nodeTitleLineHeight: "15.36px",

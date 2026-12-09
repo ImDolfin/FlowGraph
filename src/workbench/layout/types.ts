@@ -47,9 +47,11 @@ export interface PanelLayoutState {
   top: number;
   width: number | null;
   height: number | null;
+  /** Preferred panel size along the stacking axis; null uses the default. */
   dockSpan: number | null;
   autoPosition: boolean;
   dockTo: DockEdge | null;
+  /** Edge preference saved alongside the current attachment. */
   preferredDockTo: DockEdge | null;
 }
 

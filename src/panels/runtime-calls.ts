@@ -46,6 +46,7 @@ export class PanelCalls {
     return {
       request: this.requests.capture(context, (captured) => captured === this.modelKey()),
       context,
+      // Keep the original binding and inputs available for comparison when the provider completes.
       operation: cloneJson(operation),
       document: snapshot.document,
       call: cloneJson({
@@ -62,6 +63,7 @@ export class PanelCalls {
       return false;
     }
 
+    // Panel-local inputs can change while the authored document and selection stay the same.
     const current = resolveInspectorBinding(pending.operation.request, this.host.context());
 
     return current.found && equalJson(current.value, pending.call.request);

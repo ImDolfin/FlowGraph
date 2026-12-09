@@ -9,6 +9,7 @@ const COMPACT_GRAPH_HEIGHT = 512;
 const PANEL_RESIZE_HANDLE = `.${WORKBENCH_CLASS.panelResize}`;
 const CORNER_RESIZE_HANDLE = `${PANEL_RESIZE_HANDLE}[${WORKBENCH_ATTRIBUTE.resizeHandleEdge}="${CORNER_RESIZE_EDGE}"]`;
 
+// Compact layouts override desktop coordinates that the workbench has already written inline.
 /** Docking controls and responsive gallery and workbench layout. */
 export const DOCKING_CSS = `.${WORKBENCH_CLASS.panelResize} {
   position: absolute;

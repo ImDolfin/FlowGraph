@@ -30,6 +30,7 @@ class WorkbenchToolbarBuilder {
     toolbar.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.toolbar);
     toolbar.setAttribute(ARIA_ATTRIBUTE.label, "Workspace controls");
     const controls = this.createControls();
+    // Keep provider status outside the controls group so it remains visible when controls are collapsed.
     const observationStatus = this.element(HTML_TAG.span);
     observationStatus.hidden = true;
     observationStatus.setAttribute(WORKBENCH_ATTRIBUTE.observationStatus, "");

@@ -66,6 +66,7 @@ export class PanelReads {
       triggers.push(PANEL_READ_TRIGGER.selection);
     }
 
+    // A single transition can match multiple triggers on one read. Start it once for this pass.
     for (const read of this.host.definition().reads) {
       if (triggers.some((trigger) => read.refresh.includes(trigger))) {
         void this.startRead(read);
@@ -76,6 +77,7 @@ export class PanelReads {
   /** Explicitly refreshes a manual read, or retries a failed read, without replaying commands. */
   refreshRead(id: string): void {
     const read = this.host.definition().reads.find((read) => read.id === id);
+    // An errored read can be retried even when its declaration has no manual trigger.
     if (
       !read ||
       this.host.disposed() ||
@@ -93,6 +95,7 @@ export class PanelReads {
     for (const read of this.host.definition().reads) {
       const request = resolveInspectorBinding(read.operation.request, this.host.context());
       const previous = this.readRequests.get(read.id);
+      // Unrelated input changes leave the last request and its result valid.
       if (
         previous &&
         request.found &&
@@ -151,6 +154,7 @@ export class PanelReads {
       }
     } finally {
       pending.request.retire();
+      // A superseded read must leave its replacement's pending entry intact.
       if (this.pendingReads.get(read.id) === pending) {
         this.pendingReads.delete(read.id);
       }
@@ -160,6 +164,7 @@ export class PanelReads {
   }
 
   private prepareRead(read: PanelRead): PendingCall | undefined {
+    // A read triggered before its inputs are ready can resume when those inputs arrive.
     this.armedReads.add(read.id);
     const operation = this.model.snapshot.schema.operations.find((operation) => operation.id === read.operation.operationId);
     const previous = this.pendingReads.get(read.id);
@@ -213,8 +218,10 @@ export class PanelReads {
       }
 
       this.local.pruneSelection();
+      // Recheck because a removed result or pruned row selection can feed another read's binding.
     } while (removed);
 
+    // Compare in-flight calls after the results and selections they can depend on have settled.
     for (const [id, pending] of this.pendingReads) {
       if (!this.calls.accepts(pending)) {
         pending.request.retire();

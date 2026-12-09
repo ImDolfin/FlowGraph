@@ -118,6 +118,7 @@ class GalleryMount {
       return;
     }
 
+    // Bring the latest workbench edits back into the context used for the next preview.
     Reflect.set(this.context, GALLERY_CONTEXT_MEMBER.document, structuredClone(this.preview.workbench.model.snapshot.document));
     const entity = getContextEntity(this.context);
     for (const field of this.targetSchema()?.fields ?? []) {
@@ -128,6 +129,7 @@ class GalleryMount {
   };
 
   private updateFields = (fields: readonly FieldSchema[], metadata: readonly MetadataEntry[]): void => {
+    // Copy the current authored values before replacing the preview.
     this.synchronize();
     const target = this.targetSchema();
     if (!target || !this.context) {
@@ -139,6 +141,7 @@ class GalleryMount {
 
     const graph = metadata.find((entry) => entry.name === METADATA_NAMES.GraphDisplay);
     if (graph && this.context.target.kind === ELEMENT_KIND.node) {
+      // GraphDisplay stores field IDs. Graph presentation reads each value through its field binding.
       const binding = (name: JsonValue | undefined) => fields.find((field) => field.id === name)?.binding;
       const title = binding(graph.values[METADATA_FIELD_KEYS.titleField]);
       const subtitle = binding(graph.values[METADATA_FIELD_KEYS.subtitleField]);
@@ -194,9 +197,11 @@ class GalleryMount {
     }
 
     this.preset = selected;
+    // Work on a private copy so selecting the same example again restores its original schema and values.
     this.context = structuredClone(source);
     const definition = this.targetSchema();
     const appearance = structuredClone((definition as { appearance?: GraphPresentation } | undefined)?.appearance);
+    // Save the appearance settings that GraphDisplay does not manage for when the attribute is removed.
     if (appearance && (definition?.metadata ?? []).some((entry) => entry.name === METADATA_NAMES.GraphDisplay)) {
       const unrelated = Object.fromEntries(
         Object.entries(appearance).filter(([name]) => !PROJECTED_APPEARANCE_FIELDS.includes(name)),

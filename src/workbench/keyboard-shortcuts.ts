@@ -24,6 +24,7 @@ export function createKeyboardShortcutHandler(
   shortcuts: readonly KeyboardShortcut[],
 ): (event: KeyboardEvent) => boolean {
   return (event) => {
+    // Use the original target because a shadow boundary can retarget the event to the host.
     const target = (event.composedPath?.()[0] as EventTarget | undefined) ?? event.target;
     const context = { target, isTextInput: isTextEditingTarget(target) };
 

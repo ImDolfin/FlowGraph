@@ -1,6 +1,7 @@
 import type { KeyValueStorage } from "../../ui/dom.js";
 import { recordRecent, restoreRecents, type RecentTypes } from "./menus.js";
 
+// Scope optional storage to graph recents and their serialized format version.
 const RECENT_DEFINITIONS_STORAGE_PREFIX = "flowgraph.graph.v1:";
 
 /** Owns bounded recent definition keys and their optional instance storage. */

@@ -31,5 +31,5 @@ export const PANEL_CLASSES = Object.freeze({
   layoutRow: "fg-panel-layout-row",
 } as const);
 
-/** Panel styling properties supplied by the workbench. */
+/** Connects the workbench's visible row preference to the panel table's scroll height. */
 export const PANEL_CSS_PROPERTY = Object.freeze({ listRows: "--fg-list-rows" } as const);

@@ -10,7 +10,7 @@ import { ARIA_ATTRIBUTE, DOM_BOOLEAN, HTML_TAG, INPUT_TYPE } from "../ui/runtime
 
 const TEXT_INPUT_SELECTOR = `${HTML_TAG.input}:not([type="${INPUT_TYPE.checkbox}"]):not([type="${INPUT_TYPE.range}"])`;
 
-/** Scoped inspector field controls and groups. */
+/** Scoped inspector field controls and groups. Fixed-height tabs overlay pages in one grid cell. */
 export const INSPECTOR_CONTROL_CSS = `
 .${FIELD_CLASSES.root} {
   color: var(--fg-text, #e8edf4);

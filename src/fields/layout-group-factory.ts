@@ -64,6 +64,7 @@ function createVisualLayoutGroup(
   }
 
   if (definition.kind === FIELD_LAYOUT_KIND.title) {
+    // Title decorations default to enabled. Tabs below opt in to their modifiers.
     return {
       ...common,
       kind: FIELD_LAYOUT_KIND.title,

@@ -13,6 +13,7 @@ const FIELD_TARGET_OPTION = "fieldTarget";
 /** Arranges field controls in nested boxes, rows, toggles, foldouts and keyboard-accessible tabs. */
 export function appendInspectorLayout(container: HTMLElement, options: InspectorLayoutOptions): void {
   const document = container.ownerDocument;
+  // A supplied field owner takes precedence even when its value is undefined.
   const fieldTarget = Object.hasOwn(options, FIELD_TARGET_OPTION) ? options.fieldTarget : options.context.target;
   const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "") => {
     const node = document.createElement(tag);
@@ -49,6 +50,7 @@ function appendLayoutField(
   }
 
   field.setAttribute(FIELD_ATTRIBUTES.groupDisabled, String(disabled));
+  // Apply the parent restriction to both retained inputs and actions in the field frame.
   if (disabled) {
     for (const control of field.querySelectorAll<HTMLInputElement>(FIELD_SELECTORS.disableControls)) {
       control.disabled = true;
@@ -66,9 +68,11 @@ function appendLayoutField(
 
 function horizontalFlex(width: number): string {
   if (!(width > 0)) {
+    // Unspecified widths share the row space left after the preferred widths are allocated.
     return HORIZONTAL_FLEX.automatic;
   }
 
+  // Horizontal metadata uses fractions for widths up to one and pixels for larger widths.
   const basis = width <= HORIZONTAL_FLEX.maximumFractionalWidth ? `${width * PERCENT_PER_UNIT}%` : `${width}px`;
   return HORIZONTAL_FLEX.fixedBasis + basis;
 }
@@ -101,6 +105,7 @@ function appendGroup(
 
   ({ members, childDisabled } = configureGroup(context, group, item, members, childDisabled));
   appendLayout(context, group, members, childDisabled);
+  // Flat groups can pass schema visibility and still contain only individually hidden field frames.
   if (
     !group.hidden &&
     item.items.every((child) => child.kind === FIELD_LAYOUT_KIND.field && options.elements.get(child.field.id)?.hidden)

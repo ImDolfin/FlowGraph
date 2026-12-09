@@ -16,6 +16,7 @@ export function metadataValidationError(
   for (const entry of entries) {
     const definition = attributes.find((item) => item.name === entry.name);
     for (const [key, parameter] of Object.entries(definition?.parameters ?? {})) {
+      // Allow a blank optional color and ask the browser which supplied values it can render.
       const value = entry.values[key];
       if (
         parameter.format === GALLERY_PARAMETER.colorFormat &&
@@ -27,6 +28,7 @@ export function metadataValidationError(
       }
     }
 
+    // A one-sided bound is valid. Compare only when both limits are present as numbers.
     for (const [min, max] of METADATA_BOUNDS) {
       const lower = entry.values[min!],
         upper = entry.values[max!];

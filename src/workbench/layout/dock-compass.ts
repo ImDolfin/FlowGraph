@@ -1,3 +1,4 @@
+// Both the visible targets and pointer hit boxes use these dimensions.
 /** Outer size of the square docking compass in CSS pixels. */
 export const DOCK_COMPASS_SIZE = 150;
 

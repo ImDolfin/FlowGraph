@@ -110,6 +110,7 @@ export function clearRenderedCurves(
   const painted = paintedBounds(cards);
   return curves.every((curve, index) => {
     const bounds = cubicBounds(curve);
+    // Skip subdivision when the control bounds clear every painted obstacle.
     const nearby = painted.filter((card) => rectanglesMeet(bounds, card));
     if (!nearby.length) {
       return true;
@@ -121,6 +122,7 @@ export function clearRenderedCurves(
     }
 
     return nearby.every((card) => {
+      // Only the contiguous samples at each endpoint can use its card's portal exception.
       let sourceExit = 0;
       let targetEntry = samples.length;
       if (index === 0 && card.id === sourceId && inside(samples[0], card)) {
@@ -140,6 +142,7 @@ export function clearRenderedCurves(
         }
 
         const from = samples[next - 1];
+        // Permit the endpoint run through its card while it stays on the outward side of the port.
         const sourceRail = next <= sourceExit && Math.min(from.x, point.x) >= curves[0].start.x - EPSILON;
         const targetRail = next >= targetEntry && Math.max(from.x, point.x) <= curves[curves.length - 1].end.x + EPSILON;
         return sourceRail || targetRail;
@@ -179,6 +182,8 @@ export function clearLine(start: Point, end: Point, cards: readonly Rect[], port
 }
 
 function lineHits(start: Point, end: Point, card: Rect): boolean {
+  // Clip the segment's parameter interval against the card on each axis.
+  // The same parameter must satisfy both axes to enter the card.
   let low = 0;
   let high = 1;
   for (const [from, to, minimum, maximum] of [
@@ -187,6 +192,7 @@ function lineHits(start: Point, end: Point, card: Rect): boolean {
   ]) {
     const delta = to - from;
     if (Math.abs(delta) < EPSILON) {
+      // A parallel segment either misses this axis's interior or survives the whole interval.
       if (from <= minimum || from >= maximum) {
         return false;
       }
@@ -194,8 +200,10 @@ function lineHits(start: Point, end: Point, card: Rect): boolean {
       continue;
     }
 
+    // For x = 0 to 10, card edges at x = 3 and x = 7 allow t from 0.3 to 0.7 on this axis.
     const first = (minimum - from) / delta;
     const last = (maximum - from) / delta;
+    // Sort the two crossings because a negative delta reverses their order.
     low = Math.max(low, Math.min(first, last));
     high = Math.min(high, Math.max(first, last));
     if (low >= high - EPSILON) {

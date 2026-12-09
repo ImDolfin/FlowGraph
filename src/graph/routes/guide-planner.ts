@@ -47,14 +47,17 @@ export function planOrthogonalGuide(request: OrthogonalGuideRequest): readonly P
   };
 
   const contacts = considerGuideCandidates(request, xs, ys, consider);
+  // Accept a simple route close to the shortest possible distance before searching the visibility graph.
   const minimum = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
   if (best && bestCost <= minimum + BEND_COST * DIRECT_ROUTE_BEND_ALLOWANCE + EPSILON) {
     return best;
   }
 
+  // Use visibility search when simpler candidates cannot meet the direct-route cost bound.
   const vertices = guideSearchVertices(request, nearest, contacts);
   const searched = search(vertices, request);
   if (searched) {
+    // The visibility search scores travel and bends. Compare its result with the same lane penalty as other candidates.
     consider([start, ...searched, end]);
   }
 
@@ -63,6 +66,7 @@ export function planOrthogonalGuide(request: OrthogonalGuideRequest): readonly P
 
 function guideAxes(request: OrthogonalGuideRequest, nearest: readonly GraphRect[]): { xs: Set<number>; ys: Set<number> } {
   const { exit, entry, center, radius } = request;
+  // Candidate runs can follow port axes, skim card edges, or pass through the disk.
   const xs = new Set([
     ...(center ? [] : [exit.x / 2 + entry.x / 2]),
     exit.x,
@@ -114,6 +118,7 @@ function considerGuideCandidates(
 
   const contacts = guideContacts(center, radius, xs, ys);
   for (const contact of contacts) {
+    // Each half can turn in either order. The combined route must still clear cards and avoid reversals.
     const first = [
       [exit, { x: contact.x, y: exit.y }, contact],
       [exit, { x: exit.x, y: contact.y }, contact],
@@ -134,6 +139,7 @@ function considerGuideCandidates(
 
 function guideContacts(center: Point | undefined, radius: number, xs: ReadonlySet<number>, ys: ReadonlySet<number>): Point[] {
   const contacts = center ? [{ ...center }] : [];
+  // For each axis through the disk, sample the chord midpoint and the two intersections with the rim.
   for (const x of center ? xs : []) {
     if (center && Math.abs(x - center.x) <= radius) {
       const reach = radius ? radius * Math.sqrt(Math.max(0, 1 - ((x - center.x) / radius) ** 2)) : 0;
@@ -148,6 +154,7 @@ function guideContacts(center: Point | undefined, radius: number, xs: ReadonlySe
     }
   }
 
+  // Diagonal rim samples add choices when candidate axes only reach the disk at its extremes.
   for (const x of center ? [-1, 1] : []) {
     for (const y of [-1, 1]) {
       contacts.push({ x: center!.x + (x * radius) / Math.SQRT2, y: center!.y + (y * radius) / Math.SQRT2 });
@@ -179,6 +186,7 @@ function guideSearchVertices(
     ]),
   ]).filter((point) => (point.x !== exit.x || point.y !== exit.y) && (point.x !== entry.x || point.y !== entry.y));
 
+  // Keep the gates at indices zero and one for the search. Check every other point against all cards.
   const vertices = [exit, entry, ...candidates].filter(
     (point, index) => index < 2 || !obstacles.some((card) => inside(point, card)),
   );
@@ -200,7 +208,9 @@ function contactQuality(points: readonly Point[], center: Point, radius: number)
     const low = Math.min(from[axis], to[axis]);
     const high = Math.max(from[axis], to[axis]);
     const reach = radius ? radius * Math.sqrt(Math.max(0, 1 - (offset / radius) ** 2)) : 0;
+    // Measure how much of this segment lies inside the disk.
     const coverage = Math.max(0, Math.min(high, center[axis] + reach) - Math.max(low, center[axis] - reach));
+    // Add a bonus for runs that extend past the center coordinate along their direction.
     const interior = Math.max(0, Math.min(center[axis] - low, high - center[axis], radius * 2));
     best = Math.max(best, coverage + interior);
   }

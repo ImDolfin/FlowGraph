@@ -51,6 +51,7 @@ export class MetadataHintRegistry {
       throw new TypeError(`Metadata hint already registered or unnamed: ${hint.name}`);
     }
 
+    // Copy the scopes so callers cannot change where a registered hint applies.
     const stored = Object.freeze({ ...hint, scopes: Object.freeze([...hint.scopes]) });
     this.hints.set(hint.name, stored);
 
@@ -87,6 +88,7 @@ export class MetadataHintRegistry {
   /** Resolves registered layout adapters into a detached field view definition. */
   layout(field: FieldSchema): FieldSchema {
     let changed = false;
+    // An adapter can emit several layout entries in the original hint's position.
     const metadata = (field.metadata ?? []).flatMap((entry) => {
       const hint = this.hints.get(entry.name);
       if (!hint?.scopes.includes(METADATA_HINT_SCOPE.layout) || !hint.layout) {
@@ -109,6 +111,7 @@ const matchesReference = (entry: MetadataEntry, context: MetadataHintContext): b
 
   try {
     const value = readPath(context.target, field.binding);
+    // An explicit false or null comparison must use JSON equality. Omitting the value means a truthiness check.
     return Object.hasOwn(entry.values, METADATA_RULE_VALUE_KEY)
       ? value.found && equalJson(value.value, entry.values[METADATA_RULE_VALUE_KEY])
       : value.found && Boolean(value.value);

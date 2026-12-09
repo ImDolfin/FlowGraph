@@ -66,6 +66,7 @@ export function removeSelection(
   targets: readonly Exclude<ElementTarget, { kind: typeof ELEMENT_KIND.document }>[],
 ): void {
   for (const target of [...targets].sort((a, b) => REMOVAL_ORDER[a.kind] - REMOVAL_ORDER[b.kind])) {
+    // Check the live draft because an earlier removal can cascade to this target.
     if (hasElementTarget(draft.snapshot.document, target)) {
       draft.remove(target);
     }

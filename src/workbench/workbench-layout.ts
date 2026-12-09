@@ -96,6 +96,7 @@ export class WorkbenchLayout {
     const priorSide = layout.dockTo;
     const sameStrip = relativeTo !== undefined && priorSide === side;
     const sourceOrder = [...this.ui.panelOrder];
+    // Read the measured slots before changing membership or order. Saved spans may differ after fitting.
     const sourceSpans = Object.fromEntries(
       this.currentGeometry.panels
         .filter((panel) => panel.dockTo === side)
@@ -121,6 +122,7 @@ export class WorkbenchLayout {
     }
 
     if (!sameStrip) {
+      // Moving across strips changes their slot counts, so both strips return to the default proportions.
       this.clearSpans(priorSide, layout.dockTo);
     }
   }
@@ -161,8 +163,10 @@ export class WorkbenchLayout {
     this.panels.synchronizeGroups();
     this.toolbar.updateToolbarLayout(width);
 
+    // Measure after updating the toolbar because collapsing or wrapping it changes the space available to panels.
     const clearance = this.elements.toolbar.offsetHeight;
     const docked = this.ui.panelOrder.flatMap((id) => {
+      // A tab group fills one slot even when a different member supplies the visible content.
       if (this.panels.groupLeader(id) !== id) {
         return [];
       }
@@ -203,6 +207,7 @@ export class WorkbenchLayout {
   private layoutPanel(id: string, index: number, width: number, height: number, clearance: number): void {
     const panel = this.panels.panel(id),
       state = this.ui.panels.get(id)!;
+    // Move existing shells into layout order to retain their mounted contents.
     if (this.elements.workspace.children[index] !== panel.element) {
       this.elements.workspace.insertBefore(panel.element, this.elements.workspace.children[index] ?? null);
     }
@@ -215,6 +220,7 @@ export class WorkbenchLayout {
     const gesture = this.docking.gesture;
     panel.element.classList.toggle(WORKBENCH_CLASS.panelDragging, gesture?.id === id && gesture.moved);
 
+    // Compact panels use CSS flow. Keep desktop coordinates available for when the host grows.
     if (this.ui.compact) {
       return;
     }
@@ -228,6 +234,7 @@ export class WorkbenchLayout {
       const panelWidth = Math.min(state.layout.width ?? PANEL_FALLBACK_SIZE.width, Math.max(width, 0));
       const panelHeight = Math.min(state.layout.height ?? PANEL_FALLBACK_SIZE.height, Math.max(height - clearance, 0));
       if (state.layout.autoPosition) {
+        // Stagger the initial positions to keep neighboring floating headers reachable.
         const index = this.ui.panelOrder.indexOf(id);
         const { inset, step } = FLOATING_PANEL_CASCADE;
         const shift = index * step;
@@ -235,6 +242,7 @@ export class WorkbenchLayout {
         state.layout.top = clearance + inset + shift;
       }
 
+      // Clamp the displayed rectangle to the space beneath the toolbar, preserving the saved size.
       const rect = {
         left: clamp(state.layout.left, 0, Math.max(width - panelWidth, 0)),
         top: clamp(state.layout.top, clearance, Math.max(height - panelHeight, clearance)),

@@ -13,6 +13,7 @@ export const PAINTED_ROUTE_CLEARANCE = 2.5;
 /** Gap beyond the outermost obstacle when searching for a detour. */
 export const OUTER_DETOUR_MARGIN = 24;
 
+// The planner can accept overlap when avoiding it would add a costly detour.
 /** Cost per unit of shared corridor. */
 export const ROUTE_OVERLAP_COST = 12;
 

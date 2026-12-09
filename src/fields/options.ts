@@ -62,6 +62,7 @@ export class InspectorOptions {
       context: requestContext,
     });
 
+    // Share the provider payload across fields. Each field projects its own value and label paths after the await.
     const key = canonical(call);
     let pending = this.requests.get(key);
     if (!pending) {
@@ -78,6 +79,7 @@ export class InspectorOptions {
 
   private startRequest(call: OperationCall, key: string): PendingOptions {
     const scoped = this.scope.capture(call);
+    // Defer provider execution until the request is in the map and available to other fields.
     const request: PendingOptions = {
       request: scoped,
       promise: Promise.resolve()
@@ -97,6 +99,7 @@ export class InspectorOptions {
           return value;
         })
         .catch((error) => {
+          // A retry can already own this key when an older promise rejects.
           if (this.requests.get(key) === request) {
             this.requests.delete(key);
           }
@@ -133,6 +136,7 @@ export class InspectorOptions {
         canonical({ operationId: source.operation.operationId, request: resolved.value, context: requestContext }),
       );
 
+      // The presence of the value property distinguishes a completed empty result from a pending request.
       return pending && pending.request.current() && Object.hasOwn(pending, CACHED_OPTION_VALUE)
         ? project(pending.value!, source)
         : undefined;
@@ -174,6 +178,7 @@ function project(
   for (const item of projected.value) {
     const value = readPath(item, source.value),
       label = readPath(item, source.label);
+    // A row needs both paths. Other rows can still supply usable choices.
     if (!value.found || !label.found) {
       continue;
     }
@@ -198,6 +203,7 @@ function canonical(value: unknown): string {
     return JSON.stringify(value);
   }
 
+  // Array order matters to request identity. Object key order carries no meaning.
   if (Array.isArray(value)) {
     return `[${value.map(canonical).join(",")}]`;
   }
