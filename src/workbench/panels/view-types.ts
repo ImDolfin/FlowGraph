@@ -1,5 +1,3 @@
-import { type ActionProvider, type DataOptionsProvider, type OperationProvider } from "../../contracts/index.js";
-import { EditorServices } from "../../api/index.js";
 import { type MetadataHintRegistry } from "../fields/metadata-registry.js";
 import { PANEL_ATTRIBUTES } from "./dom-hooks.js";
 
@@ -14,14 +12,9 @@ export const OPTIONS_WAITING_LABEL = "Waiting for required values.";
 /** Caption for explicit retry controls. */
 export const RETRY_LABEL = "Retry";
 
-/** Focused capabilities used to generate one schema-declared panel. */
+/** View decorations for one schema-declared panel. */
 export interface CustomPanelControllerOptions {
-  readonly services?: EditorServices;
   readonly metadataHints?: MetadataHintRegistry;
-  readonly dataOptions?: DataOptionsProvider;
-  readonly operations?: OperationProvider;
-  readonly actions?: ActionProvider;
-  readonly onChange: () => void;
 }
 
 /** Captures one panel control identity and optional text selection. */

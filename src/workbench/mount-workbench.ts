@@ -1,6 +1,5 @@
-import { DocumentModel } from "../model/index.js";
+import type { DocumentModel, EditorSession, CustomPanelSnapshot } from "../application/index.js";
 import type { GraphViewport, GraphViewSnapshot } from "./graph/types.js";
-import type { CustomPanelSnapshot } from "./panels/types.js";
 import { CommandRegistry } from "./ui/commands.js";
 import { randomDomIdSuffix } from "./ui/dom.js";
 import { registerWorkbenchCommands } from "./command-bindings.js";
@@ -11,9 +10,9 @@ import { restoreWorkbenchPreferences } from "./preferences.js";
 import { initialUi, restoreUi, saveUi, type MutableUiState } from "./storage.js";
 import { createWorkbenchChrome } from "./workbench-chrome.js";
 import { WorkbenchContent } from "./workbench-content.js";
-import { WorkbenchEvents } from "../api/index.js";
+import { WorkbenchEvents } from "./events.js";
 import { WorkbenchLayout } from "./workbench-layout.js";
-import { attachWorkbench } from "./workbench-mount.js";
+import { attachWorkbench, createWorkbenchEditor } from "./workbench-mount.js";
 import { WorkbenchToolbarController } from "./workbench-toolbar-controller.js";
 import { WORKBENCH_EVENT } from "./types.js";
 import type { Workbench, WorkbenchEventMap, WorkbenchGraph, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
@@ -29,6 +28,7 @@ export function mountWorkbench(container: HTMLElement, options: WorkbenchOptions
 
 class MountedWorkbench implements Workbench {
   readonly root: HTMLElement;
+  readonly #editor: EditorSession;
   readonly model: DocumentModel;
   readonly commands: CommandRegistry<Workbench> = new CommandRegistry<Workbench>(() => this);
   private readonly window: Window & typeof globalThis;
@@ -55,7 +55,8 @@ class MountedWorkbench implements Workbench {
     this.window = document.defaultView;
     this.events = new WorkbenchEvents<WorkbenchEventMap>(this.window, () => this.disposed);
     this.options = { ...options };
-    this.model = new DocumentModel(options.schema, options.document, options.documentOptions);
+    this.#editor = createWorkbenchEditor(options);
+    this.model = this.#editor.model;
     this.content = this.createContent(options);
     const definitions = this.model.snapshot.schema.panels;
     checkPanelDefinitions(definitions);
@@ -115,7 +116,7 @@ class MountedWorkbench implements Workbench {
   private createContent(options: WorkbenchOptions): WorkbenchContent {
     // These callbacks read shell and UI state later, once mounted views need it.
     return new WorkbenchContent(
-      this.model,
+      this.#editor,
       this.options,
       {
         preferences: () => this.ui.preferences,
@@ -157,7 +158,17 @@ class MountedWorkbench implements Workbench {
         this.commands.subscribe(() => this.layout.schedule(), this.listeners.signal);
         registerWorkbenchCommands(this.commands);
         this.toolbar.bind(this.listeners.signal);
+        this.#editor.feedback.subscribe((feedback) => {
+          this.observationStatus.hidden = feedback.observationError === null;
+          this.observationStatus.textContent = feedback.observationError === null
+            ? "" : `Observation unavailable: ${feedback.observationError}`;
+          this.syncContent();
+        });
         this.refresh();
+        if (options.observations) {
+          this.#editor.feedback.connect(options.observations);
+        }
+
         this.model.subscribe((change) => {
           this.scheduleModelUpdate(change.schemaChanged);
           this.events.emit(WORKBENCH_EVENT.change, change);
@@ -222,7 +233,7 @@ class MountedWorkbench implements Workbench {
         this.refresh();
       } else {
         this.syncContent();
-        this.syncObservations();
+
         this.layout.schedule();
       }
 
@@ -239,7 +250,7 @@ class MountedWorkbench implements Workbench {
     this.panels.synchronizeGroups();
     this.syncContent();
     this.content.graphController?.refresh();
-    this.syncObservations();
+
     this.toolbar.renderToggles(this.model.snapshot.schema.panels);
     this.layout.render();
   }
@@ -257,14 +268,12 @@ class MountedWorkbench implements Workbench {
 
   setAnnotations(annotations: readonly Annotation[]): void {
     this.checkActive();
-    this.content.setAnnotations(annotations);
-    this.syncContent();
+    this.#editor.feedback.setAnnotations(annotations);
   }
 
   setDiagnostics(diagnostics: readonly Diagnostic[]): void {
     this.checkActive();
-    this.content.setDiagnostics(diagnostics);
-    this.syncContent();
+    this.#editor.feedback.setDiagnostics(diagnostics);
   }
 
   fitGraph(selectionOnly = false): void {
@@ -350,6 +359,7 @@ class MountedWorkbench implements Workbench {
     }
 
     this.disposed = true;
+    this.#editor.dispose();
     this.content.dispose();
     this.commands.dispose();
     this.events.dispose();
@@ -368,14 +378,6 @@ class MountedWorkbench implements Workbench {
 
   private syncContent(): void {
     this.content.sync(this.panels, this.ui);
-  }
-
-  private syncObservations(): void {
-    this.content.syncObservations(
-      this.observationStatus,
-      () => this.syncContent(),
-      () => this.disposed,
-    );
   }
 
   private changed(): void {

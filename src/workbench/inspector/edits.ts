@@ -1,113 +1,60 @@
-import type { InspectorCallbacks } from "./callbacks.js";
-import { ARIA_ATTRIBUTE, DOM_BOOLEAN } from "../ui/runtime-values.js";
-import { FIELD_ATTRIBUTES, FIELD_SELECTORS } from "../fields/dom-hooks.js";
 import {
-  METADATA_NAMES,
-  DIAGNOSTIC_SEVERITY,
-  cloneJson,
-  type FieldSchema,
-  type JsonValue,
-  type PanelAction,
-  type ActionResult,
-} from "../../contracts/index.js";
-import {
-  equalJson,
   EDIT_OUTCOME_KIND,
-  type BindingContext,
-  type DocumentModel,
-  type DocumentSnapshot,
-} from "../../model/index.js";
-import { EditorServices, RequestScope } from "../../api/index.js";
-import {
-  displayValue,
-  hasMetadata,
-  isFieldEnabled,
-  isFieldVisible,
-  matchesInspectorCondition,
-  readInspectorPath,
-  resolveInspectorBinding,
-} from "../fields/metadata.js";
-import {
-  WAITING_FOR_VALUES,
-  EDIT_REJECTED,
-  type ResolvedTarget,
-  type InspectorRenderState,
-  type InspectorControllerOptions,
-} from "./types.js";
+  INSPECTOR_ACTION_AVAILABILITY as AVAILABILITY,
+  type EditOutcome,
+  type InspectorActionAvailability,
+  type InspectorActionResult,
+  type InspectorSession,
+} from "../../application/index.js";
+import { DIAGNOSTIC_SEVERITY, type JsonValue, type PanelAction } from "../../contracts/index.js";
+import { equalJson } from "../../model/index.js";
+import { ARIA_ATTRIBUTE, DOM_BOOLEAN } from "../ui/runtime-values.js";
+import { FIELD_ATTRIBUTES } from "../fields/dom-hooks.js";
+import { displayValue } from "../fields/metadata.js";
+import type { InspectorCallbacks } from "./callbacks.js";
 import { InspectorDom } from "./dom.js";
 import { inspectorErrorMessage as errorMessage } from "./error.js";
+import { EDIT_REJECTED, WAITING_FOR_VALUES, type InspectorRenderState } from "./types.js";
 
-/** Applies field and action results through model policy and the active render. */
+/** Binds edit and action controls to the shared inspector session. */
 export class InspectorEdits {
-  /** Uses the mount's request scope and captured render callbacks. */
+  private readonly actionButtons = new Map<string, {
+    readonly button: HTMLButtonElement;
+    readonly state: InspectorRenderState;
+  }>();
+
+  /** Uses one session and its owning view callbacks. */
   constructor(
-    private readonly body: HTMLElement,
-    private readonly model: DocumentModel,
-    private readonly options: InspectorControllerOptions,
-    private readonly services: EditorServices,
-    private readonly requests: RequestScope<DocumentSnapshot>,
+    private readonly session: InspectorSession,
     private readonly callbacks: InspectorCallbacks,
     private readonly dom: InspectorDom,
   ) {}
 
-  /** Commits a field and its direct dependent resets as one model edit. */
-  commit(
-    field: FieldSchema,
-    value: JsonValue,
-    target: ResolvedTarget,
-    snapshot: DocumentSnapshot,
-    generation: number,
-    groupHeader = false,
-  ): void {
-    if (!this.callbacks.current(snapshot, generation) || !this.editable(field, target, snapshot, groupHeader)) {
-      return;
-    }
-
-    if (equalJson(readInspectorPath(target.entity, field.binding).value, value)) {
-      return;
-    }
-
-    try {
-      // Keep the edit and its dependent resets together in one undo step.
-      const outcome = this.model.transact(`Edit ${field.label}`, (draft) => {
-        draft.set(target.target, field.binding, value);
-        for (const dependent of target.fields) {
-          if (dependent.id !== field.id && dependent.dependsOn?.includes(field.id)) {
-            draft.resetField(target.target, dependent.id);
-          }
-        }
-      });
-
-      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
-        this.callbacks.message(outcome.diagnostics.map((item) => item.message).join("\n") || EDIT_REJECTED, true);
-        return;
-      }
-
-      this.callbacks.changed();
-    } catch (failure) {
-      this.callbacks.message(errorMessage(failure), true);
-    }
+  /** Releases action controls from the previous render or disposed view. */
+  clearActionButtons(): void {
+    this.actionButtons.clear();
   }
 
-  /** Restores the declared default through the current model transaction. */
-  reset(field: FieldSchema, target: ResolvedTarget, snapshot: DocumentSnapshot, generation: number): void {
-    if (!this.callbacks.current(snapshot, generation) || !this.editable(field, target, snapshot)) {
+  /** Commits the value captured by a field or toggle header. */
+  commit(id: string, value: JsonValue, state: InspectorRenderState, toggleGroupId?: string): void {
+    this.edit(state, EDIT_REJECTED, () => this.session.commit(id, value, state.captured, toggleGroupId));
+  }
+
+  /** Restores the selected field using its schema-defined reset rule. */
+  reset(id: string, state: InspectorRenderState): void {
+    this.edit(state, "Reset rejected.", () => this.session.reset(id, state.captured));
+  }
+
+  private edit(state: InspectorRenderState, rejected: string, apply: () => EditOutcome | undefined): void {
+    if (!this.callbacks.current(state)) {
       return;
     }
 
     try {
-      const outcome = this.model.transact(`Reset ${field.label}`, (draft) => {
-        draft.resetField(target.target, field.id);
-        for (const dependent of target.fields) {
-          if (dependent.id !== field.id && dependent.dependsOn?.includes(field.id)) {
-            draft.resetField(target.target, dependent.id);
-          }
-        }
-      });
-
-      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
-        this.callbacks.message(outcome.diagnostics.map((item) => item.message).join("\n") || "Reset rejected.", true);
-      } else {
+      const outcome = apply();
+      if (outcome?.kind === EDIT_OUTCOME_KIND.rejected) {
+        this.callbacks.message(outcome.diagnostics.map((item) => item.message).join("\n") || rejected, true);
+      } else if (outcome) {
         this.callbacks.changed();
       }
     } catch (failure) {
@@ -115,106 +62,68 @@ export class InspectorEdits {
     }
   }
 
-  private editable(field: FieldSchema, target: ResolvedTarget, snapshot: DocumentSnapshot, groupHeader = false): boolean {
-    const context: BindingContext = {
-      document: snapshot.document,
-      target: target.entity,
-      selection: snapshot.selection,
-    };
-
-    const wrapper = [...this.body.querySelectorAll<HTMLElement>(FIELD_SELECTORS.field)].find(
-      (element) => element.getAttribute(FIELD_ATTRIBUTES.id) === field.id,
-    );
-
-    return (
-      !readInspectorPath(target.entity, field.binding).error &&
-      (groupHeader || wrapper?.getAttribute(FIELD_ATTRIBUTES.groupDisabled) !== DOM_BOOLEAN.true) &&
-      isFieldVisible(field, target.fields, context, context.target, this.options.metadataHints) &&
-      isFieldEnabled(field, target.fields, context, context.target, this.options.metadataHints) &&
-      !hasMetadata(field, METADATA_NAMES.DisplayAsString)
-    );
-  }
-
-  /** Creates an explicit action control for the captured render. */
-  actionButton(action: PanelAction, state: InspectorRenderState, fieldEnabled: boolean): HTMLButtonElement {
-    const { context, snapshot, generation } = state;
-    const request = resolveInspectorBinding(action.operation.request, context);
-    const declared = snapshot.schema.operations.some((operation) => operation.id === action.operation.operationId);
-    const enabled =
-      fieldEnabled &&
-      declared &&
-      request.found &&
-      matchesInspectorCondition(action.enabledWhen, context) &&
-      this.services.canRunAction;
+  /** Creates an action control and displays its availability or current result. */
+  actionButton(action: PanelAction, state: InspectorRenderState): HTMLButtonElement {
+    const availability = this.session.actionAvailability(action.id, state.captured);
     const button = this.dom.button(action.label, () => {
-      if (!enabled || !this.callbacks.current(snapshot, generation)) {
-        return;
+      if (!button.disabled && this.callbacks.current(state)) {
+        void this.runAction(button, action.id, state);
       }
-
-      this.runAction(button, action, request.value!, state, enabled);
     });
+
     button.setAttribute(FIELD_ATTRIBUTES.action, action.id);
-    button.disabled = !enabled;
-    if (!declared) {
+    this.actionButtons.set(action.id, { button, state });
+    updateActionButton(button, availability);
+    if (availability === AVAILABILITY.undeclared) {
       button.title = "Operation unavailable in this schema.";
-    } else if (!request.found) {
+    } else if (availability === AVAILABILITY.waiting) {
       button.title = WAITING_FOR_VALUES;
-    } else if (!this.services.canRunAction) {
+    } else if (availability === AVAILABILITY.noProvider) {
       button.title = "No action provider available.";
     }
 
     return button;
   }
 
-  private runAction(
-    button: HTMLButtonElement,
-    action: PanelAction,
-    request: JsonValue,
-    state: InspectorRenderState,
-    enabled: boolean,
-  ): void {
-    const { snapshot, generation } = state;
-    const pending = this.requests.capture(snapshot, (captured) => this.callbacks.current(captured, generation));
-    button.disabled = true;
-    button.setAttribute(ARIA_ATTRIBUTE.busy, DOM_BOOLEAN.true);
-
-    const call = cloneJson({
-      operationId: action.operation.operationId,
-      request,
-      context: { documentId: snapshot.document.id, changeId: snapshot.changeId, selection: snapshot.selection },
-    });
-    const run = async (): Promise<void> => {
-      try {
-        const result = await this.services.runAction(call, snapshot.document, pending.signal);
-        // Providers may ignore cancellation, so publication also checks the captured render.
-        if (pending.current()) {
-          this.publishActionResult(action, result);
-        }
-      } catch (failure) {
-        if (pending.current()) {
-          this.callbacks.message(errorMessage(failure), true);
-        }
-      } finally {
-        pending.retire();
-        if (this.callbacks.current(snapshot, generation)) {
-          button.disabled = !enabled;
-          button.removeAttribute(ARIA_ATTRIBUTE.busy);
-        }
+  private async runAction(button: HTMLButtonElement, id: string, state: InspectorRenderState): Promise<void> {
+    updateActionButton(button, AVAILABILITY.pending);
+    try {
+      const outcome = await this.session.runAction(id, state.captured);
+      if (outcome && this.canDisplayAction(state, outcome)) {
+        this.publishAction(outcome);
       }
-    };
-
-    void run();
+    } catch (failure) {
+      if (this.session.isCurrent(state.captured)) {
+        this.callbacks.message(errorMessage(failure), true);
+      }
+    } finally {
+      // Same-context redraws replace controls while their requests remain active.
+      const mounted = this.actionButtons.get(id);
+      if (this.session.isCurrent(state.captured) && mounted && this.callbacks.current(mounted.state)) {
+        updateActionButton(mounted.button, this.session.actionAvailability(id, mounted.state.captured));
+      }
+    }
   }
 
-  private publishActionResult(action: PanelAction, result: ActionResult): void {
-    const display = result.value;
-    if (result.document) {
-      const outcome = this.model.propose(action.label, result.document);
-      if (outcome.kind === EDIT_OUTCOME_KIND.rejected) {
-        this.callbacks.message(outcome.diagnostics.map((item) => item.message).join("\n") || "Action edit rejected.", true);
-        return;
-      }
+  private canDisplayAction(state: InspectorRenderState, { edit }: InspectorActionResult): boolean {
+    if (edit?.kind !== EDIT_OUTCOME_KIND.accepted) {
+      return this.session.isCurrent(state.captured);
+    }
 
+    // The applied document can trigger a model render before this promise settles.
+    const current = this.session.capture();
+    return this.session.isCurrent(current) && current.snapshot.changeId === edit.changeId &&
+      equalJson(current.resolved.target, state.resolved.target) &&
+      equalJson(current.snapshot.selection, state.snapshot.selection);
+  }
+
+  private publishAction({ result, edit }: InspectorActionResult): void {
+    if (edit?.kind === EDIT_OUTCOME_KIND.rejected) {
+      this.callbacks.message(edit.diagnostics.map((item) => item.message).join("\n") || "Action edit rejected.", true);
+      return;
+    }
+
+    if (edit) {
       this.callbacks.changed();
     }
 
@@ -224,7 +133,16 @@ export class InspectorEdits {
         result.diagnostics.some((item) => item.severity === DIAGNOSTIC_SEVERITY.error),
       );
     } else {
-      this.callbacks.message(displayValue(display), false);
+      this.callbacks.message(displayValue(result.value), false);
     }
+  }
+}
+
+function updateActionButton(button: HTMLButtonElement, availability: InspectorActionAvailability): void {
+  button.disabled = availability !== AVAILABILITY.ready;
+  if (availability === AVAILABILITY.pending) {
+    button.setAttribute(ARIA_ATTRIBUTE.busy, DOM_BOOLEAN.true);
+  } else {
+    button.removeAttribute(ARIA_ATTRIBUTE.busy);
   }
 }

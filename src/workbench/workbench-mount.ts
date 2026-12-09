@@ -1,6 +1,13 @@
+import { createEditor, type EditorSession } from "../application/index.js";
 import { SLOT_ATTRIBUTE } from "./ui/runtime-values.js";
 import { TOOLBAR_START_SLOT } from "./dom-hooks.js";
 import type { WorkbenchOptions } from "./types.js";
+
+/** Creates the mount-owned editor. Observation delivery starts after the panel views are attached. */
+export function createWorkbenchEditor(options: WorkbenchOptions): EditorSession {
+  const { schema, document, documentOptions, actions, operations, dataOptions, metadataHints } = options;
+  return createEditor({ schema, document, documentOptions, actions, operations, dataOptions, metadataHints });
+}
 
 /** Mounts the shell, restoring the caller's toolbar element if initialization fails. */
 export function attachWorkbench(

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { METADATA_NAMES } from "@flowgraph/editor/contracts";
-import { compileGalleryField, createGalleryFieldDraft, getUniqueGalleryFieldName, remapGalleryMetadata, DocumentModel, getInspectorGalleryAttributes } from "../dist/index.js";
+import {
+  compileGalleryField,
+  createGalleryFieldDraft,
+  getUniqueGalleryFieldName,
+  remapGalleryMetadata,
+  getInspectorGalleryAttributes,
+} from "../dist/gallery.js";
+import { DocumentModel } from "../dist/index.js";
 const catalog = { ...JSON.parse(readFileSync(new URL("../examples/gallery/catalog.json", import.meta.url), "utf8")), attributes: getInspectorGalleryAttributes() };
 
 test("built-in metadata names match the gallery declarations exactly", () => {

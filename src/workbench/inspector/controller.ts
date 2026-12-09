@@ -2,26 +2,19 @@ import { InspectorEdits } from "./edits.js";
 import { InspectorFields } from "./fields.js";
 import { InspectorBlocks } from "./blocks.js";
 import { InspectorFocus } from "./focus.js";
-import { resolveTarget } from "./target.js";
 import type { InspectorCallbacks } from "./callbacks.js";
 export { INSPECTOR_MODE } from "./types.js";
 export type { InspectorControllerOptions } from "./types.js";
 import { ARIA_ATTRIBUTE, ARIA_LIVE, ARIA_ROLE, HTML_TAG, TAB_INDEX } from "../ui/runtime-values.js";
 import { FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_SELECTORS } from "../fields/dom-hooks.js";
-import { METADATA_NAMES, ELEMENT_KIND, type RequestContext } from "../../contracts/index.js";
-import {
-  equalJson,
-  type BindingContext,
-  type DocumentModel,
-  type DocumentSnapshot,
-} from "../../model/index.js";
-import { EditorServices, RequestScope } from "../../api/index.js";
+import { METADATA_NAMES, ELEMENT_KIND } from "../../contracts/index.js";
+import { equalJson } from "../../model/index.js";
+import { EditorServices, InspectorSession, type DocumentModel, type DocumentSnapshot } from "../../application/index.js";
 import { JSON_PREVIEW_INDENT } from "../ui/dom.js";
 import { resizeMultilineControls } from "../fields/controls.js";
 import { FieldViewPool } from "../fields/field-view.js";
 import { appendInspectorLayout } from "../fields/layout.js";
 import { displayValue, hasMetadata, readInspectorPath } from "../fields/metadata.js";
-import { InspectorOptions } from "../fields/options.js";
 import { appendFieldMessages } from "../fields/field-frame.js";
 import {
   INSPECTOR_MODE,
@@ -35,19 +28,15 @@ import { InspectorDom } from "./dom.js";
 /** Owns schema-generated inspector controls, transient groups and cancellable provider publications. */
 export class InspectorController {
   private readonly document: Document;
-  private readonly loader: InspectorOptions;
+  private readonly session: InspectorSession;
   private readonly tabs = new Map<string, string>();
   private readonly foldouts = new Map<string, boolean>();
   private readonly fieldViews = new FieldViewPool();
-  private readonly requests = new RequestScope<DocumentSnapshot>();
   private readonly lifetime = new AbortController();
-  private readonly services: EditorServices;
   private refreshQueued = false;
   private renderedSnapshot: DocumentSnapshot | undefined;
   private generation = 0;
   private disposed = false;
-  private contextKey = "";
-  private contextSchema: DocumentSnapshot["schema"] | undefined;
   private status: HTMLElement | null = null;
   private readonly dom: InspectorDom;
   private readonly edits: InspectorEdits;
@@ -63,18 +52,19 @@ export class InspectorController {
   ) {
     this.document = body.ownerDocument;
     this.body.tabIndex = TAB_INDEX.programmaticOnly;
-    this.services = options.services ?? new EditorServices(options);
-    this.loader = new InspectorOptions(this.services);
+    this.session = options.openInspector
+      ? options.openInspector(options)
+      : new InspectorSession(model, options.services ?? new EditorServices(options), options);
     this.dom = new InspectorDom(this.document);
     const callbacks: InspectorCallbacks = {
-      current: (snapshot, generation) => this.current(snapshot, generation),
+      current: (state) => this.current(state),
       rendering: (generation) => !this.disposed && generation === this.generation,
       refresh: () => this.refresh(),
       changed: () => this.changed(),
       message: (text, error) => this.message(text, error),
     };
-    this.edits = new InspectorEdits(body, model, options, this.services, this.requests, callbacks, this.dom);
-    this.fields = new InspectorFields(body, options, this.loader, this.fieldViews, this.edits, callbacks, this.dom);
+    this.edits = new InspectorEdits(this.session, callbacks, this.dom);
+    this.fields = new InspectorFields(body, options, this.session, this.fieldViews, this.edits, callbacks, this.dom);
     this.blocks = new InspectorBlocks(
       body,
       model,
@@ -112,16 +102,16 @@ export class InspectorController {
     }, this.lifetime.signal);
   }
 
-  /** Reconciles the current target and retires all callbacks from earlier renders. */
+  /** Reconciles the current target and replaces its render-bound controls. */
   refresh(): void {
     if (this.disposed) {
       return;
     }
 
     const generation = ++this.generation;
-    // Retire provider work before rebuilding the target and its retained controls.
-    this.requests.retire();
-    const { snapshot, resolved } = this.resolveRender();
+    const captured = this.session.capture();
+    const { snapshot, resolved } = captured;
+    this.renderedSnapshot = snapshot;
     const focused = this.focus.capture();
     const scroll = this.body.scrollTop;
     this.blocks.begin();
@@ -132,13 +122,14 @@ export class InspectorController {
 
     const previousChildren = [...this.body.childNodes];
     this.fieldViews.begin();
+    this.edits.clearActionButtons();
     this.appendHeading(resolved);
     if (resolved.unknown) {
       this.appendUnknown(resolved, previousChildren);
       return;
     }
 
-    const state = this.renderState(snapshot, resolved, generation);
+    const state = { ...captured, generation, captured };
     const elements = this.fields.renderFields(state);
     const fields = this.createFieldLayout(state, elements);
     this.appendFieldCard(state, fields, elements);
@@ -152,33 +143,19 @@ export class InspectorController {
     this.focus.restore(focused);
   }
 
-  private renderState(snapshot: DocumentSnapshot, resolved: ResolvedTarget, generation: number): InspectorRenderState {
-    const context: BindingContext = {
-      document: snapshot.document,
-      target: resolved.entity,
-      selection: snapshot.selection,
-    };
-
-    const requestContext: RequestContext = {
-      documentId: snapshot.document.id,
-      changeId: snapshot.changeId,
-      selection: snapshot.selection,
-    };
-
-    return { snapshot, resolved, generation, context, requestContext };
-  }
-
   private createFieldLayout(state: InspectorRenderState, elements: ReadonlyMap<string, HTMLElement>): HTMLElement {
-    const { snapshot, resolved, generation, context } = state;
+    const { snapshot, resolved, context, layout } = state;
     const fields = this.dom.element(HTML_TAG.div, FIELD_CLASSES.fields);
     appendInspectorLayout(fields, {
       fields: resolved.fields,
+      referenceFields: resolved.target.kind === ELEMENT_KIND.document ? snapshot.schema.fields : resolved.fields,
+      layout,
       context,
       elements,
       tabs: this.tabs,
       foldouts: this.foldouts,
       metadataHints: this.options.metadataHints,
-      commit: (field, value) => this.edits.commit(field, value, resolved, snapshot, generation, true),
+      commit: (field, value, groupId) => this.edits.commit(field.id, value, state, groupId),
     });
 
     return fields;
@@ -227,7 +204,7 @@ export class InspectorController {
 
     for (const action of resolved.definition?.actions ?? []) {
       if (!action.fieldId) {
-        this.body.append(this.edits.actionButton(action, state, true));
+        this.body.append(this.edits.actionButton(action, state));
       }
     }
 
@@ -247,27 +224,6 @@ export class InspectorController {
       raw.append(summary, json);
       this.body.append(raw);
     }
-  }
-
-  private resolveRender(): { snapshot: DocumentSnapshot; resolved: ResolvedTarget } {
-    const snapshot = this.model.snapshot,
-      source = resolveTarget(snapshot, this.options.target, this.options.elementTarget);
-    this.renderedSnapshot = snapshot;
-
-    const resolved =
-      this.options.fields && source.target.kind === ELEMENT_KIND.document
-        ? { ...source, fields: this.options.fields.flatMap((id) => source.fields.filter((field) => field.id === id)) }
-        : source;
-
-    // Option requests are scoped to the inspected entity as well as the graph selection.
-    const contextKey = JSON.stringify([snapshot.changeId, snapshot.selection, resolved.target]);
-    if (contextKey !== this.contextKey || snapshot.schema !== this.contextSchema) {
-      this.loader.retire();
-      this.contextKey = contextKey;
-      this.contextSchema = snapshot.schema;
-    }
-
-    return { snapshot, resolved };
   }
 
   private appendHeading(resolved: ResolvedTarget): void {
@@ -316,13 +272,13 @@ export class InspectorController {
 
     this.disposed = true;
     ++this.generation;
-    this.loader.dispose();
+    this.session.dispose();
     this.lifetime.abort();
     this.blocks.dispose();
-    this.requests.dispose();
     this.tabs.clear();
     this.foldouts.clear();
     this.fieldViews.dispose();
+    this.edits.clearActionButtons();
     this.body.replaceChildren();
     this.body.classList.remove(FIELD_CLASSES.root);
     this.body.removeAttribute(FIELD_ATTRIBUTES.target);
@@ -335,14 +291,8 @@ export class InspectorController {
     }
   }
 
-  private current(snapshot: DocumentSnapshot, generation: number): boolean {
-    if (this.disposed || generation !== this.generation) {
-      return false;
-    }
-
-    // The model can advance while its queued refresh is still pending.
-    const current = this.model.snapshot;
-    return current.changeId === snapshot.changeId && equalJson(current.selection, snapshot.selection);
+  private current(state: InspectorRenderState): boolean {
+    return !this.disposed && state.generation === this.generation && this.session.isCurrent(state.captured);
   }
 
   private changed(): void {

@@ -1,10 +1,11 @@
+import type { DocumentModel, GraphBlockOwner } from "../../../application/index.js";
 import { ELEMENT_KIND, type Point, type PortReference } from "../../../contracts/index.js";
-import { canCreateBlock, getCompatibleNodeInputs, type DocumentModel } from "../../../model/index.js";
+import { canCreateBlock, getCompatibleNodeInputs } from "../../../model/index.js";
 import { MENU_ENTRY_KIND, type MenuEntry, type MenuGroup } from "../context-menu.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS, closestGraphAttribute } from "../dom-hooks.js";
 import { GRAPH_NODE_WIDTH, worldPoint } from "../geometry.js";
 import type { GraphViewport } from "../types.js";
-import type { GraphDocumentActions, Owner } from "./document-actions.js";
+import type { GraphDocumentActions } from "./document-actions.js";
 import type { GraphLinkActions } from "./link-actions.js";
 import { GRAPH_MENU_GUTTER, RECENT_DEFINITION_KIND, definitionGroups, recentDefinitions } from "./menus.js";
 import type { RecentDefinitions } from "./recent-definitions.js";
@@ -63,28 +64,18 @@ export class GraphCatalogMenus {
         },
         this.hooks.viewport(),
       );
-    if (
-      this.edits.perform("Add node", (draft) => {
-        const id = draft.createNode(type, { position: point });
-        draft.select({ targets: [{ kind: ELEMENT_KIND.node, id }], primary: { kind: ELEMENT_KIND.node, id } });
-      })
-    ) {
+    if (this.edits.perform(() => this.edits.authoring.createNode(type, { position: point }))) {
       this.recentStore.record(RECENT_DEFINITION_KIND.nodes, type);
       this.workspace.root.focus({ preventScroll: true });
     }
   }
 
   /** Creates a node- or connection-owned block through the shared edit boundary. */
-  createBlock(owner: Owner, slot: string, type: string): void {
+  createBlock(owner: GraphBlockOwner, slot: string, type: string): void {
     this.hooks.checkActive();
     this.hooks.cancelGesture();
     this.hideMenu();
-    if (
-      this.edits.perform("Add block", (draft) => {
-        const id = draft.createBlock(owner, slot, type);
-        draft.select({ targets: [{ kind: ELEMENT_KIND.block, id }], primary: { kind: ELEMENT_KIND.block, id } });
-      })
-    ) {
+    if (this.edits.perform(() => this.edits.authoring.createBlock(owner, slot, type))) {
       this.recentStore.record(RECENT_DEFINITION_KIND.blocks, type);
       this.workspace.root.focus({ preventScroll: true });
     }
@@ -115,7 +106,7 @@ export class GraphCatalogMenus {
     const block = closestGraphAttribute(target, GRAPH_DOM_ATTRIBUTES.blockId);
     const node = closestGraphAttribute(target, GRAPH_DOM_ATTRIBUTES.nodeId);
     const connection = closestGraphAttribute(target, GRAPH_DOM_ATTRIBUTES.connectionId);
-    const location = block ? this.edits.blockLocation(block) : undefined;
+    const location = block ? this.edits.authoring.blockLocation(block) : undefined;
 
     if (location) {
       this.blockMenu(location.owner, undefined, point, true);
@@ -161,9 +152,9 @@ export class GraphCatalogMenus {
   }
 
   /** Opens block choices for a specific owner and optional slot. */
-  blockMenu(owner: Owner, slotId: string | undefined, point: Point, recent: boolean): void {
+  blockMenu(owner: GraphBlockOwner, slotId: string | undefined, point: Point, recent: boolean): void {
     const snapshot = this.model.snapshot;
-    const slots = this.edits.slots(owner).filter((slot) => slotId === undefined || slot.id === slotId);
+    const slots = this.edits.authoring.slots(owner).filter((slot) => slotId === undefined || slot.id === slotId);
     const groups: MenuGroup[] = slots.map((slot) => {
       const available = snapshot.schema.blocks.filter((block) =>
         canCreateBlock(snapshot.schema, snapshot.document, owner, slot.id, block.type),
@@ -220,12 +211,9 @@ export class GraphCatalogMenus {
             inputPortId: input.id,
             run: () => {
               if (
-                // Create both in one edit so a rejected connection leaves no unlinked node.
-                this.edits.perform("Add connected node", (draft) => {
-                  const id = draft.createNode(definition.type, { position });
-                  draft.createConnection(type, source, { nodeId: id, portId: input.id });
-                  draft.select({ targets: [{ kind: ELEMENT_KIND.node, id }], primary: { kind: ELEMENT_KIND.node, id } });
-                })
+                this.edits.perform(() =>
+                  this.edits.authoring.createConnectedNode(definition.type, type, source, input.id, { position }),
+                )
               ) {
                 this.recentStore.record(RECENT_DEFINITION_KIND.nodes, definition.type);
                 this.workspace.root.focus({ preventScroll: true });

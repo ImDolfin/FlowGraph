@@ -1,5 +1,7 @@
 # Runtime providers and binding context
 
+Import runtime provider interfaces from `@flowgraph/editor`. Pass implementations to `createEditor` for headless authoring or to `mountWorkbench` for a browser session.
+
 Schemas and documents are JSON declarations. Optional providers supply application behavior as ordinary TypeScript interfaces, separately from serialized data. The [document model](editing.md) calls synchronous edit policy inside local transactions. The [workbench](workbench.md) owns mounting/layout, and [graph feedback setters](graph.md#policy-and-feedback) accept detached annotation/diagnostic snapshots. [Inspectors](inspectors.md) resolve declarative bindings and use injected `dataOptions`, `actions` and `operations` providers. [Generated panels](panels.md) implement declared reads/actions and the workbench owns optional observation subscriptions.
 
 ## Binding context and panel state

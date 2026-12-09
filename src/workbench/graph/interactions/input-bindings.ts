@@ -1,8 +1,8 @@
 import { ELEMENT_KIND } from "../../../contracts/index.js";
-import type { DocumentModel } from "../../../model/index.js";
+import type { DocumentModel } from "../../../application/index.js";
 import { isTextEditingTarget } from "../../ui/dom.js";
 import { DOM_EVENT, HTML_TAG, KEYBOARD_KEY } from "../../ui/runtime-values.js";
-import { GRAPH_BLOCK_ACTIONS, nudgeNodes } from "../commands.js";
+import { GRAPH_BLOCK_ACTIONS } from "../commands.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
 import type { GraphCatalogMenus } from "./catalog-menus.js";
 import type { GraphDocumentActions } from "./document-actions.js";
@@ -161,6 +161,7 @@ export class GraphInputBindings {
   }
 
   private handleBlockAction(action: HTMLElement, kind: string | null): void {
+    const id = action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId);
     if (kind === GRAPH_BLOCK_ACTIONS.add) {
       const ownerKind = action.dataset.ownerKind;
       const ownerId = action.dataset.ownerId;
@@ -172,20 +173,13 @@ export class GraphInputBindings {
           false,
         );
       }
-    } else if (kind === GRAPH_BLOCK_ACTIONS.delete && action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId)) {
-      this.edits.perform("Delete block", (draft) => {
-        draft.remove({ kind: ELEMENT_KIND.block, id: action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId)! });
-      });
-    } else if (
-      (kind === GRAPH_BLOCK_ACTIONS.moveUp || kind === GRAPH_BLOCK_ACTIONS.moveDown) &&
-      action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId)
-    ) {
-      const location = this.edits.blockLocation(action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId)!);
+    } else if (kind === GRAPH_BLOCK_ACTIONS.delete && id) {
+      this.edits.perform(() => this.edits.authoring.deleteBlock(id));
+    } else if ((kind === GRAPH_BLOCK_ACTIONS.moveUp || kind === GRAPH_BLOCK_ACTIONS.moveDown) && id) {
+      const location = this.edits.authoring.blockLocation(id);
       const index = location ? location.index + (kind === GRAPH_BLOCK_ACTIONS.moveUp ? -1 : 1) : -1;
       if (location && index >= 0 && index < location.blocks.length) {
-        this.edits.perform("Move block", (draft) => {
-          draft.moveBlock(action.getAttribute(GRAPH_DOM_ATTRIBUTES.blockId)!, index);
-        });
+        this.edits.perform(() => this.edits.authoring.moveBlock(id, index));
       }
     }
   }
@@ -228,13 +222,7 @@ export class GraphInputBindings {
   private handleSelectionKey(event: KeyboardEvent, target: Element | null, modifier: boolean, key: string): boolean {
     let handled = true;
     if (modifier && !event.shiftKey && key === SELECT_ALL_KEY) {
-      const targets = this.model.snapshot.document.nodes.map((node) => ({ kind: ELEMENT_KIND.node, id: node.id }));
-      this.edits.marks.clear();
-      for (const target of targets) {
-        this.edits.marks.add(target.id);
-      }
-
-      this.edits.select({ targets, ...(targets.length ? { primary: targets[0] } : {}) });
+      this.edits.selectAllNodes();
       this.view.render();
     } else if (
       !modifier &&
@@ -262,13 +250,11 @@ export class GraphInputBindings {
         x: event.key === KEYBOARD_KEY.arrowLeft ? -step : event.key === KEYBOARD_KEY.arrowRight ? step : 0,
         y: event.key === KEYBOARD_KEY.arrowUp ? -step : event.key === KEYBOARD_KEY.arrowDown ? step : 0,
       });
-    } else if (!modifier && NUDGE_KEYS.includes(event.key) && this.edits.authoringNodeIds().length) {
+    } else if (!modifier && NUDGE_KEYS.includes(event.key) && this.edits.authoring.authoringNodeIds().length) {
       const step = event.shiftKey ? KEYBOARD_NUDGE_STEP.accelerated : KEYBOARD_NUDGE_STEP.regular;
       const dx = event.key === KEYBOARD_KEY.arrowLeft ? -step : event.key === KEYBOARD_KEY.arrowRight ? step : 0;
       const dy = event.key === KEYBOARD_KEY.arrowUp ? -step : event.key === KEYBOARD_KEY.arrowDown ? step : 0;
-      const snapshot = this.model.snapshot;
-      const ids = new Set(this.edits.authoringNodeIds());
-      this.edits.perform("Nudge nodes", (draft) => nudgeNodes(draft, snapshot.document, ids, { x: dx, y: dy }));
+      this.edits.perform(() => this.edits.authoring.nudgeNodes({ x: dx, y: dy }));
     } else {
       return false;
     }

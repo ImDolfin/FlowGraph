@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentModel, FlowGraphError, canCreateBlock, canPasteBlocks, getCreateBlockPermission } from "../dist/model.js";
+import { DocumentModel, FlowGraphError, canCreateBlock, canPasteBlocks, getCreateBlockPermission } from "../dist/index.js";
 
 const node = id => ({ kind: "node", id });
 const connection = id => ({ kind: "connection", id });

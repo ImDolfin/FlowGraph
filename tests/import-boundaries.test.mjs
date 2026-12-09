@@ -11,15 +11,32 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.join(root, "src");
 const distribution = path.join(root, "dist");
 const facadeEntries = new Map(
-  ["index", "contracts", "model", "workbench", "gallery"].map(name => [`${name}.ts`, `entries/${name}.ts`])
+  ["index", "contracts", "workbench", "gallery"].map(name => [`${name}.ts`, `entries/${name}.ts`])
 );
+const domain = ["contracts", "model"];
+const features = ["document", "fields", "graph", "inspector", "observations", "operations", "panels"];
+const applicationFeatures = features.map(name => "application/" + name);
 const allowedDependencies = new Map([
   ["contracts", []],
-  ["api", ["contracts"]],
-  ["model", ["contracts", "api"]],
-  ["workbench", ["contracts", "api", "model"]],
-  ["samples/gallery", ["contracts", "api", "model", "workbench"]],
-  ["entries", ["contracts", "api", "model", "workbench", "samples/gallery"]]
+  ["model", ["contracts"]],
+  ["application/document", domain],
+  ["application/graph", [...domain, "application/document"]],
+  ["application/observations", domain],
+  ["application/operations", ["contracts", "application/observations"]],
+  ["application/fields", [...domain, "application/operations"]],
+  ["application/inspector", [...domain, "application/document", "application/fields", "application/operations"]],
+  ["application/panels", [...domain, "application/document", "application/fields", "application/operations"]],
+  ["application", [...domain, ...applicationFeatures]],
+  ["workbench", [...domain, "application"]],
+  ["samples/gallery", [...domain, "application", "workbench"]],
+  ["entries", [...domain, "application", "workbench", "samples/gallery"]]
+]);
+const moduleRoots = [...allowedDependencies.keys()].sort((left, right) => right.length - left.length);
+const entryOwners = new Map([
+  ["entries/index.ts", ["contracts", "entries/contracts.ts", "application", "model"]],
+  ["entries/contracts.ts", ["contracts"]],
+  ["entries/workbench.ts", ["workbench"]],
+  ["entries/gallery.ts", ["samples/gallery"]]
 ]);
 const internalDependencies = {
   model: {
@@ -78,7 +95,14 @@ function withCompilerSnapshot(options, inspect) {
 }
 
 function moduleOf(file) {
-  return [...allowedDependencies.keys()].find(module => file.startsWith(`${module}/`));
+  const owner = moduleRoots.find(module => file.startsWith(module + "/"));
+  if (owner === "application" && path.posix.dirname(file) !== owner) {
+    return undefined;
+  }
+  if (internalDependencies[owner] && !internalFeature(owner, file)) {
+    return undefined;
+  }
+  return owner;
 }
 
 function internalFeature(owner, file) {
@@ -90,7 +114,8 @@ function internalFeature(owner, file) {
   if (parts.length === 1 || (owner === "workbench" && parts[0] === "layout")) {
     return owner;
   }
-  return parts[0];
+  const feature = parts[0];
+  return feature !== owner && Object.hasOwn(rules, feature) ? feature : undefined;
 }
 
 function isRelative(specifier) {
@@ -168,12 +193,14 @@ function boundaryViolations(files, { ownership = file => file, extensions = [".t
       continue;
     }
 
-    for (const specifier of specifiers) {
+    for (const dependency of specifiers) {
+      const specifier = typeof dependency === "string" ? dependency : dependency.specifier;
       if (!isRelative(specifier)) {
         violations.push(`${file}: unexpected external dependency ${specifier}`);
         continue;
       }
-      const target = resolveLocalFile(files, file, specifier, extensions);
+      const target = typeof dependency === "string"
+        ? resolveLocalFile(files, file, specifier, extensions) : dependency.target;
       if (!target) {
         violations.push(`${file}: unresolved dependency ${specifier}`);
         continue;
@@ -201,6 +228,10 @@ function checkModuleEdge(file, owner, facadeEntry, target, moduleEdges, violatio
   }
 
   const targetOwner = moduleOf(target);
+  if (entryOwners.has(file) && !entryOwners.get(file).includes(targetOwner) && !entryOwners.get(file).includes(target)) {
+    violations.push(file + ": forbidden package entry dependency on " + target);
+    return;
+  }
   if (targetOwner === owner) {
     const from = internalFeature(owner, file);
     const to = internalFeature(owner, target);
@@ -234,6 +265,26 @@ function dependencySpecifiers(program, file) {
   ];
 }
 
+// Use the compiler's resolved declaration owner for real imports, including import types and re-exports.
+function resolvedDependencies(project, directory, file, knownPaths) {
+  const syntax = project.program.getSourceFile(compilerPath(path.join(directory, file)));
+  assert.ok(syntax, "File missing from compiler project: " + file);
+  const nodes = [...syntax.imports, ...syntax.moduleAugmentations.filter(isStringLiteral)];
+  const symbols = project.checker.getSymbolAtLocation(nodes);
+  const dependencies = nodes.map((node, index) => {
+    const declaration = symbols[index]?.declarations.find(candidate => candidate.kind === syntax.kind);
+    return { specifier: node.text, target: declaration && knownPaths.get(declaration.path) };
+  });
+  return dependencies.concat(dependencySpecifiers(project.program, path.join(directory, file)).slice(nodes.length));
+}
+
+function canonicalPaths(directory, files) {
+  return new Map(files.map(file => {
+    const absolute = compilerPath(path.join(directory, file));
+    return [process.platform === "win32" ? absolute.toLowerCase() : absolute, file];
+  }));
+}
+
 function declarationViolations(files, sources) {
   return boundaryViolations(files, {
     ownership: file => {
@@ -253,9 +304,10 @@ test("source dependencies follow module ownership and public entries, including 
   const violations = withCompilerSnapshot({ openProjects: [config] }, snapshot => {
     const project = snapshot.getProject(config);
     assert.ok(project, "TypeScript project could not be opened");
+    const knownPaths = canonicalPaths(source, files);
     const dependencies = new Map(files.map(file => [
       file,
-      file.endsWith(".ts") ? dependencySpecifiers(project.program, path.join(source, file)) : []
+      file.endsWith(".ts") ? resolvedDependencies(project, source, file, knownPaths) : []
     ]));
     return boundaryViolations(dependencies);
   });
@@ -270,9 +322,10 @@ test("emitted declarations follow the same ownership and dependency rules as sou
   const violations = withCompilerSnapshot({ openFiles }, snapshot => {
     const project = snapshot.getDefaultProjectForFile(compilerPath(path.join(distribution, "index.d.ts")));
     assert.ok(project, "Declaration TypeScript project could not be opened");
+    const knownPaths = canonicalPaths(distribution, files);
     const dependencies = new Map(files.map(file => [
       file,
-      file.endsWith(".d.ts") ? dependencySpecifiers(project.program, path.join(distribution, file)) : []
+      file.endsWith(".d.ts") ? resolvedDependencies(project, distribution, file, knownPaths) : []
     ]));
     return declarationViolations(dependencies, sources);
   });
@@ -286,16 +339,47 @@ function boundaryFixture(entries) {
   ]);
 }
 
+test("directory ownership rejects unregistered feature roots in source and declarations", () => {
+  const misplaced = [
+    "application/unregistered/index.ts",
+    "application/shared/nested/rules.ts",
+    "model/unregistered/value.ts",
+    "workbench/unregistered/view.ts",
+    "workbench/workbench/view.ts",
+    "api/providers/options.ts"
+  ];
+  const sources = boundaryFixture(Object.fromEntries(misplaced.map(file => [file, []])));
+  sources.set("application/unregistered/index.ts", ["../document/index.js"]);
+  const asDeclaration = file => file.replace(/\.ts$/, ".d.ts");
+  const declarations = new Map([...sources.keys()].map(file => [asDeclaration(file), []]));
+
+  assert.deepEqual(boundaryViolations(sources), misplaced.map(file => `No module owns ${file}`));
+  const unownedDeclarations = misplaced.map(file => `No module owns ${asDeclaration(file)}`);
+  assert.deepEqual(declarationViolations(declarations, sources), unownedDeclarations);
+});
+
+test("directory ownership allows private nesting inside registered features and workbench layout", () => {
+  const files = boundaryFixture({
+    "application/fields/choices/cache/key.ts": ["../../../operations/index.js"],
+    "model/editing/drafts/nested/value.ts": ["../../../core/indexes.js"],
+    "model/core/indexes.ts": [],
+    "workbench/graph/canvas/pointer/input.ts": ["../../../ui/dom.js"],
+    "workbench/ui/dom.ts": [],
+    "workbench/layout/docking/view.ts": ["../../graph/canvas/pointer/input.js"]
+  });
+  assert.deepEqual(boundaryViolations(files), []);
+});
+
 test("boundary checks permit internal dependencies and resolved public entries", () => {
   const files = boundaryFixture({
     "index.ts": ["./entries/index.js"],
-    "entries/index.ts": ["../samples/gallery/index.js"],
-    "api/index.ts": ["../contracts/index.js"],
-    "model/index.ts": ["../api/index.js"],
+    "entries/index.ts": ["../application/index.js", "./contracts.js"],
+    "application/index.ts": ["../contracts/index.js"],
+    "model/index.ts": ["../contracts/index.js"],
     "samples/gallery/index.ts": ["../../workbench/index.js", "./attributes.json"],
     "samples/gallery/attributes.json": [],
     "workbench/index.ts": ["./view.js"],
-    "workbench/view.ts": ["../api/index.js", "../model/index.ts"]
+    "workbench/view.ts": ["../application/index.js", "../model/index.ts"]
   });
   assert.deepEqual(boundaryViolations(files), []);
 });
@@ -305,28 +389,44 @@ test("boundary checks reject deep access, missing targets and facade bypasses", 
     "model/index.ts": ["../contracts/hidden.js", "../contracts/missing.js", "../contracts/values.json"],
     "contracts/hidden.ts": [],
     "contracts/values.json": [],
-    "api/providers/editor-services.ts": [],
-    "workbench/index.ts": ["../model", "../api/providers/editor-services.js"],
-    "workbench.ts": ["./entries/model.js"]
+    "application/editor-session.ts": [],
+    "workbench/index.ts": ["../index.js", "../application/editor-session.js"],
+    "workbench.ts": ["./entries/contracts.js"]
   });
   assert.deepEqual(boundaryViolations(files), [
     "model/index.ts: dependency bypasses the contracts public entry (found contracts/hidden.ts)",
     "model/index.ts: unresolved dependency ../contracts/missing.js",
     "model/index.ts: dependency bypasses the contracts public entry (found contracts/values.json)",
-    "workbench/index.ts: forbidden module dependency on model.ts",
-    "workbench/index.ts: dependency bypasses the api public entry (found api/providers/editor-services.ts)",
-    "workbench.ts: facade may only depend on entries/workbench.ts (found entries/model.ts)"
+    "workbench/index.ts: forbidden module dependency on index.ts",
+    "workbench/index.ts: dependency bypasses the application public entry (found application/editor-session.ts)",
+    "workbench.ts: facade may only depend on entries/workbench.ts (found entries/contracts.ts)"
   ]);
+});
+
+test("headless entries and application features cannot import adapters or another feature's implementation", () => {
+  const files = boundaryFixture({
+    "entries/index.ts": ["./workbench.js", "../samples/gallery/index.js"],
+    "application/graph/index.ts": ["../../workbench/index.js", "../document/document-model.js"],
+    "application/document/document-model.ts": [],
+    "model/index.ts": ["../application/document/index.js"]
+  });
+  const errors = boundaryViolations(files);
+  assert.equal(errors.length, 5);
+  assert.ok(errors.some(message => message.includes("forbidden package entry dependency on entries/workbench.ts")));
+  assert.ok(errors.some(message => message.includes("forbidden package entry dependency on samples/gallery/index.ts")));
+  assert.ok(errors.some(message => message.includes("forbidden module dependency on workbench/index.ts")));
+  assert.ok(errors.some(message => message.includes("bypasses the application/document public entry")));
+  assert.ok(errors.some(message => message.includes("forbidden module dependency on application/document/index.ts")));
 });
 
 test("boundary checks report forbidden edges and module cycles", () => {
   const files = boundaryFixture({
-    "contracts/index.ts": ["../api/index.js"],
-    "api/index.ts": ["../contracts/index.js"]
+    "contracts/index.ts": ["../application/index.js"],
+    "application/index.ts": ["../contracts/index.js"]
   });
   assert.deepEqual(boundaryViolations(files), [
-    "contracts/index.ts: forbidden module dependency on api/index.ts",
-    "Module dependency cycle: contracts -> api -> contracts"
+    "contracts/index.ts: forbidden module dependency on application/index.ts",
+    "Module dependency cycle: contracts -> application -> contracts"
   ]);
 });
 
@@ -351,18 +451,18 @@ test("declaration checks reject an inline import type that uses a package facade
     await rm(directory, { recursive: true, force: true });
   });
   const file = compilerPath(path.join(directory, "editor-services.d.ts"));
-  await writeFile(file, 'export declare function read(): Promise<import("../../contracts.js").JsonValue>;\n');
+  await writeFile(file, 'export declare function read(): Promise<import("../contracts.js").JsonValue>;\n');
 
   const specifiers = withCompilerSnapshot({ openFiles: [file] }, snapshot => {
     const project = snapshot.getDefaultProjectForFile(file);
     assert.ok(project, "Declaration fixture could not be opened");
     return dependencySpecifiers(project.program, file);
   });
-  const sources = boundaryFixture({ "api/providers/editor-services.ts": [] });
+  const sources = boundaryFixture({ "application/editor-session.ts": [] });
   const declarations = new Map([...sources.keys()].map(file => [file.replace(/\.ts$/, ".d.ts"), []]));
-  declarations.set("api/providers/editor-services.d.ts", specifiers);
+  declarations.set("application/editor-session.d.ts", specifiers);
   assert.deepEqual(declarationViolations(declarations, sources), [
-    "api/providers/editor-services.ts: forbidden module dependency on contracts.ts"
+    "application/editor-session.ts: forbidden module dependency on contracts.ts"
   ]);
 });
 

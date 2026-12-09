@@ -70,7 +70,8 @@ Run `npm.cmd run pack` to produce the local package tarball in `artifacts/packag
 Your bundler consumes the package's compiled JavaScript and TypeScript declarations:
 
 ```typescript
-import { mountWorkbench, serializeContract } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
+import { serializeContract } from "@flowgraph/editor";
 import type { EditorSchema, EditorDocument } from "@flowgraph/editor";
 
 function openEditor(

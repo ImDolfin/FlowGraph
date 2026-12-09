@@ -1,20 +1,23 @@
-import { METADATA_FIELD_KEYS, METADATA_NAMES, type FieldSchema } from "../../contracts/index.js";
+import { type FieldSchema } from "../../contracts/index.js";
 import { type BindingContext } from "../../model/index.js";
-import { matchesMetadataRule } from "./metadata.js";
+import { matchesFieldGroup, type FieldMetadataRules } from "../../application/index.js";
 import { FIELD_LAYOUT_KIND, type SchemaFieldLayoutItem } from "./layout-model.js";
-import { type MetadataHintRegistry } from "./metadata-registry.js";
 
 /** Instance-local group preferences and the normalized field nodes to arrange. */
 export interface InspectorLayoutOptions {
   readonly fields: readonly FieldSchema[];
+  /** Schema fields available to conditions, including fields omitted from this layout. */
+  readonly referenceFields?: readonly FieldSchema[];
   readonly context: BindingContext;
   /** Complete field-owning entity, separately from graph-target request bindings. */
   readonly fieldTarget?: unknown;
   readonly elements: ReadonlyMap<string, HTMLElement>;
   readonly tabs: Map<string, string>;
   readonly foldouts: Map<string, boolean>;
-  readonly metadataHints?: MetadataHintRegistry;
-  readonly commit: (field: FieldSchema, value: boolean) => void;
+  readonly metadataHints?: FieldMetadataRules;
+  /** Uses an existing schema layout when the owner already projected it. */
+  readonly layout?: readonly SchemaFieldLayoutItem[];
+  readonly commit: (field: FieldSchema, value: boolean, groupId: string) => void;
 }
 
 /** Layout Context. */
@@ -31,9 +34,6 @@ export function visible(context: LayoutContext, item: SchemaFieldLayoutItem): bo
   // A group needs at least one visible descendant in addition to passing its own conditions.
   return item.kind === FIELD_LAYOUT_KIND.field
     ? Boolean(options.elements.get(item.field.id) && !options.elements.get(item.field.id)!.hidden)
-    : item.visibilityMetadata.every((rule) =>
-        rule.name === METADATA_NAMES.ShowIfGroup
-          ? matchesMetadataRule(rule, METADATA_FIELD_KEYS.condition, options.fields, fieldTarget)
-          : !matchesMetadataRule(rule, METADATA_FIELD_KEYS.condition, options.fields, fieldTarget),
-      ) && item.items.some((child) => visible(context, child));
+    : matchesFieldGroup(item, options.referenceFields ?? options.fields, fieldTarget) &&
+      item.items.some((child) => visible(context, child));
 }

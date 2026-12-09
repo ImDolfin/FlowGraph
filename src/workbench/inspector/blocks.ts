@@ -5,12 +5,10 @@ import { FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_SELECTORS } from "../fields/dom-
 import { ELEMENT_KIND, type BlockDocument, type BlockSlotSchema } from "../../contracts/index.js";
 import {
   canCreateBlock,
-  EDIT_OUTCOME_KIND,
   rulesFor,
-  type DocumentModel,
-  type DocumentSnapshot,
   type OwnerTarget,
 } from "../../model/index.js";
+import { EDIT_OUTCOME_KIND, type DocumentModel, type DocumentSnapshot } from "../../application/index.js";
 import { EDIT_REJECTED, type ResolvedTarget, type InspectorControllerOptions } from "./types.js";
 import { InspectorDom } from "./dom.js";
 import { inspectorErrorMessage as errorMessage } from "./error.js";

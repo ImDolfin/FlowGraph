@@ -1,8 +1,9 @@
 import { ARIA_ATTRIBUTE, CSS_FONT_WEIGHT, DOM_EVENT, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
 import { FIELD_ATTRIBUTES, FIELD_CLASSES, FIELD_SELECTORS } from "./dom-hooks.js";
-import { METADATA_NAMES, FIELD_CONTROL, type FieldSchema } from "../../contracts/index.js";
+import { FIELD_CONTROL, type FieldSchema } from "../../contracts/index.js";
+import { evaluateField } from "../../application/index.js";
 import { TEXT_ALIGNMENT } from "../ui/dom.js";
-import { hasMetadata, isFieldEnabled, isFieldVisible, readInspectorPath } from "./metadata.js";
+import { readInspectorPath } from "./metadata.js";
 import { FIELD_LAYOUT_KIND, type SchemaFieldLayoutItem } from "./layout-model.js";
 import { resizeMultilineControls } from "./controls.js";
 import { type LayoutContext } from "./layout-context.js";
@@ -66,9 +67,8 @@ function configureToggle(
   let childDisabled = disabled;
 
   const field = options.fields.find((field) => field.id === item.toggleMember);
-  const binding: ReturnType<typeof readInspectorPath> = field ? readInspectorPath(fieldTarget, field.binding) : { found: false };
-
-  const value = binding.value === true;
+  const reference = (options.referenceFields ?? options.fields).find((field) => field.id === item.toggleMember);
+  const value = Boolean(reference && readInspectorPath(fieldTarget, reference.binding).value === true);
 
   const controllerItem = item.items.find(
     (child) => child.kind === FIELD_LAYOUT_KIND.field && child.field.id === item.toggleMember,
@@ -77,11 +77,11 @@ function configureToggle(
     controllerItem?.kind === FIELD_LAYOUT_KIND.field ? options.elements.get(controllerItem.field.id) : undefined;
   // Reuse a direct child controller in the header. Other bindings need a checkbox of their own.
   if (controller && field?.control === FIELD_CONTROL.boolean) {
-    appendToggleController(context, group, item, disabled, field, controller);
+    appendToggleController(group, item, disabled, controller);
     // Exclude the controller from the body; mounting it again would move it out of the header.
     members = item.items.filter((child) => child !== controllerItem);
   } else {
-    appendToggleFallback(context, group, item, disabled, field, binding, value);
+    appendToggleFallback(context, group, item, disabled, field, value);
   }
 
   // Only the group members depend on the toggle value.
@@ -133,11 +133,9 @@ function decorateGroup(
 }
 
 function appendToggleController(
-  context: LayoutContext,
   group: HTMLElement,
   item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.toggle }>,
   disabled: boolean,
-  field: FieldSchema | undefined,
   controller: HTMLElement,
 ): void {
   controller.setAttribute(FIELD_ATTRIBUTES.groupDisabled, String(disabled));
@@ -166,7 +164,6 @@ function appendToggleFallback(
   item: Extract<SchemaFieldLayoutItem, { kind: typeof FIELD_LAYOUT_KIND.toggle }>,
   disabled: boolean,
   field: FieldSchema | undefined,
-  binding: ReturnType<typeof readInspectorPath>,
   value: boolean,
 ): void {
   const { options, document, element, fieldTarget } = context;
@@ -174,19 +171,13 @@ function appendToggleFallback(
     input = element(HTML_TAG.input);
   input.type = INPUT_TYPE.checkbox;
   input.checked = value;
-  // The fallback still follows the controller field's permissions, including its visibility.
-  input.disabled =
-    disabled ||
-    Boolean(binding.error) ||
-    !field ||
-    field.control !== FIELD_CONTROL.boolean ||
-    hasMetadata(field, METADATA_NAMES.DisplayAsString) ||
-    !isFieldEnabled(field, options.fields, options.context, fieldTarget, options.metadataHints) ||
-    !isFieldVisible(field, options.fields, options.context, fieldTarget, options.metadataHints);
+  const refs = options.referenceFields ?? options.fields;
+  const state = field ? evaluateField(field, refs, options.context, fieldTarget, options.metadataHints) : undefined;
+  input.disabled = disabled || field?.control !== FIELD_CONTROL.boolean || !state?.enabled || !state.visible;
   input.setAttribute(ARIA_ATTRIBUTE.label, item.title || item.label);
   input.addEventListener(DOM_EVENT.change, () => {
     if (field && !input.disabled) {
-      options.commit(field, input.checked);
+      options.commit(field, input.checked, item.groupId);
     }
   });
   label.append(input, document.createTextNode(item.title || item.label));

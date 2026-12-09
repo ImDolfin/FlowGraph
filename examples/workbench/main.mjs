@@ -1,4 +1,5 @@
-import { WIRE_FORMAT_VERSION, mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
+import { WIRE_FORMAT_VERSION } from "@flowgraph/editor";
+import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor/workbench";
 import { mountExampleShell } from "../shared/shell.mjs";
 import { getExampleViewportKey } from "../shared/viewport-key.mjs";
 

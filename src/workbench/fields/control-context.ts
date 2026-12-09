@@ -6,6 +6,8 @@ export interface FieldControlOptions {
   readonly field: FieldSchema;
   readonly value: JsonValue | undefined;
   readonly items?: readonly OptionItem[];
+  /** Sends numeric input to an owner that applies normalized field rules. */
+  readonly rawNumber?: boolean;
   readonly commit: (value: JsonValue) => void;
   readonly error: (message: string) => void;
 }

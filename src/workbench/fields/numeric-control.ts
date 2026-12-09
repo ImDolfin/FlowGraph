@@ -34,7 +34,8 @@ export function createNumericControl(context: ControlContext): HTMLElement {
     }
 
     try {
-      commit(normalizeNumber(field, Number(input.value)));
+      const number = Number(input.value);
+      commit(options.rawNumber ? number : normalizeNumber(field, number));
     } catch (failure) {
       options.error(failure instanceof Error ? failure.message : String(failure));
     }

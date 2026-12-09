@@ -1,5 +1,5 @@
 import type { ConnectionDocument, Point } from "../../../contracts/index.js";
-import type { DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentSnapshot } from "../../../application/index.js";
 import { CSS_VALUE } from "../../ui/runtime-values.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
 import { connectionPreviewEnd } from "../geometry.js";

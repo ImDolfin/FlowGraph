@@ -1,5 +1,6 @@
 import type { ConnectionDocument, EditorDocument, Point } from "../../../contracts/index.js";
-import { getDocumentIndex, type DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentSnapshot } from "../../../application/index.js";
+import { getDocumentIndex } from "../../../model/index.js";
 import { intersects, nodePosition } from "../geometry.js";
 import { ROUTE_OBSTACLE_CLEARANCE, routeConnection, translateRoutedConnection, type RoutedConnection } from "../routing.js";
 import { GRAPH_CONNECTION_STYLE, type GraphConnectionStyle } from "../types.js";

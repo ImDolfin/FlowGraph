@@ -19,10 +19,6 @@
       "types": "./dist/contracts.d.ts",
       "import": "./dist/contracts.js"
     },
-    "./model": {
-      "types": "./dist/model.d.ts",
-      "import": "./dist/model.js"
-    },
     "./workbench": {
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
@@ -40,7 +36,8 @@
   "scripts": {
     "build": "node scripts/clean-dist.mjs && tsc --project tsconfig.json",
     "build:playground": "npm run build && node scripts/build-playground.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
+    "check:headless": "tsc --project tsconfig.headless.json",
+    "test": "npm run build && npm run check:headless && node --test tests/*.test.mjs",
     "verify": "npm test",
     "prepack": "npm run build",
     "pack": "node scripts/pack.mjs",
@@ -48,6 +45,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
+    "@types/node": "24.13.3",
     "typescript": "7.0.2"
   },
   "sideEffects": false

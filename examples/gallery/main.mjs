@@ -1,6 +1,7 @@
 import { projectExampleActions } from "./projection.mjs";
 import { mountExampleShell } from "../shared/shell.mjs";
-import { mountInspectorGallery, DocumentModel, getInspectorGalleryAttributes } from "../../dist/index.js";
+import { mountInspectorGallery, getInspectorGalleryAttributes } from "../../dist/gallery.js";
+import { DocumentModel } from "../../dist/index.js";
 mountExampleShell({ active: "gallery", title: "Control gallery" });
 const catalog = { ...await (await fetch("./catalog.json")).json(), attributes: getInspectorGalleryAttributes() };
 const actionTitles = {

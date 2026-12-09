@@ -1,5 +1,6 @@
 import { ELEMENT_KIND, type ConnectionDocument, type Point } from "../../../contracts/index.js";
-import { getSchemaIndex, getNodeRules, type DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentSnapshot } from "../../../application/index.js";
+import { getSchemaIndex, getNodeRules } from "../../../model/index.js";
 import { ARIA_ATTRIBUTE, ARIA_ROLE, CSS_VALUE, DOM_EVENT, HTML_TAG, TAB_INDEX } from "../../ui/runtime-values.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "../dom-hooks.js";
 import { GRAPH_CAPTION_MAX_WIDTH, type GraphRect } from "../geometry.js";

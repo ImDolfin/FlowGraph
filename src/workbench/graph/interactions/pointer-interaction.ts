@@ -1,4 +1,5 @@
-import { canConnect, getDocumentIndex, type DocumentModel } from "../../../model/index.js";
+import type { DocumentModel } from "../../../application/index.js";
+import { canConnect, getDocumentIndex } from "../../../model/index.js";
 import { PORT_DIRECTION, type Point } from "../../../contracts/index.js";
 import { HTML_TAG } from "../../ui/runtime-values.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS, closestGraphAttribute } from "../dom-hooks.js";
@@ -312,7 +313,7 @@ export class GraphPointerInteraction {
       current: point,
       viewport: { ...this.view.viewport },
       selection: snapshot.selection,
-      marks: [...this.edits.marks],
+      marks: this.edits.authoring.markedNodeIds,
       changeId: snapshot.changeId,
       positions: new Map(),
       moved: false,

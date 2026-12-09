@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { reduceGesture } from "../dist/workbench/graph/interactions/gesture-machine.js";
 import { NavigationHistory } from "../dist/workbench/graph/interactions/navigation-history.js";
-import { SelectionController } from "../dist/workbench/graph/interactions/selection-controller.js";
+import { SelectionController } from "../dist/application/graph/selection.js";
 import { feedbackFor, indexFeedback } from "../dist/workbench/graph/presentation.js";
 
 const node = id => ({ kind: "node", id });
@@ -50,7 +50,8 @@ test("selection transitions retain drag groups and keep marks independent of the
   const cleared = controller.clear(selection);
   assert.deepEqual(cleared, { targets: [node("a")], primary: node("a") });
   assert.deepEqual([...controller.marks], []);
-  controller.acceptEdit(cleared, { targets: [node("b")], primary: node("b") });
+  controller.acceptLocal(cleared);
+  controller.synchronize({ targets: [node("b")], primary: node("b") }, { nodes: [{ id: "a" }, { id: "b" }] });
   assert.deepEqual([...controller.marks], ["b"]);
 });
 

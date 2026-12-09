@@ -76,7 +76,7 @@ export async function verifyGalleryBrowser(parent, consumer) {
       assert.ok(expanded.height > metrics.height);
       assert.ok(expanded.scroll > expanded.client, "Text beyond the maximum rows must remain scrollable.");
       await page.evaluate(async () => {
-        const { mountWorkbench } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        const { mountWorkbench } = await import("./node_modules/@flowgraph/editor/dist/workbench.js");
         const context = galleryCatalog.presets.find(preset => preset.id === "text-area").contexts.find(context => context.id === "node");
         const container = document.createElement("div"); container.id = "ordinary-inspector"; container.style.height = "500px"; document.body.append(container);
         window.ordinaryWorkbench = mountWorkbench(container, { schema: context.schema, document: context.document });
@@ -103,7 +103,7 @@ export async function verifyGalleryBrowser(parent, consumer) {
         const action = document.createElement("button"); action.textContent = "Host action";
         window.brandClicks = 0; action.addEventListener("click", () => window.brandClicks++);
         brand.append(image, action); holder.append(before, brand, after); document.body.prepend(holder);
-        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/gallery.js");
         window.gallery = mountInspectorGallery(document.querySelector("#gallery"), { catalog: galleryCatalog, initialCaseId: "text-area", initialContext: "node", toolbarStart: brand });
       });
       const brand = page.locator("#application-brand");
@@ -117,7 +117,7 @@ export async function verifyGalleryBrowser(parent, consumer) {
       const restored = await brand.evaluate(element => ({ parent: element.parentElement.id, next: element.nextSibling.id, slot: element.getAttribute("slot"), color: getComputedStyle(element).color, width: element.querySelector("img").getBoundingClientRect().width }));
       assert.deepEqual(restored, { parent: "brand-parent", next: "brand-next", slot: "original-slot", color: "rgb(12, 34, 56)", width: 24 });
       const failed = await page.evaluate(async () => {
-        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/index.js");
+        const { mountInspectorGallery } = await import("./node_modules/@flowgraph/editor/dist/gallery.js");
         const brand = document.querySelector("#application-brand"); let rejected = false;
         try { mountInspectorGallery(document.querySelector("#gallery"), { catalog: galleryCatalog, toolbarStart: brand, projectSchema() { throw Error("Expected projection failure"); } }); }
         catch { rejected = true; }

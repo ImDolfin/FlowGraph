@@ -6,7 +6,7 @@ import {chromium} from "@playwright/test";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const html=`<!doctype html><html><head><style>body{margin:0}#graph{width:1200px;height:800px}#navigation{width:300px}</style></head><body><div id="navigation"></div><div id="graph"></div><div id="catalog"></div><script type="module">
-import {DocumentModel} from '/dist/model/editing/document-model.js';
+import {DocumentModel} from '/dist/index.js';
 import {GraphController} from '/dist/workbench/graph/interaction-controller.js';
 import {GraphCatalog} from '/dist/workbench/graph/catalog.js';
 const ports=[{id:'in',label:'Input',direction:'input',connectionTypes:['route']},{id:'out',label:'Next',direction:'output',connectionTypes:['route']}];

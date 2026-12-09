@@ -14,7 +14,7 @@ Open `/examples/gallery/index.html` with the repository preview server to explor
 ## Mount
 
 ```typescript
-import { mountInspectorGallery, getInspectorGalleryAttributes } from "@flowgraph/editor";
+import { mountInspectorGallery, getInspectorGalleryAttributes } from "@flowgraph/editor/gallery";
 
 const catalog = { presets, attributes: getInspectorGalleryAttributes() };
 

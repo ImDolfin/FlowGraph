@@ -1,12 +1,11 @@
-import { PANEL_KIND, PANEL_ROLE, type PanelSchema, type JsonObject } from "../contracts/index.js";
-import type { CustomPanelSnapshot } from "./panels/types.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/index.js";
+import type { CustomPanelRuntime, CustomPanelSnapshot, EditorSession } from "../application/index.js";
 import { GraphController } from "./graph/interaction-controller.js";
 import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 import { GraphCatalog } from "./graph/catalog.js";
 import { INSPECTOR_MODE, InspectorController } from "./inspector/controller.js";
 import { CustomPanelController } from "./panels/controller.js";
 import type { PanelContentFactory, PanelContext, PanelView, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
-import { EditorServices } from "../api/index.js";
 import { restoreViewport, saveViewport } from "./viewport-storage.js";
 
 /** Callbacks built-in views use to read or notify their mounted workbench. */
@@ -23,32 +22,19 @@ export interface BuiltinPanelCallbacks {
 
 interface FactoryHost extends BuiltinPanelCallbacks {
   readonly options: WorkbenchOptions;
-  readonly services: EditorServices;
+  readonly editor: EditorSession;
 }
 
 /** Built-in adapters share the same content registry as host renderers. */
 export class BuiltinPanelFactories {
   graph: GraphController | null = null;
   private graphDocumentId: string | null = null;
-  private observations: Readonly<Record<string, JsonObject>> = {};
-  private readonly custom = new Map<string, CustomPanelController>();
+  private readonly custom = new Map<string, CustomPanelRuntime>();
 
-  private readonly services: EditorServices;
-  constructor(private readonly host: FactoryHost) {
-    this.services = host.services;
-  }
+  constructor(private readonly host: FactoryHost) {}
 
   snapshot(id: string): CustomPanelSnapshot | null {
     return this.custom.get(id)?.snapshot ?? null;
-  }
-
-  setObservations(observations: Readonly<Record<string, JsonObject>>): void {
-    this.observations = observations;
-
-    // Each observation frame replaces the previous one, including data for omitted panels.
-    for (const [id, controller] of this.custom) {
-      controller.setObservation(Object.hasOwn(observations, id) ? observations[id]! : {});
-    }
   }
 
   factories(): readonly PanelContentFactory[] {
@@ -79,7 +65,7 @@ export class BuiltinPanelFactories {
       builtin(
         PANEL_KIND.custom,
         (definition) => definition.kind === PANEL_KIND.custom,
-        (body, definition, context) => this.createCustomView(body, definition, context),
+        (body, definition) => this.createCustomView(body, definition),
       ),
       // Keep a body available for built-in panels whose content is supplied by the host.
       builtin(
@@ -139,6 +125,7 @@ export class BuiltinPanelFactories {
 
   private createGraphController(body: HTMLElement, context: PanelContext): GraphController {
     return new GraphController(body, context.model, {
+      authoring: this.host.editor.graph,
       getPreferences: () => this.host.preferences(),
       onChange: () => this.host.graphChanged(),
       storage: this.host.options.storage,
@@ -175,10 +162,7 @@ export class BuiltinPanelFactories {
           : INSPECTOR_MODE.selection,
       fields: definition.kind === PANEL_KIND.builtin ? definition.fields : undefined,
       metadataHints: this.host.options.metadataHints,
-      services: this.services,
-      dataOptions: this.host.options.dataOptions,
-      actions: this.host.options.actions,
-      operations: this.host.options.operations,
+      openInspector: (options) => this.host.editor.openInspector(options),
       onChange: () => undefined,
       onBlockCreated: (type) => this.graph?.recordBlockAddition(type),
     });
@@ -191,36 +175,23 @@ export class BuiltinPanelFactories {
     };
   }
 
-  private createCustomView(body: HTMLElement, definition: PanelSchema, context: PanelContext): PanelView {
+  private createCustomView(body: HTMLElement, definition: PanelSchema): PanelView {
     if (definition.kind !== PANEL_KIND.custom) {
       throw new TypeError("Custom panel definition required.");
     }
 
-    const panel = new CustomPanelController(body, context.model, definition, {
-      metadataHints: this.host.options.metadataHints,
-      services: this.services,
-      dataOptions: this.host.options.dataOptions,
-      actions: this.host.options.actions,
-      operations: this.host.options.operations,
-      onChange: () => undefined,
-    });
-    this.custom.set(definition.id, panel);
-    panel.setObservation(Object.hasOwn(this.observations, definition.id) ? this.observations[definition.id]! : {});
-    let visible = true;
+    const runtime = this.host.editor.panel(definition.id);
+    const panel = new CustomPanelController(body, runtime, { metadataHints: this.host.options.metadataHints });
+    this.custom.set(definition.id, runtime);
 
     return {
-      update: (ctx) => {
-        if (ctx.definition.kind === PANEL_KIND.custom) {
-          panel.sync(ctx.definition, visible);
-        }
-      },
-      setVisible: (value) => {
-        visible = value;
-      },
+      update: () => undefined,
+      setVisible: (visible) => panel.setVisible(visible),
       layout: () => panel.layout(),
       dispose: () => {
         this.custom.delete(definition.id);
         panel.dispose();
+        this.host.editor.closePanel(definition.id);
       },
     };
   }

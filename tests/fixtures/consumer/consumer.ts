@@ -1,6 +1,5 @@
 import {
   DocumentModel,
-  mountWorkbench,
   WIRE_FORMAT_VERSION,
   isSupportedWireVersion,
   parseContract,
@@ -21,10 +20,8 @@ import {
   type OperationSchema,
   type OperationBinding,
   type PanelState,
-  type Workbench,
-  type GraphViewSnapshot,
-  type GraphConnectionStyle,
 } from "@flowgraph/editor";
+import { mountWorkbench, type Workbench, type GraphViewSnapshot, type GraphConnectionStyle } from "@flowgraph/editor/workbench";
 import { schema, document } from "./workspace.mjs";
 
 const schemaContract: EditorSchema = schema;
@@ -172,7 +169,7 @@ void [
   createPositionedConnection,
 ];
 
-import { DocumentModel as ServerDocumentModel, type DocumentDraft } from "@flowgraph/editor/model";
+import { DocumentModel as ServerDocumentModel, type DocumentDraft } from "@flowgraph/editor";
 import type { EditorSchema as ServerSchema } from "@flowgraph/editor/contracts";
 import type { PanelContentFactory } from "@flowgraph/editor/workbench";
 import type { InspectorGalleryOptions } from "@flowgraph/editor/gallery";

@@ -5,7 +5,8 @@ import {
   type Point,
   type EditorSchema,
 } from "../../../contracts/index.js";
-import { getDocumentIndex, getNodeRules, type DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentSnapshot } from "../../../application/index.js";
+import { getDocumentIndex, getNodeRules } from "../../../model/index.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
 import { nodePosition, worldPoint, type GraphRect } from "../geometry.js";
 import type { RouteObstacle } from "../routing.js";

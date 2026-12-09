@@ -11,7 +11,7 @@ import { type BindingContext } from "../../model/index.js";
 import { appendInspectorLayout } from "../fields/layout.js";
 import { hasMetadata } from "../fields/metadata.js";
 import { PANEL_ATTRIBUTES, PANEL_CLASSES } from "./dom-hooks.js";
-import { type CustomPanelSnapshot } from "./types.js";
+import type { CustomPanelSnapshot } from "../../application/index.js";
 import {
   PANEL_LAYOUT_GROUP_SELECTOR,
   PANEL_LAYOUT_ROOT,
@@ -109,7 +109,7 @@ export class PanelLayout {
         tabs: this.tabs,
         foldouts: this.foldouts,
         metadataHints: this.options.metadataHints,
-        commit: (field, value) => this.callbacks.edit(field.id, value, generation, true),
+        commit: (field, value, groupId) => this.callbacks.edit(field.id, value, generation, groupId),
       });
       this.body.append(fieldContainer, ...lists.values());
       for (const action of this.definition().actions) {

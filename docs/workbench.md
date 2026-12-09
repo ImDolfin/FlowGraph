@@ -1,9 +1,9 @@
 # Mounting the workbench
 
-`mountWorkbench` mounts an independently owned shell beneath an existing HTML container. Give the container a height; the shell fills its available rectangle and responds to container resizing.
+`mountWorkbench` mounts an independently owned shell beneath an existing HTML container. Each mount owns one headless editor session. Give the container a height; the shell fills its available rectangle and responds to container resizing.
 
 ```ts
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 
 const workbench = mountWorkbench(container, {
   schema,

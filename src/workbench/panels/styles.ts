@@ -1,4 +1,4 @@
-import { PANEL_OPERATION_STATUS } from "./types.js";
+import { PANEL_OPERATION_STATUS } from "../../application/index.js";
 import { PANEL_ATTRIBUTES, PANEL_CLASSES, PANEL_CSS_PROPERTY } from "./dom-hooks.js";
 
 import { FIELD_CLASSES } from "../fields/dom-hooks.js";

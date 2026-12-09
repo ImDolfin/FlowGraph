@@ -9,17 +9,14 @@ import {
   type OptionItem,
   type JsonValue,
   type CustomPanelSchema,
-  type RequestContext,
 } from "../../contracts/index.js";
-import type { BindingContext, DocumentModel } from "../../model/index.js";
+import type { BindingContext } from "../../model/index.js";
 import { resizeMultilineControls } from "../fields/controls.js";
 import { FieldViewPool } from "../fields/field-view.js";
 import { appendControlSuffix, appendFieldHelp, decorateField } from "../fields/field-frame.js";
-import { hasMetadata, isFieldVisible, readInspectorPath, resolveInspectorBinding } from "../fields/metadata.js";
-import { InspectorOptions } from "../fields/options.js";
+import { hasMetadata, isFieldVisible, readInspectorPath } from "../fields/metadata.js";
 import { PANEL_ATTRIBUTES } from "./dom-hooks.js";
-import { CustomPanelRuntime } from "./runtime.js";
-import { type CustomPanelSnapshot } from "./types.js";
+import type { CustomPanelRuntime, CustomPanelSnapshot } from "../../application/index.js";
 import { OPTIONS_WAITING_LABEL, RETRY_LABEL, type CustomPanelControllerOptions } from "./view-types.js";
 import { PanelDom } from "./view-dom.js";
 import { type PanelRenderCallbacks } from "./view-callbacks.js";
@@ -32,13 +29,10 @@ export class PanelFields {
   /** Uses retained controls and the runtime that owns editable panel inputs. */
   constructor(
     body: HTMLElement,
-    private readonly model: DocumentModel,
     private readonly options: CustomPanelControllerOptions,
     private readonly runtime: CustomPanelRuntime,
-    private readonly loader: InspectorOptions,
     private readonly fieldViews: FieldViewPool,
     private readonly definition: () => CustomPanelSchema,
-    private readonly visible: () => boolean,
     private readonly callbacks: PanelRenderCallbacks,
     private readonly dom: PanelDom,
   ) {
@@ -50,7 +44,6 @@ export class PanelFields {
     field: FieldSchema,
     snapshot: CustomPanelSnapshot,
     context: BindingContext,
-    requestContext: RequestContext,
     generation: number,
   ): HTMLElement {
     const frame = this.fieldFrame(field, snapshot, context);
@@ -73,14 +66,14 @@ export class PanelFields {
     // Reuse accepted options while rebuilding the panel so a ready control stays available.
     const cachedItems =
       field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error
-        ? this.loader.peek(field.options, this.model.schema, context, requestContext)
+        ? this.runtime.peekOptions(field.id)
         : undefined;
     renderControl(cachedItems, field.options?.kind === OPTION_SOURCE_KIND.operation && cachedItems === undefined);
     appendFieldHelp(frame, field);
-    const fieldActions = this.fieldActions(field, value, generation, frame);
+    const fieldActions = this.fieldActions(field, value, generation);
     frame.append(fieldActions, error);
     if (field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error) {
-      this.appendFieldOptions(frame, field, field.options, context, requestContext, generation, renderControl, showError);
+      this.appendFieldOptions(frame, field, generation, renderControl, showError);
     }
 
     return frame;
@@ -131,6 +124,7 @@ export class PanelFields {
         items,
         enabled: this.runtime.fieldEditable(field.id),
         unavailable,
+        rawNumber: true,
         commit: (value) => this.callbacks.edit(field.id, value, generation),
         error: showError,
       }),
@@ -144,7 +138,7 @@ export class PanelFields {
     resizeMultilineControls(content);
   }
 
-  private fieldActions(field: FieldSchema, value: JsonValue | undefined, generation: number, frame: HTMLElement): HTMLElement {
+  private fieldActions(field: FieldSchema, value: JsonValue | undefined, generation: number): HTMLElement {
     const fieldActions = this.dom.element(HTML_TAG.div, FIELD_CLASSES.actions);
     if (
       field.showReset !== false &&
@@ -152,11 +146,7 @@ export class PanelFields {
       (Object.hasOwn(field, FIELD_PROPERTY.defaultValue) || value !== undefined)
     ) {
       const reset = this.dom.button(`Reset ${field.label}`, () => {
-        if (
-          !this.callbacks.current(generation) ||
-          reset.disabled ||
-          frame.getAttribute(FIELD_ATTRIBUTES.groupDisabled) === "true"
-        ) {
+        if (!this.callbacks.current(generation) || reset.disabled) {
           return;
         }
 
@@ -174,9 +164,6 @@ export class PanelFields {
   private appendFieldOptions(
     frame: HTMLElement,
     field: FieldSchema,
-    source: Extract<NonNullable<FieldSchema["options"]>, { kind: typeof OPTION_SOURCE_KIND.operation }>,
-    context: BindingContext,
-    requestContext: RequestContext,
     generation: number,
     renderControl: (items?: readonly OptionItem[], unavailable?: boolean) => void,
     showError: (message: string) => void,
@@ -189,37 +176,34 @@ export class PanelFields {
         return;
       }
 
-      this.loader.refresh();
-      this.callbacks.render();
+      this.runtime.refreshOptions();
     });
     retry.textContent = RETRY_LABEL;
     retry.setAttribute(PANEL_ATTRIBUTES.optionRetry, field.id);
     retry.hidden = true;
     frame.append(retry);
-    const request = resolveInspectorBinding(source.operation.request, context);
-    if (!this.visible()) {
+    const availability = this.runtime.optionsAvailability(field.id);
+    if (availability === "paused") {
       loading.textContent = "Options paused while panel is hidden.";
-    } else if (!request.found) {
+    } else if (availability === "waiting") {
       loading.textContent = OPTIONS_WAITING_LABEL;
-    } else {
+    } else if (availability === "ready") {
       loading.textContent = "Loading options...";
-      this.loadFieldOptions(source, context, requestContext, generation, loading, retry, renderControl, showError);
+      this.loadFieldOptions(field.id, generation, loading, retry, renderControl, showError);
     }
   }
 
   private loadFieldOptions(
-    source: Extract<NonNullable<FieldSchema["options"]>, { kind: typeof OPTION_SOURCE_KIND.operation }>,
-    context: BindingContext,
-    requestContext: RequestContext,
+    id: string,
     generation: number,
     loading: HTMLElement,
     retry: HTMLButtonElement,
     renderControl: (items?: readonly OptionItem[], unavailable?: boolean) => void,
     showError: (message: string) => void,
   ): void {
-    void this.loader.load(source, this.model.snapshot.schema, context, requestContext).then(
+    void this.runtime.loadOptions(id).then(
       (items) => {
-        if (!this.callbacks.current(generation, requestContext)) {
+        if (!this.callbacks.current(generation)) {
           return;
         }
 
@@ -229,7 +213,7 @@ export class PanelFields {
         renderControl(items);
       },
       (failure) => {
-        if (!this.callbacks.current(generation, requestContext)) {
+        if (!this.callbacks.current(generation)) {
           return;
         }
 

@@ -8,7 +8,7 @@ import { samples } from "../examples/playground/samples.mjs";
 /** Mounts ordinary and effect-bearing links against one independently owned preference value. */
 async function prepare(page) {
   await page.evaluate(async () => {
-    const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+    const { DocumentModel } = await import("/dist/index.js");
     const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
     const schema = structuredClone(model.schema), candidate = structuredClone(model.document);
     graph.dispose();

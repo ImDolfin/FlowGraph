@@ -3,8 +3,13 @@ import { FIELD_CLASSES } from "../fields/dom-hooks.js";
 import { type PanelAction, type PanelList } from "../../contracts/index.js";
 import { displayValue } from "../fields/metadata.js";
 import { PANEL_ATTRIBUTES, PANEL_CLASSES } from "./dom-hooks.js";
-import { CustomPanelRuntime } from "./runtime.js";
-import { PANEL_OPERATION_STATUS, type CustomPanelSnapshot, type PanelOperationStatus, type PanelRow } from "./types.js";
+import {
+  PANEL_OPERATION_STATUS,
+  type CustomPanelRuntime,
+  type CustomPanelSnapshot,
+  type PanelOperationStatus,
+  type PanelRow,
+} from "../../application/index.js";
 import { OPTIONS_WAITING_LABEL, RETRY_LABEL } from "./view-types.js";
 import { PanelDom } from "./view-dom.js";
 import { type PanelRenderCallbacks } from "./view-callbacks.js";

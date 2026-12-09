@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentModel, getDocumentIndex, getSchemaIndex, canConnect, getCreateConnectionPermission, getCreateBlockPermission, FlowGraphError } from "../dist/model.js";
+import { DocumentModel, getDocumentIndex, getSchemaIndex, canConnect, getCreateConnectionPermission, getCreateBlockPermission, FlowGraphError } from "../dist/index.js";
 import { editingFixture } from "./helpers/regression-fixtures.mjs";
 
 test("indexes memoize immutable versions and resolve entities, ownership, definitions and effective rules", () => {

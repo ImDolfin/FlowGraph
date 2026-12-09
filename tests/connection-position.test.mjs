@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentModel } from "../dist/model.js";
+import { DocumentModel } from "../dist/index.js";
 import { parseContract, serializeContract } from "../dist/contracts.js";
 import { editingFixture } from "./helpers/regression-fixtures.mjs";
 

@@ -1,19 +1,12 @@
 import type {
-  EditorDocument,
   DockSide,
   PanelSchema,
-  EditorSchema,
-  ActionProvider,
   Annotation,
-  DataOptionsProvider,
   Diagnostic,
-  ObservationProvider,
-  OperationProvider,
 } from "../contracts/index.js";
 import type { DockPlacement } from "./layout/types.js";
-import type { DocumentModel, DocumentModelOptions, ModelChange } from "../model/index.js";
+import type { DocumentModel, EditorOptions, ModelChange, CustomPanelSnapshot } from "../application/index.js";
 import type { PanelLayoutState } from "./layout/types.js";
-import type { CustomPanelSnapshot } from "./panels/types.js";
 import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "./graph/types.js";
 import type { MetadataHintRegistry } from "./fields/metadata-registry.js";
 import type { KeyValueStorage } from "./ui/dom.js";
@@ -37,18 +30,7 @@ export interface WorkbenchPreferences {
 export interface WorkbenchStorage extends KeyValueStorage {}
 
 /** Inputs to one independently owned editor shell. */
-export interface WorkbenchOptions {
-  readonly schema: EditorSchema;
-  readonly document: EditorDocument;
-  readonly documentOptions?: DocumentModelOptions;
-  /** Supplies raw option data through named read contracts, independently of transport. */
-  readonly dataOptions?: DataOptionsProvider;
-  /** Executes explicit inspector or panel actions that may propose authored graph changes. */
-  readonly actions?: ActionProvider;
-  /** Invokes declared panel reads and supplies fallback options and explicit actions. */
-  readonly operations?: OperationProvider;
-  /** Subscribes to detached full feedback snapshots for this workbench's document. */
-  readonly observations?: ObservationProvider;
+export interface WorkbenchOptions extends EditorOptions {
   /** Application renderers take precedence over the built-in panel factories. */
   readonly panelRenderers?: readonly PanelContentFactory[];
   /** Optional per-mount metadata presentation vocabulary. */

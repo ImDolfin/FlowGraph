@@ -23,11 +23,16 @@ export function appendInspectorLayout(container: HTMLElement, options: Inspector
 
   const context = { document, options, fieldTarget, element };
 
-  appendLayout(context, container, buildSchemaFieldLayout(options.fields, options.metadataHints));
+  appendLayout(context, container, options.layout ?? buildSchemaFieldLayout(options.fields, options.metadataHints));
 }
 
 /** Append Layout. */
-function appendLayout(context: LayoutContext, parent: HTMLElement, items: SchemaFieldLayoutItem[], disabled = false): void {
+function appendLayout(
+  context: LayoutContext,
+  parent: HTMLElement,
+  items: readonly SchemaFieldLayoutItem[],
+  disabled = false,
+): void {
   for (const item of items) {
     if (item.kind === FIELD_LAYOUT_KIND.field) {
       appendLayoutField(context, parent, item, disabled);

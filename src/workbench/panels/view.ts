@@ -4,21 +4,19 @@ import { PanelLayout } from "./view-layout.js";
 import { PanelFocus } from "./view-focus.js";
 import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE } from "../ui/runtime-values.js";
 import { FIELD_CLASSES } from "../fields/dom-hooks.js";
-import {
-  METADATA_NAMES,
-  PANEL_READ_TRIGGER,
-  type CustomPanelSchema,
-  type RequestContext,
-} from "../../contracts/index.js";
-import type { BindingContext, DocumentModel } from "../../model/index.js";
+import { METADATA_NAMES, PANEL_READ_TRIGGER, type CustomPanelSchema } from "../../contracts/index.js";
+import type { BindingContext } from "../../model/index.js";
 import { resizeMultilineControls } from "../fields/controls.js";
 import { FieldViewPool } from "../fields/field-view.js";
 import { appendFieldMessages } from "../fields/field-frame.js";
 import { hasMetadata } from "../fields/metadata.js";
-import { InspectorOptions } from "../fields/options.js";
 import { PANEL_ATTRIBUTES } from "./dom-hooks.js";
-import { CustomPanelRuntime } from "./runtime.js";
-import { PANEL_OPERATION_STATUS, type CustomPanelSnapshot, type PanelOperationStatus } from "./types.js";
+import {
+  PANEL_OPERATION_STATUS,
+  type CustomPanelRuntime,
+  type CustomPanelSnapshot,
+  type PanelOperationStatus,
+} from "../../application/index.js";
 import { type CustomPanelControllerOptions } from "./view-types.js";
 import { PanelDom } from "./view-dom.js";
 import { type PanelRenderCallbacks } from "./view-callbacks.js";
@@ -33,24 +31,22 @@ export class PanelView {
   /** Constructs the panel view components before the first runtime publication. */
   constructor(
     private readonly body: HTMLElement,
-    model: DocumentModel,
     options: CustomPanelControllerOptions,
     runtime: CustomPanelRuntime,
-    loader: InspectorOptions,
     private readonly fieldViews: FieldViewPool,
     private readonly definition: () => CustomPanelSchema,
     visible: () => boolean,
     callbacks: PanelRenderCallbacks,
     private readonly dom: PanelDom,
   ) {
-    this.fields = new PanelFields(body, model, options, runtime, loader, fieldViews, definition, visible, callbacks, dom);
+    this.fields = new PanelFields(body, options, runtime, fieldViews, definition, callbacks, dom);
     this.content = new PanelContent(runtime, visible, callbacks, dom);
     this.layout = new PanelLayout(body, options, definition, callbacks, dom);
     this.focus = new PanelFocus(body, body.ownerDocument);
   }
 
   /** Reconciles retained controls while preserving focus and scrolling. */
-  render(snapshot: CustomPanelSnapshot, context: BindingContext, requestContext: RequestContext, generation: number): void {
+  render(snapshot: CustomPanelSnapshot, context: BindingContext, generation: number): void {
     const focus = this.focus.capture();
     const scroll = this.body.scrollTop;
     this.layout.capture();
@@ -61,7 +57,7 @@ export class PanelView {
     if (snapshot.error) {
       this.appendError(this.body, snapshot.error);
     }
-    this.renderPanelContent(snapshot, context, requestContext, generation);
+    this.renderPanelContent(snapshot, context, generation);
     this.fieldViews.commit(this.body, previousChildren);
     resizeMultilineControls(this.body);
     this.body.scrollTop = scroll;
@@ -74,12 +70,7 @@ export class PanelView {
     this.fieldViews.dispose();
   }
 
-  private renderPanelContent(
-    snapshot: CustomPanelSnapshot,
-    context: BindingContext,
-    requestContext: RequestContext,
-    generation: number,
-  ): void {
+  private renderPanelContent(snapshot: CustomPanelSnapshot, context: BindingContext, generation: number): void {
     const reads = new Map(
       this.definition().reads.map((read) => [
         read.id,
@@ -100,7 +91,7 @@ export class PanelView {
       actions.set(action.id, this.content.actionButton(action, this.status(snapshot.actions, action.id), generation));
     }
 
-    this.renderFields(fields, actions, explicitActions, snapshot, context, requestContext, generation);
+    this.renderFields(fields, actions, explicitActions, snapshot, context, generation);
     const lists = new Map(this.definition().lists.map((list) => [list.id, this.content.list(list, snapshot, generation)]));
     this.layout.renderPanelLayout(snapshot, context, generation, fields, lists, actions, reads);
   }
@@ -111,7 +102,6 @@ export class PanelView {
     explicitActions: ReadonlySet<string>,
     snapshot: CustomPanelSnapshot,
     context: BindingContext,
-    requestContext: RequestContext,
     generation: number,
   ): void {
     for (const field of this.definition().fields) {
@@ -119,7 +109,7 @@ export class PanelView {
         continue;
       }
 
-      const frame = this.fields.field(field, snapshot, context, requestContext, generation);
+      const frame = this.fields.field(field, snapshot, context, generation);
       for (const action of this.definition().actions) {
         if (action.fieldId === field.id && !explicitActions.has(action.id)) {
           frame.querySelector(`.${FIELD_CLASSES.actions}`)!.append(actions.get(action.id)!);

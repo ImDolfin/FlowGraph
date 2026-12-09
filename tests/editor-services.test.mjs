@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EditorServices } from "../dist/api/providers/editor-services.js";
-import { RequestScope } from "../dist/api/providers/request-scope.js";
+import { EditorServices } from "../dist/application/operations/index.js";
+import { RequestScope } from "../dist/application/operations/index.js";
 import { createMetadataHintRegistry } from "../dist/workbench/fields/metadata-registry.js";
 import { isFieldEnabled, isFieldVisible } from "../dist/workbench/fields/metadata.js";
 import { buildSchemaFieldLayout } from "../dist/workbench/fields/layout-model.js";

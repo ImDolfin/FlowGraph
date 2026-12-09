@@ -4,22 +4,31 @@ Run commands from this repository root with Node.js 24+ and npm 11+. The reposit
 
 ## Source modules
 
-Feature modules expose their cross-module contracts through `index.ts`. Package entries are assembled separately:
+FlowGraph uses ports and adapters. The workbench translates gestures into the same application commands a Node caller can use. The application invokes host implementations through interfaces owned by the feature that needs them.
 
 | Module | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `src/contracts` | JSON data, schema and provider contracts | None |
-| `src/api` | Host provider calls, request lifetimes, subscriptions and event delivery | Contracts |
-| `src/model` | Bindings, indexes and document editing | Contracts, API |
-| `src/workbench` | Browser editor, graph, fields, inspectors and panels | Contracts, API, Model |
-| `src/samples/gallery` | Optional gallery and its metadata editor | Contracts, API, Model, Workbench |
-| `src/entries` | Package entry points | The modules above |
+| `contracts` | Schema, authored data, feedback values and JSON serialization | None |
+| `model` | Bindings, indexes, draft edits and graph constraints | Contracts |
+| `application/document`, `application/observations` | Atomic edits and policy, detached feedback and its provider | Model, Contracts |
+| `application/operations` | Operation, action and option ports, request retirement | Contracts, Observations |
+| `application/graph` | Graph authoring commands and clipboard | Document, Model, Contracts |
+| `application/fields` | Field rules, layout projection and option loading | Operations, Model, Contracts |
+| `application/inspector`, `application/panels` | Schema-driven field and panel workflows | Document, Fields, Operations, Model, Contracts |
+| `application` | Session construction, feature ownership and disposal | Its feature APIs, Model, Contracts |
+| `workbench` | Browser input, DOM views, docking and viewport storage | Application, Model, Contracts |
+| `samples/gallery` | Optional metadata gallery | Workbench, Application, Model, Contracts |
+| `entries` | Package exports | Contracts, Model and Application for headless entries. Workbench or Gallery for browser entries |
 
-Module dependencies must follow this direction and cross through the owning module's `index.ts`. The root TypeScript files forward the existing package entries to `src/entries` for compatibility.
+Each directory immediately under `src/application/` is a registered feature. Keep session wiring and shared host integration
+types directly in `src/application/`. Inside `src/model/`, the groups are `bindings`, `core` and `editing`. Inside
+`src/workbench/`, they are `fields`, `graph`, `inspector`, `panels` and `ui`. The `layout` directory belongs to the workbench
+shell. Private folders may nest inside a registered feature. When adding a feature root, update this map and
+`tests/import-boundaries.test.mjs`.
 
-Inside Model, `core` may use `bindings`; `editing` may use both. Inside Workbench, `fields` and `graph` may use `ui`; `inspector` and `panels` may use `fields` and `ui`; the workbench shell composes these features. Each feature can also use its own files. These directions preserve the earlier feature boundaries within the new groups.
+Each module exposes an `index.ts`. Package entries select supported exports from those interfaces. The root entry exposes headless authoring, `/contracts` exposes data, and `/workbench` and `/gallery` expose browser adapters. Inside Model, editing uses the binding and index modules. Within Workbench the shell composes graph, inspector and panel views; inspector and panel views share field controls.
 
-`tests/import-boundaries.test.mjs` checks resolved static imports and re-exports in source and emitted declarations, including type-only dependencies, against these rules. It also checks for dependency cycles. Nonliteral dynamic imports and dependencies loaded outside the module system are not covered.
+Verification checks compiler-resolved source and declaration dependencies, feature and package entry access, and cycles. The headless source and an installed headless consumer compile with Node types and the ES standard library. Computed runtime imports and dependencies reached through host callbacks are outside static analysis.
 
 ## Install and verify
 

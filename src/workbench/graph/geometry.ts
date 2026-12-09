@@ -1,4 +1,4 @@
-import type { EditorDocument, Point, PortReference } from "../../contracts/index.js";
+import type { Point, PortReference } from "../../contracts/index.js";
 import type { GraphViewport } from "./types.js";
 
 /** Display width shared by graph cards and deterministic fallback placement. */
@@ -13,7 +13,6 @@ export const ROUTE_AXIS = Object.freeze({ x: "x", y: "y" } as const);
 /** Absolute SVG path commands emitted for graph routes. */
 export const ROUTE_COMMAND = Object.freeze({ move: "M", line: "L", cubic: "C" } as const);
 
-const FALLBACK_NODE_GRID = { columns: 4, origin: 48, columnSpacing: 290, rowSpacing: 260 } as const;
 const CONNECTION_CONTROL_REACH = { horizontalRatio: 0.45, minimum: 68 } as const;
 const CUBIC_MIDPOINT_WEIGHTS = { endpointDivisor: 8, handleWeight: 0.375 } as const;
 const CAPTION_GAP_PADDING = 12;
@@ -26,15 +25,7 @@ export interface GraphRect {
   readonly height: number;
 }
 
-/** Reads an authored position, falling back to an unpersisted grid for an unpositioned node. */
-export function nodePosition(document: EditorDocument, index: number): Point {
-  const authored = document.nodes[index]?.position;
-  const { columns, origin, columnSpacing, rowSpacing } = FALLBACK_NODE_GRID;
-  return authored ?? {
-    x: origin + (index % columns) * columnSpacing,
-    y: origin + Math.floor(index / columns) * rowSpacing,
-  };
-}
+export { nodePosition } from "../../application/index.js";
 
 function connectionControlOffset(start: Point, end: Point): number {
   // Keep a minimum horizontal control offset when ports share an x coordinate.

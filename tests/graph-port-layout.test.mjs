@@ -17,7 +17,7 @@ async function routesMeetPorts(page) {
 
 test("side rails retain content space, external port labels disclose without moving hover targets, and routes follow expansion", async () => withParityGraph(async (page, errors) => {
   await page.evaluate(async () => {
-    const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+    const { DocumentModel } = await import("/dist/index.js");
     const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
     const schema = structuredClone(model.schema), candidate = structuredClone(model.document);
     schema.nodes[0].rules.ports[0].label = "Input with an extraordinarily long connection name";
@@ -135,7 +135,7 @@ test("side rails retain content space, external port labels disclose without mov
 
 test("translucent hover and expanded labels soften crossing connectors while keeping port labels interactive", async () => withParityGraph(async (page, errors) => {
   await page.evaluate(async () => {
-    const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+    const { DocumentModel } = await import("/dist/index.js");
     const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
     const schema = structuredClone(model.schema);
     schema.nodes[0].rules.ports[0].label = "An extraordinarily long incoming connection name";

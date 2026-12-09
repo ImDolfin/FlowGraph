@@ -1,4 +1,4 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { graphFixture } from "./graph-data.mjs";
 
 const { schema, document: graphDocument } = graphFixture();

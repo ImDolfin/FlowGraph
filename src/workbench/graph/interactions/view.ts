@@ -5,7 +5,7 @@ import {
   type Annotation,
   type Diagnostic,
 } from "../../../contracts/index.js";
-import type { DocumentModel, DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentModel, DocumentSnapshot } from "../../../application/index.js";
 import { worldPoint } from "../geometry.js";
 import type { GraphRenderer } from "../rendering/graph-renderer.js";
 import { GRAPH_CONNECTION_STYLE, type GraphConnectionStyle, type GraphViewport, type GraphViewSnapshot } from "../types.js";
@@ -90,7 +90,7 @@ export class GraphInteractionView {
       viewport: { ...this.viewport },
       canGoBack: this.canGoBack,
       canGoForward: this.canGoForward,
-      markedNodeIds: [...this.edits.marks],
+      markedNodeIds: this.edits.authoring.markedNodeIds,
     };
   }
 
@@ -153,7 +153,6 @@ export class GraphInteractionView {
     }
 
     const snapshot = this.model.snapshot;
-    this.edits.selectionController.synchronize(snapshot.selection, snapshot.document);
     const projection = this.hooks.projection();
     const gesture = projection.gesture;
     const reconnecting =
@@ -163,7 +162,7 @@ export class GraphInteractionView {
 
     this.renderer.render(snapshot, {
       viewport: this.viewport,
-      markedNodeIds: [...this.edits.marks],
+      markedNodeIds: this.edits.authoring.markedNodeIds,
       positions: projection.positions,
       annotations: this.annotations,
       diagnostics: this.diagnostics,
@@ -204,7 +203,7 @@ export class GraphInteractionView {
         }
 
         if (target.kind === ELEMENT_KIND.block) {
-          const owner = this.edits.blockLocation(target.id)?.owner;
+          const owner = this.edits.authoring.blockLocation(target.id)?.owner;
           return owner?.kind === ELEMENT_KIND.connection ? [owner.id] : [];
         }
 
@@ -260,16 +259,15 @@ export class GraphInteractionView {
 
     this.hooks.cancelGesture();
     this.viewport = { ...saved.viewport };
-    this.edits.marks.clear();
-    for (const id of saved.marks) {
-      this.edits.marks.add(id);
-    }
-
-    this.edits.select(saved.selection);
+    this.edits.select(saved.selection, saved.marks);
     this.render();
   }
 
   private navigation(): Navigation {
-    return { viewport: { ...this.viewport }, selection: this.model.snapshot.selection, marks: [...this.edits.marks] };
+    return {
+      viewport: { ...this.viewport },
+      selection: this.model.selection,
+      marks: this.edits.authoring.markedNodeIds,
+    };
   }
 }

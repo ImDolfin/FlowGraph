@@ -11,3 +11,16 @@
 - Run `npm.cmd ci` for installation, `npm.cmd run verify` for build/tests, and `npm.cmd run pack` for the distribution artifact. Use `npm` on Linux/macOS. [Development](docs/development.md) owns details.
 - Edit source, configuration, and manifests. Keep generated files, downloaded tools, caches, browser binaries, and reports out of Git and production packages.
 - Keep user secrets, machine-specific paths, and local identifiers out of committed files.
+
+## Hexagonal source layout
+
+- Put schema, authored document and feedback data contracts in `src/contracts/`. Put pure editing rules in `src/model/`.
+- Put headless authoring workflows and their required provider ports in `src/application/<feature>/`.
+  The application root composes the editor session. Cross module boundaries through the owning module's public entry.
+- Put DOM rendering, browser events and browser storage in `src/workbench/`. Route authoring gestures through the session.
+  For example, field editability belongs in `src/application/fields/` and field controls belong in `src/workbench/fields/`.
+- Keep package exports in `src/entries/` and the optional browser gallery in `src/samples/gallery/`.
+  The package root must compile without DOM types.
+- For a new feature root, document its responsibility and allowed dependencies in the
+  [source module map](docs/development.md#source-modules) and update the [boundary checks](tests/import-boundaries.test.mjs).
+  Run `npm.cmd run verify` to check the layout and dependency directions.

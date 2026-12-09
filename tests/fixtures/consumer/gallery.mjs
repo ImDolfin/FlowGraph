@@ -1,5 +1,5 @@
 import { projectExampleActions } from "./gallery-projection.mjs";
-import { mountInspectorGallery, getInspectorGalleryAttributes } from "@flowgraph/editor";
+import { mountInspectorGallery, getInspectorGalleryAttributes } from "@flowgraph/editor/gallery";
 const catalog = { ...await (await fetch("./gallery-catalog.json")).json(), attributes: getInspectorGalleryAttributes() };
 const sources = await (await fetch("./gallery-options.json")).json();
 window.galleryCatalog = catalog;

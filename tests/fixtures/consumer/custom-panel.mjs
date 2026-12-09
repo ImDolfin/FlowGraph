@@ -1,4 +1,4 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { customPanelFixture } from "./custom-panel-data.mjs";
 window.customReady = false;
 window.customPanelFixture = customPanelFixture;

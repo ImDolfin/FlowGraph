@@ -1,5 +1,5 @@
-import { AUTHORED_PROPERTY, ELEMENT_KIND, type Point } from "../../../contracts/index.js";
-import type { DocumentDraft, DocumentModel } from "../../../model/index.js";
+import type { DocumentModel } from "../../../application/index.js";
+import { ELEMENT_KIND, type Point } from "../../../contracts/index.js";
 import type { GraphRenderer } from "../rendering/graph-renderer.js";
 import type { GraphDocumentActions } from "./document-actions.js";
 
@@ -42,9 +42,7 @@ export class GraphLinkActions {
 
   /** Restores automatic routing for a connection. */
   resetConnectionPosition(id: string): void {
-    this.edits.perform("Reset link position", (draft) => {
-      draft.unset({ kind: ELEMENT_KIND.connection, id }, [AUTHORED_PROPERTY.position]);
-    });
+    this.edits.perform(() => this.edits.authoring.resetConnectionPosition(id));
   }
 
   /** Applies a keyboard displacement to the current connection marker. */
@@ -60,18 +58,7 @@ export class GraphLinkActions {
       return;
     }
 
-    this.edits.perform("Nudge link marker", (draft) => this.setConnectionPosition(draft, id, position));
-  }
-
-  /** Changes declared coordinates while retaining unsupported members of an existing point. */
-  setConnectionPosition(draft: DocumentDraft, id: string, position: Point): void {
-    const target = { kind: ELEMENT_KIND.connection, id };
-    if (draft.snapshot.document.connections.find((connection) => connection.id === id)?.position != null) {
-      draft.set(target, [AUTHORED_PROPERTY.position, "x"], position.x);
-      draft.set(target, [AUTHORED_PROPERTY.position, "y"], position.y);
-    } else {
-      draft.set(target, [AUTHORED_PROPERTY.position], { x: position.x, y: position.y });
-    }
+    this.edits.perform(() => this.edits.authoring.moveConnectionPosition(id, position, "Nudge link marker"));
   }
 
   /** Clears armed reconnection and its status prompt. */

@@ -1,3 +1,4 @@
+import type { ActionProvider, DataOptionsProvider } from "../../application/index.js";
 import type {
   FieldControl,
   FieldSchema,
@@ -7,8 +8,6 @@ import type {
   JsonObject,
   JsonPath,
   JsonValue,
-  ActionProvider,
-  DataOptionsProvider,
 } from "../../contracts/index.js";
 import { GALLERY_LAYOUT } from "../../workbench/index.js";
 

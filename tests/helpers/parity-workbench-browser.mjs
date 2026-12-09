@@ -13,7 +13,7 @@ export async function verifyParityWorkbenchBrowser() {
     await page.setContent('<style>html,body{margin:0}#one{width:1200px;height:800px}#two{width:640px;height:700px}.host-brand{color:rgb(12,34,56)}</style><div id="one"></div><div id="two"></div>');
     const errors = []; page.on("pageerror", error => errors.push(error.message));
     await page.evaluate(async origin => {
-      const { mountWorkbench } = await import(origin + "/dist/index.js");
+      const { mountWorkbench } = await import(origin + "/dist/workbench.js");
       const group = (id, title) => ({ id, title });
       const schema = {
         kind: "schema", formatVersion: "1.0", id: "parity", operations: [], connections: [],
@@ -56,7 +56,7 @@ export async function verifyParityWorkbenchBrowser() {
     assert.equal(geometry.output.height, 250); assert.equal(geometry.output.width, 898);
     assert.equal(geometry.toolbar.height, 32); assert.equal(geometry.brandColor, "rgb(12, 34, 56)"); assert.equal(geometry.isSlotted, true); assert.equal(geometry.theme, "#fff6fc");
     const failedMount = await page.evaluate(async origin => {
-      const { mountWorkbench } = await import(origin + "/dist/index.js");
+      const { mountWorkbench } = await import(origin + "/dist/workbench.js");
       const brand = document.querySelector("#host-brand"), parent = brand.parentNode, slot = brand.getAttribute("slot");
       let rejected = false;
       try { mountWorkbench(document.querySelector("#two"), { schema: first.model.snapshot.schema, document: first.model.snapshot.document, toolbarStart: brand, viewport: { x: 0, y: 0, scale: 0 } }); }
@@ -129,7 +129,7 @@ export async function verifyViewportPersistenceBrowser() {
     const mount = async (id, viewport) => page.evaluate(async ({ origin, id, viewport }) => {
       window.first?.dispose();
       document.body.innerHTML = '<div id="mount" style="width:1000px;height:700px"></div>';
-      const { mountWorkbench } = await import(origin + "/dist/index.js");
+      const { mountWorkbench } = await import(origin + "/dist/workbench.js");
       const schema = { kind: "schema", formatVersion: "1.0", id: "navigation", fields: [], nodes: [], blocks: [], connections: [], panels: [{ id: "canvas", kind: "builtin", role: "graph", title: "Graph" }], operations: [] };
       const source = { kind: "document", formatVersion: "1.0", id, schemaId: "navigation", values: { privateAuthoring: "kept outside UI storage" }, nodes: [], connections: [] };
       window.first = mountWorkbench(document.querySelector("#mount"), { schema, document: source, storage: localStorage, storageKey: "navigation", viewport });

@@ -1,18 +1,16 @@
 import type {
-  ElementTarget,
-  FieldSchema,
+  EditorServices,
   ActionProvider,
   DataOptionsProvider,
   OperationProvider,
-  RequestContext,
-  ElementSchema,
-} from "../../contracts/index.js";
-import type { BindingContext, DocumentSnapshot } from "../../model/index.js";
-import { EditorServices } from "../../api/index.js";
-import { type MetadataHintRegistry } from "../fields/metadata-registry.js";
+  InspectorSession,
+  InspectorSessionOptions,
+  InspectorState,
+} from "../../application/index.js";
+import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
 
-/** Determines whether an inspector follows selection or shows document fields. */
-export const INSPECTOR_MODE = Object.freeze({ document: "document", selection: "selection" } as const);
+export { INSPECTOR_MODE } from "../../application/index.js";
+export type { ResolvedTarget } from "../../application/index.js";
 
 /** Feedback for a binding with missing required inputs. */
 export const WAITING_FOR_VALUES = "Waiting for required values.";
@@ -22,7 +20,7 @@ export const EDIT_REJECTED = "Edit rejected.";
 export const TARGET_ID_SEPARATOR = ":";
 
 /** Optional provider capabilities and notification boundary of one mounted inspector. */
-export interface InspectorControllerOptions {
+export interface InspectorControllerOptions extends InspectorSessionOptions {
   readonly dataOptions?: DataOptionsProvider;
   readonly actions?: ActionProvider;
   readonly operations?: OperationProvider;
@@ -30,31 +28,14 @@ export interface InspectorControllerOptions {
   readonly services?: EditorServices;
   readonly metadataHints?: MetadataHintRegistry;
   readonly onChange: () => void;
-  readonly target?: (typeof INSPECTOR_MODE)[keyof typeof INSPECTOR_MODE];
-  /** Optional document-field IDs for focused panels over the same document schema. */
-  readonly fields?: readonly string[];
-  /** Explicit target used by a nested block editor without changing global selection. */
-  readonly elementTarget?: ElementTarget;
+  /** Opens a session owned by the workbench lifetime. */
+  readonly openInspector?: (options: InspectorSessionOptions) => InspectorSession;
   /** Records an explicitly accepted block addition in the owning workbench's recent list. */
   readonly onBlockCreated?: (type: string) => void;
 }
 
-/** The authored entity and schema fields selected for inspection. */
-export interface ResolvedTarget {
-  readonly target: ElementTarget;
-  readonly entity: unknown;
-  readonly fields: readonly FieldSchema[];
-  readonly definition?: ElementSchema;
-  readonly label: string;
-  readonly unknown: boolean;
-}
-
-/** Captures the authored snapshot and request context for one render. */
-export interface InspectorRenderState {
-  readonly snapshot: DocumentSnapshot;
-  readonly resolved: ResolvedTarget;
+/** Links a browser render to its captured application state. */
+export interface InspectorRenderState extends InspectorState {
   readonly generation: number;
-  readonly context: BindingContext;
-  /** Provider-facing model identity captured before asynchronous work starts. */
-  readonly requestContext: RequestContext;
+  readonly captured: InspectorState;
 }

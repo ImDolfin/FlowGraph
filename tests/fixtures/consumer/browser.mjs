@@ -1,4 +1,4 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { schema as sourceSchema, document as sourceDocument } from "./workspace.mjs";
 
 const custom = (id, title, dock, visible = true) => ({

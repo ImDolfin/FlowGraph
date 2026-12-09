@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="../shared/shell.css">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="../shared/workbench-theme.css">
-  <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js"}}</script>
+  <script type="importmap">{"imports":{"@flowgraph/editor":"../../dist/index.js","@flowgraph/editor/workbench":"../../dist/workbench.js"}}</script>
 </head>
 <body data-example="playground">
   <div id="demo-shell"></div>
@@ -28,7 +28,7 @@
   <input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Import document JSON">
   <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
   <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="dialog-heading"><div><p class="eyebrow">MAKE YOURSELF AT HOME</p><h2 id="guide-title">A few ways to find your flow.</h2></div><button class="icon-button" data-close aria-label="Close guide">×</button></div><div class="guide-grid"><article><span aria-hidden="true">◈</span><h3>Shape your graph</h3><p>Drag nodes to move them. Drag an output port onto an input to connect them. Use the editor’s add menu to try another node.</p></article><article><span aria-hidden="true">☷</span><h3>Explore the details</h3><p>Select a node, block, or connection to edit its schema-defined properties. The Workflow tab edits settings for the whole graph.</p></article><article><span aria-hidden="true">⌘</span><h3>Keep experimenting</h3><p>Focus the editor and use Ctrl/⌘ Z to undo, or Ctrl/⌘ Shift Z to redo. Pan on the canvas, zoom, and use Fit to see everything.</p></article><article><span aria-hidden="true">▣</span><h3>Take your work with you</h3><p>Save draft stores this sample locally. Export JSON downloads the document; import it with its matching sample selected. Reset starts fresh.</p></article></div><p class="dialog-note">Switching samples keeps your unsaved graphs in this tab. Save each draft before closing or reloading. Saved drafts restore automatically on your next visit.</p><button class="button primary" data-close>Start exploring</button></dialog>
-  <dialog id="embed-dialog" aria-labelledby="embed-title"><div class="dialog-heading"><div><p class="eyebrow">SMALL INTEGRATION. OPEN POSSIBILITIES.</p><h2 id="embed-title">Bring the canvas to your app.</h2></div><button class="icon-button" data-close aria-label="Close integration">×</button></div><p>FlowGraph is a TypeScript library. Your application supplies a schema, an authored document, and any optional providers.</p><pre><code>import { mountWorkbench } from "@flowgraph/editor";
+  <dialog id="embed-dialog" aria-labelledby="embed-title"><div class="dialog-heading"><div><p class="eyebrow">SMALL INTEGRATION. OPEN POSSIBILITIES.</p><h2 id="embed-title">Bring the canvas to your app.</h2></div><button class="icon-button" data-close aria-label="Close integration">×</button></div><p>FlowGraph is a TypeScript library. Your application supplies a schema, an authored document, and any optional providers.</p><pre><code>import { mountWorkbench } from "@flowgraph/editor/workbench";
 
 // Give the container an explicit height.
 const editor = mountWorkbench(container, {

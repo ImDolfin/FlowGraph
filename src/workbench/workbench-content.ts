@@ -1,15 +1,6 @@
-import {
-  PANEL_KIND,
-  PANEL_ROLE,
-  cloneJson,
-  type Annotation,
-  type Diagnostic,
-  type ObservationFrame,
-} from "../contracts/index.js";
-import { shareFrozen, type DocumentModel } from "../model/index.js";
+import { PANEL_KIND, PANEL_ROLE } from "../contracts/index.js";
+import type { CustomPanelSnapshot, EditorSession } from "../application/index.js";
 import type { GraphViewSnapshot } from "./graph/types.js";
-import type { CustomPanelSnapshot } from "./panels/types.js";
-import { EditorServices, WorkbenchObservations } from "../api/index.js";
 import { HTML_TAG } from "./ui/runtime-values.js";
 import { PanelContentRegistry } from "./panel-content.js";
 import { BuiltinPanelFactories, type BuiltinPanelCallbacks } from "./panel-factories.js";
@@ -19,22 +10,17 @@ import type { WorkbenchGraph, WorkbenchOptions } from "./types.js";
 
 /** Owns panel views, graph adapters and detached observation data. */
 export class WorkbenchContent {
-  private readonly services: EditorServices;
   private readonly builtins: BuiltinPanelFactories;
   private readonly content: PanelContentRegistry;
-  private annotations: readonly Annotation[] = Object.freeze([]);
-  private diagnostics: readonly Diagnostic[] = Object.freeze([]);
-  private observations: WorkbenchObservations | null = null;
 
   /** Combines application renderers with this instance's built-in adapters. */
   constructor(
-    private readonly model: DocumentModel,
-    private readonly options: WorkbenchOptions,
+    private readonly editor: EditorSession,
+    options: WorkbenchOptions,
     callbacks: BuiltinPanelCallbacks,
     renderers: () => WorkbenchOptions["panelRenderers"],
   ) {
-    this.services = new EditorServices(options);
-    this.builtins = new BuiltinPanelFactories({ options, services: this.services, ...callbacks });
+    this.builtins = new BuiltinPanelFactories({ options, editor, ...callbacks });
     this.content = new PanelContentRegistry([...(renderers() ?? []), ...this.builtins.factories()]);
   }
 
@@ -87,26 +73,16 @@ export class WorkbenchContent {
     return this.builtins.snapshot(id);
   }
 
-  /** Detaches authored annotations before publishing them to views. */
-  setAnnotations(annotations: readonly Annotation[]): void {
-    this.annotations = shareFrozen(cloneJson(annotations));
-  }
-
-  /** Detaches validation diagnostics before publishing them to views. */
-  setDiagnostics(diagnostics: readonly Diagnostic[]): void {
-    this.diagnostics = shareFrozen(cloneJson(diagnostics));
-  }
-
   /** Updates mounted renderer contexts and inspector titles in shell order. */
   sync(panels: WorkbenchPanelShells, ui: MutableUiState): void {
     this.content.sync(
       [...panels.values()],
       (definition) => ({
-        model: this.model,
+        model: this.editor.model,
         definition,
         preferences: Object.freeze({ ...ui.preferences }),
-        annotations: this.annotations,
-        diagnostics: this.diagnostics,
+        annotations: this.editor.feedback.snapshot.annotations,
+        diagnostics: this.editor.feedback.snapshot.diagnostics,
       }),
       (id) => ui.panels.get(id)!.visible && panels.activePanel(id) === id,
     );
@@ -120,46 +96,6 @@ export class WorkbenchContent {
     }
   }
 
-  /** Reconciles the observation subscription against the active document identity. */
-  syncObservations(status: HTMLElement, refreshContent: () => void, disposed: () => boolean): void {
-    if (!this.options.observations) {
-      return;
-    }
-
-    if (!this.observations) {
-      this.observations = new WorkbenchObservations(
-        { subscribe: (id, publish, signal) => this.services.subscribeObservations(id, publish, signal) },
-        (frame) => this.acceptObservation(frame, status, refreshContent, disposed),
-        (error) => {
-          if (!disposed()) {
-            status.textContent = `Observation unavailable: ${error}`;
-            status.hidden = false;
-          }
-        },
-      );
-    }
-
-    this.observations.sync(this.model.snapshot.document.id);
-  }
-
-  private acceptObservation(
-    frame: ObservationFrame,
-    status: HTMLElement,
-    refreshContent: () => void,
-    disposed: () => boolean,
-  ): void {
-    if (disposed()) {
-      return;
-    }
-
-    this.annotations = shareFrozen(cloneJson(frame.annotations));
-    this.builtins.setObservations(cloneJson(frame.panels ?? {}));
-    refreshContent();
-
-    status.textContent = "";
-    status.hidden = true;
-  }
-
   /** Lets the mounted views respond to their new shell geometry. */
   layout(): void {
     this.content.layout();
@@ -170,10 +106,8 @@ export class WorkbenchContent {
     this.content.retire(id);
   }
 
-  /** Retires observation callbacks before disposing their receiving views. */
+  /** Disposes all mounted panel views. */
   dispose(): void {
-    this.observations?.dispose();
-    this.observations = null;
     this.content.dispose();
   }
 }

@@ -1,3 +1,4 @@
+import type { DocumentSnapshot } from "../../application/index.js";
 import { DOM_EVENT, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
 import {
   ELEMENT_KIND,
@@ -8,7 +9,7 @@ import {
   type BlockSchema,
   type BlockSlotSchema,
 } from "../../contracts/index.js";
-import { canCreateBlock, getNodeRules, type DocumentSnapshot } from "../../model/index.js";
+import { canCreateBlock, getNodeRules } from "../../model/index.js";
 import { orderChildren, setText } from "./rendering/dom.js";
 
 const CATALOG_BUTTON_CSS = "display:block;width:100%;text-align:left;margin:4px 0;overflow-wrap:anywhere";

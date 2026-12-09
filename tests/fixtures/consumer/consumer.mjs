@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
-import { DocumentModel, mountWorkbench, canCreateConnection, getNodeRules, hasElementTarget, cloneJson, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "@flowgraph/editor";
+import {
+  DocumentModel,
+  canCreateConnection,
+  getNodeRules,
+  hasElementTarget,
+  cloneJson,
+  WIRE_FORMAT_VERSION,
+  isSupportedWireVersion,
+  parseContract,
+  serializeContract,
+} from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { schema, document } from "./workspace.mjs";
 
 assert.ok(import.meta.resolve("@flowgraph/editor").includes("/node_modules/@flowgraph/editor/"));
@@ -45,12 +56,22 @@ assert.equal(model.transact("Defaults", draft => {
 }).kind, "accepted");
 assert.equal(model.snapshot.document.nodes.at(-1).values["Asset.Name"], "");
 
-// Dedicated server entry points share contracts/model identity with the aggregate.
-const serverModel = await import("@flowgraph/editor/model");
+// Browser views and gallery assets are loaded through their own entries.
+const serverModel = await import("@flowgraph/editor");
 const contracts = await import("@flowgraph/editor/contracts");
 const browserWorkbench = await import("@flowgraph/editor/workbench");
 const gallery = await import("@flowgraph/editor/gallery");
-assert.equal(serverModel.DocumentModel, DocumentModel);
+const editor = serverModel.createEditor({ schema, document });
+try {
+  const result = editor.graph.createNode("station");
+  assert.equal(result.kind, "accepted");
+  assert.equal(editor.model.undo(), true);
+  assert.deepEqual(editor.model.document, document);
+} finally {
+  editor.dispose();
+}
+assert.equal("mountWorkbench" in serverModel, false);
+assert.equal("mountInspectorGallery" in serverModel, false);
 assert.equal(contracts.serializeContract, serializeContract);
 assert.equal(browserWorkbench.mountWorkbench, mountWorkbench);
 assert.equal(typeof gallery.mountInspectorGallery, "function");

@@ -20,7 +20,7 @@ test("native navigation keeps fields and paired actions aligned in narrow panels
     fixture.document.nodes[0].label = "A long node label that must remain contained in its selector";
     fixture.document.nodes[1].label = "Destination";
     await page.evaluate(async ({ origin, fixture }) => {
-      const { mountWorkbench } = await import(origin + "/dist/index.js");
+      const { mountWorkbench } = await import(origin + "/dist/workbench.js");
       window.workspace = mountWorkbench(document.querySelector("#editor"), fixture);
     }, { origin: new URL(server.url).origin, fixture });
     const panel = page.locator('[data-panel-id="navigate"]');

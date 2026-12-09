@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {expect} from "@playwright/test";
-import {graphLayout} from "../dist/workbench/graph/interactions/layout.js";
+import {graphLayout} from "../dist/application/graph/index.js";
 import {MIN_GRAPH_SCALE,MAX_GRAPH_SCALE,parseGraphViewport} from "../dist/workbench/graph/interactions/geometry.js";
 import {withParityGraph} from "./helpers/parity-graph-browser.mjs";
 

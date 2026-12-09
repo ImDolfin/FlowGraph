@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WorkbenchObservations } from "../dist/api/observations.js";
+import { DocumentObservations } from "../dist/application/observations/index.js";
 
 const frame = (documentId, sequence, panels) => ({ documentId, sequence, annotations: [], ...(panels === undefined ? {} : { panels }) });
 function setup(onFrame) {
@@ -9,7 +9,7 @@ function setup(onFrame) {
     const entry = { documentId, publish, signal, cleaned: 0 }; subscriptions.push(entry);
     return () => { entry.cleaned++; };
   } };
-  const owner = new WorkbenchObservations(provider, value => { frames.push(value); onFrame?.(value, subscriptions); }, value => errors.push(value));
+  const owner = new DocumentObservations(provider, value => { frames.push(value); onFrame?.(value, subscriptions); }, value => errors.push(value));
   return { owner, subscriptions, frames, errors };
 }
 
@@ -48,7 +48,7 @@ test("document replacement retires previous callbacks, aborts and cleans up exac
 
 test("a synchronous initial frame can dispose its subscription before subscribe returns", () => {
   let owner, cleaned = 0, signal;
-  owner = new WorkbenchObservations({ subscribe(id, publish, cancellation) {
+  owner = new DocumentObservations({ subscribe(id, publish, cancellation) {
     signal = cancellation; publish(frame(id, 1)); return () => { cleaned++; };
   } }, () => owner.dispose(), () => {});
   owner.sync("one"); owner.dispose();
@@ -70,6 +70,6 @@ test("provider failures and non-JSON frames report errors without publishing run
   assert.equal(frames.length, 0); assert.equal(errors.length, 2);
   subscriptions[0].publish(frame("one", 1)); assert.equal(frames.length, 1); owner.dispose();
   let aborted;
-  const failed = new WorkbenchObservations({ subscribe(id, publish, signal) { aborted = signal; throw Error("Disconnected"); } }, () => assert.fail("No publication"), value => errors.push(value));
+  const failed = new DocumentObservations({ subscribe(id, publish, signal) { aborted = signal; throw Error("Disconnected"); } }, () => assert.fail("No publication"), value => errors.push(value));
   failed.sync("one"); assert.equal(errors.at(-1), "Disconnected"); assert.equal(aborted.aborted, true); failed.dispose();
 });

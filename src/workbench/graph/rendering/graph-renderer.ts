@@ -1,5 +1,5 @@
 import { ELEMENT_KIND, type Point } from "../../../contracts/index.js";
-import type { DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentSnapshot } from "../../../application/index.js";
 import { CSS_VALUE, CSS_VISIBILITY } from "../../ui/runtime-values.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
 import { worldPoint, type GraphRect } from "../geometry.js";

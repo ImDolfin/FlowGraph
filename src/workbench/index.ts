@@ -4,7 +4,7 @@ export * from "./types.js";
 export type * from "./graph/types.js";
 export { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 export { parseGraphViewport } from "./graph/interactions/geometry.js";
-export type { CustomPanelSnapshot, PanelOperationStatus } from "./panels/types.js";
+export type { CustomPanelSnapshot, PanelOperationStatus } from "../application/index.js";
 export { CommandRegistry, type EditorCommand } from "./ui/commands.js";
 export {
   MetadataHintRegistry,

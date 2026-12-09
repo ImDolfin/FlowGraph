@@ -1,6 +1,6 @@
 # Schema and document contracts
 
-`@flowgraph/editor` exports TypeScript contracts, strict JSON envelope helpers, a [local document model](editing.md) and a [mountable workbench](workbench.md) with [graph editing](graph.md). [Inspectors](inspectors.md) render schema fields, evaluate declarative bindings and execute explicit option/action providers. [Generated panels](panels.md) resolve local fields, lists, layout and declared operations. [Providers](providers.md) defines the separate runtime seams.
+The package root exports editor data, JSON envelope helpers and the [headless authoring session](editing.md#headless-authoring). The [workbench](workbench.md) renders the same schema with graph, inspector and panel views. [Providers](providers.md) defines the host interfaces.
 
 ## Versions and ownership
 

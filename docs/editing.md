@@ -28,7 +28,17 @@ stop();
 
 `getSchemaIndex(schema)` and `getDocumentIndex(schema, document)` provide definition, entity, field, effective-rule, block-location and incident-connection lookups. Indexes are memoized for immutable model state. Mutable integration inputs receive a fresh index; do not shallow-freeze inputs that will later be mutated. `canConnect(index, type, source, target, connectionId?)` provides a cheap generic connection preview. `getCreateConnectionPermission` and `getCreateBlockPermission` check the draft boundary and return `{ ok: false, code, message }` when disabled; existing `canCreate*` helpers keep their boolean results. Application edit policy remains authoritative at commit time. Editing failures use `FlowGraphError` with a stable `code` and remain instances of `TypeError`.
 
-The `@flowgraph/editor/model` and `@flowgraph/editor/contracts` subpaths support editing and contracts without importing DOM views. `DocumentDraft` is exported as a type; obtain draft capabilities from `model.transact`.
+The root entry exposes headless editing. The `/contracts` entry exposes data and serialization. Transaction callbacks receive the `DocumentDraft` capability.
+
+## Headless authoring
+
+`createEditor({ schema, document, ...providers })` creates a session with its own immutable document model, graph commands, inspector handles, generated panels and feedback.
+
+- Use `editor.graph` for selection, clipboard, graph creation, positioning and layout. Its changes share `editor.model` transactions and undo history.
+- Call `editor.openInspector()` to follow the selection, or pass `{ target: "document" }` for document fields. Capture field state, commit or reset a value, load options, or invoke a declared action. Dispose the inspector when it closes.
+- Call `editor.panel(id)` for a declared custom panel. `setVisible(true)` activates its declared reads. Hiding it retires pending work and retains accepted transient data. `editor.closePanel(id)` releases that runtime.
+- `editor.feedback.snapshot` holds current annotations, diagnostics and observed panel values. Subscribe with `editor.feedback.subscribe(listener)`; the return value removes the listener.
+- Call `editor.dispose()` to retire outstanding requests, observations and owned feature handles. Each browser workbench manages this lifetime for its own session.
 
 ## Transactions and policy
 

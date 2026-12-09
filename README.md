@@ -1,6 +1,6 @@
 # FlowGraph
 
-FlowGraph provides independent contracts, local document editing and a mountable graph workbench for schema-driven browser authoring.
+FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
 An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. Focused provider interfaces connect persistence, options, validation, actions and observations.
 
@@ -21,7 +21,21 @@ const document: EditorDocument = {
 const json = serializeContract(document);
 ```
 
-Use `@flowgraph/editor/contracts` for JSON contracts, `@flowgraph/editor/model` for DOM-free editing, `@flowgraph/editor/workbench` for browser composition, and `@flowgraph/editor/gallery` for optional gallery content. The root entry remains an aggregate. Model snapshots are deeply frozen and shared; use `structuredClone(model.document)` when preparing a mutable external candidate. `model.subscribe` and workbench events update hosts without polling.
+Use the package root for headless authoring and `@flowgraph/editor/contracts` for JSON data and wire helpers. Import `mountWorkbench` from `@flowgraph/editor/workbench` and gallery content from `@flowgraph/editor/gallery`.
+
+```typescript
+import { createEditor } from "@flowgraph/editor";
+
+const editor = createEditor({ schema, document });
+try {
+  editor.graph.createNode("task"); // A node type declared by this schema.
+  editor.model.undo();
+} finally {
+  editor.dispose();
+}
+```
+
+The session keeps graph edits in the document and live feedback outside its undo history. Its snapshots are deeply frozen and shared. Clone a snapshot before editing it outside a transaction. See [headless authoring](docs/editing.md#headless-authoring).
 
 See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
@@ -57,9 +71,9 @@ Use `npm` instead of `npm.cmd` on Linux or macOS. See [development](docs/develop
 | Path | Ownership |
 | --- | --- |
 | `src/` | Library source and public package entry |
-| `src/contracts/`, `src/model/` | Data contracts and local editing |
+| `src/contracts/`, `src/model/` | Wire data and pure document and graph rules |
 | `src/workbench/` | Browser workbench and its graph, field, inspector and panel features |
-| `src/api/` | Host callbacks, request lifetimes, observations and event delivery |
+| `src/application/` | Authoring sessions, feature-owned provider ports, history and requests |
 | `src/entries/`, `src/samples/` | Package entry points and the optional gallery |
 | `tests/` | Tests, fixtures and test helpers |
 | `docs/` | Product contracts and contributor guides |

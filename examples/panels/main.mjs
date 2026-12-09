@@ -1,4 +1,4 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { schema, documentValue } from "./schema.mjs";
 import { assetPanelOperations } from "./operations.mjs";
 import { registerEndpoints } from "./endpoints.mjs";

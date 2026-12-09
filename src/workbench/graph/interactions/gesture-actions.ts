@@ -1,11 +1,5 @@
-import {
-  AUTHORED_PROPERTY,
-  ELEMENT_KIND,
-  PORT_DIRECTION,
-  type Point,
-  type PortReference,
-} from "../../../contracts/index.js";
-import type { DocumentModel, DocumentSnapshot } from "../../../model/index.js";
+import type { DocumentModel, DocumentSnapshot } from "../../../application/index.js";
+import { ELEMENT_KIND, PORT_DIRECTION, type Point, type PortReference } from "../../../contracts/index.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS, closestGraphAttribute } from "../dom-hooks.js";
 import { intersects, nodePosition, worldPoint } from "../geometry.js";
 import type { GraphRenderer } from "../rendering/graph-renderer.js";
@@ -130,7 +124,7 @@ export class GraphGestureActions {
       this.edits.selectNode(id, event.ctrlKey || event.metaKey, true);
       if (!event.ctrlKey && !event.metaKey) {
         const current = this.model.snapshot;
-        const ids = this.edits.authoringNodeIds();
+        const ids = this.edits.authoring.authoringNodeIds();
         // Capture the group's starting positions once so each drag frame can use the same origin.
         const positions = new Map(
           current.document.nodes.flatMap((item, index) =>
@@ -175,11 +169,7 @@ export class GraphGestureActions {
     // Clear the preview before the model update triggers a render of the authored positions.
     previewPositions.clear();
 
-    this.edits.perform(positions.size > 1 ? "Move nodes" : "Move node", (draft) => {
-      for (const [id, position] of positions) {
-        draft.set({ kind: ELEMENT_KIND.node, id }, [AUTHORED_PROPERTY.position], { x: position.x, y: position.y });
-      }
-    });
+    this.edits.perform(() => this.edits.authoring.moveNodes(positions));
   }
 
   private commitMarkerMove(gesture: Gesture, previewConnectionPositions: Map<string, Point>): void {
@@ -188,7 +178,7 @@ export class GraphGestureActions {
     previewConnectionPositions.clear();
 
     if (position && this.links.canPositionConnection(position)) {
-      this.edits.perform("Move link marker", (draft) => this.links.setConnectionPosition(draft, id, position));
+      this.edits.perform(() => this.edits.authoring.moveConnectionPosition(id, position));
     } else {
       this.workspace.status.textContent = "Place the link marker outside node cards.";
     }
@@ -215,14 +205,8 @@ export class GraphGestureActions {
       const combined = gesture.additive
         ? [...gesture.marks.map((id) => ({ kind: ELEMENT_KIND.node, id })), ...targets]
         : targets;
-      this.edits.marks.clear();
-      for (const target of combined) {
-        if (target.kind === ELEMENT_KIND.node) {
-          this.edits.marks.add(target.id);
-        }
-      }
-
-      this.edits.select({ targets: combined, ...(combined.length ? { primary: combined.at(-1)! } : {}) });
+      const primary = combined.at(-1);
+      this.edits.select({ targets: combined, ...(primary ? { primary } : {}) }, combined.map((target) => target.id));
     } else if (!gesture.additive) {
       this.edits.select({ targets: [] });
     }
@@ -230,23 +214,14 @@ export class GraphGestureActions {
 
   private commitConnection(gesture: Gesture, event: PointerEvent): void {
     this.links.reconnectId = undefined;
-    if (gesture.target && gesture.valid) {
+    const { source, target, connectionId } = gesture;
+    if (source && target && gesture.valid) {
       const type = this.workspace.toolbarView.connectionType.value;
-      this.edits.perform(gesture.connectionId ? "Reconnect nodes" : "Connect nodes", (draft) => {
-        let id = gesture.connectionId;
-        if (id) {
-          const existing = draft.snapshot.document.connections.find((connection) => connection.id === id)!;
-          if (existing.type !== type) {
-            draft.changeType({ kind: ELEMENT_KIND.connection, id }, type);
-          }
-
-          draft.setEndpoints(id, gesture.source!, gesture.target!);
-        } else {
-          id = draft.createConnection(type, gesture.source!, gesture.target!);
-        }
-
-        draft.select({ targets: [{ kind: ELEMENT_KIND.connection, id }], primary: { kind: ELEMENT_KIND.connection, id } });
-      });
+      this.edits.perform(() =>
+        connectionId
+          ? this.edits.authoring.reconnect(connectionId, source, target, type)
+          : this.edits.authoring.createConnection(type, source, target),
+      );
     } else if (gesture.moved) {
       const hit = this.workspace.hit(event.clientX, event.clientY);
       // Empty canvas can offer node creation for a new link. Reconnection requires an existing input port.

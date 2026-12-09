@@ -1,4 +1,4 @@
-import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor";
+import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor/workbench";
 import { mountExampleShell } from "../shared/shell.mjs";
 import { getExampleViewportKey } from "../shared/viewport-key.mjs";
 import { samples } from "./samples.mjs";

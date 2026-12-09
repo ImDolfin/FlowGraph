@@ -1,6 +1,7 @@
 import { ARIA_ATTRIBUTE, ARIA_ROLE, HTML_TAG, INPUT_TYPE } from "../ui/runtime-values.js";
 import { ELEMENT_KIND } from "../../contracts/index.js";
-import { getSchemaIndex, type DocumentSnapshot } from "../../model/index.js";
+import type { DocumentSnapshot } from "../../application/index.js";
+import { getSchemaIndex } from "../../model/index.js";
 import { nodePresentation } from "./presentation.js";
 import { element } from "../ui/dom.js";
 import { GRAPH_ACTIONS } from "./commands.js";

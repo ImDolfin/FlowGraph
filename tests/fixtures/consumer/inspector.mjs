@@ -1,4 +1,4 @@
-import { mountWorkbench } from "@flowgraph/editor";
+import { mountWorkbench } from "@flowgraph/editor/workbench";
 import { inspectorFixture } from "./inspector-data.mjs";
 
 window.inspectorReady = false;

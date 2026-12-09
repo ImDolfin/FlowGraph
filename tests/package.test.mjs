@@ -44,12 +44,12 @@ test("the packed library installs, imports, type-checks and mounts without devel
     assert.ok(included.includes("docs/inspectors.md"));
     assert.ok(included.includes("docs/gallery.md"));
     const retiredDirectories = [
-      "bindings", "core", "editing", "fields", "gallery", "graph", "inspector", "panels", "providers", "services", "ui"
+      "api", "bindings", "core", "editing", "fields", "gallery", "graph", "inspector", "panels", "providers", "services", "ui"
     ];
     for (const directory of retiredDirectories) {
       assert.ok(!included.some(file => file.startsWith(`dist/${directory}/`)), `Stale distribution directory: ${directory}`);
     }
-    for (const file of ["dist/workbench/observations.js", "dist/workbench/workbench-events.js"]) {
+    for (const file of ["dist/model.js", "dist/entries/model.js", "dist/workbench/observations.js", "dist/workbench/workbench-events.js"]) {
       assert.ok(!included.includes(file), `Stale distribution file: ${file}`);
     }
     for (const file of included) {
@@ -74,6 +74,10 @@ test("the packed library installs, imports, type-checks and mounts without devel
     run(path.join(consumer, "consumer.mjs"), [], consumer);
     run(path.join(root, "node_modules/typescript/bin/tsc"), [
       "--project", path.join(consumer, "tsconfig.json")
+    ], consumer);
+    run(path.join(root, "node_modules/typescript/bin/tsc"), [
+      "--project", path.join(consumer, "tsconfig.headless.json"),
+      "--typeRoots", path.join(root, "node_modules/@types")
     ], consumer);
     const installed = JSON.parse(await readFile(
       path.join(consumer, "node_modules", ...manifest.name.split("/"), "package.json"), "utf8"

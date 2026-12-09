@@ -1,5 +1,5 @@
 import { ELEMENT_KIND } from "../../../contracts/index.js";
-import type { DocumentModel } from "../../../model/index.js";
+import type { DocumentModel } from "../../../application/index.js";
 import type { CommandRegistry, EditorCommand } from "../../ui/commands.js";
 import { KEYBOARD_KEY } from "../../ui/runtime-values.js";
 import { GRAPH_ACTIONS } from "../commands.js";
@@ -78,7 +78,7 @@ function selectionEditCommands<C>(actions: CommandActions): readonly EditorComma
       label: "Copy selection",
       shortcut: [GRAPH_SHORTCUT.copy],
       enabled: () =>
-        actions.edits.marks.size > 0 ||
+        actions.edits.authoring.markedNodeIds.length > 0 ||
         actions.model.selection.targets.some(
           (target) => target.kind === ELEMENT_KIND.node || target.kind === ELEMENT_KIND.block,
         ),
@@ -88,7 +88,7 @@ function selectionEditCommands<C>(actions: CommandActions): readonly EditorComma
       id: GRAPH_ACTIONS.paste,
       label: "Paste selection",
       shortcut: [GRAPH_SHORTCUT.paste],
-      enabled: () => actions.edits.hasClipboard,
+      enabled: () => actions.edits.authoring.hasClipboard,
       run: () => actions.edits.paste(),
     },
     {
@@ -96,7 +96,8 @@ function selectionEditCommands<C>(actions: CommandActions): readonly EditorComma
       label: "Delete selection",
       shortcut: [KEYBOARD_KEY.delete],
       enabled: () =>
-        actions.edits.marks.size > 0 || actions.model.selection.targets.some((target) => target.kind !== ELEMENT_KIND.document),
+        actions.edits.authoring.markedNodeIds.length > 0 ||
+        actions.model.selection.targets.some((target) => target.kind !== ELEMENT_KIND.document),
       run: () => actions.edits.deleteSelection(),
     },
   ];

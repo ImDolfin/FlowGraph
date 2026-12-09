@@ -1,10 +1,10 @@
 import type { Point, Annotation, Diagnostic } from "../../contracts/index.js";
-import type { DocumentModel, DocumentSnapshot } from "../../model/index.js";
+import { GraphAuthoring, type DocumentModel, type DocumentSnapshot, type GraphBlockOwner } from "../../application/index.js";
 import { CommandRegistry } from "../ui/commands.js";
 import type { KeyValueStorage } from "../ui/dom.js";
 import { GraphCatalogMenus } from "./interactions/catalog-menus.js";
 import { registerGraphCommands } from "./interactions/command-bindings.js";
-import { GraphDocumentActions, type Owner } from "./interactions/document-actions.js";
+import { GraphDocumentActions } from "./interactions/document-actions.js";
 import { GraphInputBindings } from "./interactions/input-bindings.js";
 import { GraphLinkActions } from "./interactions/link-actions.js";
 import { GraphPointerInteraction } from "./interactions/pointer-interaction.js";
@@ -25,6 +25,8 @@ export interface GraphViewOptions {
 /** Focused dependencies of one graph view; storage contains only recent definition keys. */
 export interface GraphControllerOptions {
   readonly getPreferences: () => GraphViewOptions;
+  /** Authoring commands for the supplied document model. */
+  readonly authoring?: GraphAuthoring;
   readonly onChange?: () => void;
   readonly storage?: KeyValueStorage;
   readonly storageKey?: string;
@@ -103,7 +105,8 @@ export class GraphController {
   }
 
   private createEdits(options: GraphControllerOptions, retireReconnect: () => void): GraphDocumentActions {
-    return new GraphDocumentActions(this.model, this.workspace, {
+    const authoring = options.authoring ?? new GraphAuthoring(this.model);
+    return new GraphDocumentActions(this.model, authoring, this.workspace, {
       cancelGesture: () => this.pointer.cancelGesture(),
       retireReconnect,
       render: () => this.view.render(),
@@ -255,7 +258,7 @@ export class GraphController {
   }
 
   /** Creates a node- or connection-owned block through the shared edit boundary. */
-  createBlock(owner: Owner, slot: string, type: string): void {
+  createBlock(owner: GraphBlockOwner, slot: string, type: string): void {
     this.catalog.createBlock(owner, slot, type);
   }
 

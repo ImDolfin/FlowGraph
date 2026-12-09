@@ -31,9 +31,3 @@ export {
   type GraphViewOptions,
   type KeyValueStorage,
 } from "../workbench/index.js";
-export {
-  EditorServices,
-  type EditorServiceProviders,
-  RequestScope,
-  type ScopedRequest,
-} from "../api/index.js";
