@@ -1,5 +1,5 @@
-import { DOCK_SIDE, type DockSide } from "../contracts/panels.js";
-import { clamp } from "../ui/dom.js";
+import { DOCK_SIDE, type DockSide } from "../contracts/index.js";
+import { clamp } from "./ui/dom.js";
 import type { DockingGesture } from "./docking-gesture.js";
 import { WORKBENCH_CLASS } from "./dom-hooks.js";
 import { buildReorderedPanelKeys, remapDockSpansToPanelOrder, resolvePanelDockLayout } from "./layout/panel-docking.js";

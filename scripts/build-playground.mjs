@@ -85,7 +85,7 @@ export async function buildPlayground(sourceRoot = fileURLToPath(new URL("../", 
   const modules = (await filesUnder(checkout, "src"))
     .filter(file => file.endsWith(".ts") && !file.endsWith(".d.ts"))
     .map(file => file.replace(/^src\//, "dist/").replace(/\.ts$/, ".js"));
-  const assets = [...modules, "dist/gallery/attributes.json", ...exampleAssets];
+  const assets = [...modules, "dist/samples/gallery/attributes.json", ...exampleAssets];
   const inputs = await Promise.all(assets.map(file => assetPath(checkout, file)));
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });

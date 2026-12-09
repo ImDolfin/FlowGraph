@@ -1,4 +1,4 @@
-import { GRAPH_ACTIONS } from "../graph/commands.js";
+import { GRAPH_ACTIONS } from "./graph/commands.js";
 
 /** Action values shared by Workbench buttons, dispatch and styles. */
 export const WORKBENCH_ACTION = Object.freeze({

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WorkbenchObservations } from "../dist/workbench/observations.js";
+import { WorkbenchObservations } from "../dist/api/observations.js";
 
 const frame = (documentId, sequence, panels) => ({ documentId, sequence, annotations: [], ...(panels === undefined ? {} : { panels }) });
 function setup(onFrame) {

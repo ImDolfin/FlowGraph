@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentModel } from "../dist/editing/document-model.js";
-import { CustomPanelRuntime } from "../dist/panels/runtime.js";
+import { DocumentModel } from "../dist/model/editing/document-model.js";
+import { CustomPanelRuntime } from "../dist/workbench/panels/runtime.js";
 import { editingFixture } from "./helpers/regression-fixtures.mjs";
 
 const literal = value => ({ source: "literal", value });

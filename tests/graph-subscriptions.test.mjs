@@ -23,8 +23,8 @@ test("external edits, selection and history automatically update graph views and
 
 test("500-node viewport and drag frames reuse snapshots, toolbar options and measured card geometry", async () => withParityGraph(async (page, errors) => {
   await page.evaluate(async () => {
-    const { DocumentModel } = await import("/dist/editing/document-model.js");
-    const { GraphController } = await import("/dist/graph/interaction-controller.js");
+    const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+    const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
     const schema = model.schema, initial = model.document;
     graph.dispose();
     const nodes = Array.from({ length: 500 }, (_, index) => ({ ...initial.nodes[0], id: "scale-" + index, label: "Node " + index, position: { x: (index % 25) * 280 + 20, y: Math.floor(index / 25) * 220 + 20 } }));

@@ -1,6 +1,6 @@
-import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "../ui/runtime-values.js";
-import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
-import { element as createElement } from "../ui/dom.js";
+import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "./ui/runtime-values.js";
+import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
+import { element as createElement } from "./ui/dom.js";
 import { GRAPH_GRID_SIZE_OPTIONS, LIST_VISIBLE_ROW_OPTIONS } from "./preferences.js";
 import {
   PREFERENCE_CONTROL,

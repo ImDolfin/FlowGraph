@@ -1,10 +1,8 @@
-import type { DockSide } from "../contracts/panels.js";
-import type { Annotation, Diagnostic } from "../contracts/providers.js";
-import { DocumentModel } from "../editing/document-model.js";
-import type { GraphViewport, GraphViewSnapshot } from "../graph/types.js";
-import type { CustomPanelSnapshot } from "../panels/types.js";
-import { CommandRegistry } from "../ui/commands.js";
-import { randomDomIdSuffix } from "../ui/dom.js";
+import { DocumentModel } from "../model/index.js";
+import type { GraphViewport, GraphViewSnapshot } from "./graph/types.js";
+import type { CustomPanelSnapshot } from "./panels/types.js";
+import { CommandRegistry } from "./ui/commands.js";
+import { randomDomIdSuffix } from "./ui/dom.js";
 import { registerWorkbenchCommands } from "./command-bindings.js";
 import { DockingGesture } from "./docking-gesture.js";
 import { DOCK_PLACEMENT, type DockPlacement } from "./layout/types.js";
@@ -13,14 +11,14 @@ import { restoreWorkbenchPreferences } from "./preferences.js";
 import { initialUi, restoreUi, saveUi, type MutableUiState } from "./storage.js";
 import { createWorkbenchChrome } from "./workbench-chrome.js";
 import { WorkbenchContent } from "./workbench-content.js";
-import { WorkbenchEvents } from "./workbench-events.js";
+import { WorkbenchEvents } from "../api/index.js";
 import { WorkbenchLayout } from "./workbench-layout.js";
 import { attachWorkbench } from "./workbench-mount.js";
 import { WorkbenchToolbarController } from "./workbench-toolbar-controller.js";
 import { WORKBENCH_EVENT } from "./types.js";
 import type { Workbench, WorkbenchEventMap, WorkbenchGraph, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
 import type { WorkbenchUiSnapshot } from "./types.js";
-import { PANEL_KIND, PANEL_ROLE } from "../contracts/panels.js";
+import { PANEL_KIND, PANEL_ROLE, type DockSide, type Annotation, type Diagnostic } from "../contracts/index.js";
 
 const WORKBENCH_ID_PREFIX = "flowgraph-";
 
@@ -42,7 +40,7 @@ class MountedWorkbench implements Workbench {
   private readonly toolbar: WorkbenchToolbarController;
   private readonly layout: WorkbenchLayout;
   private readonly content: WorkbenchContent;
-  private readonly events: WorkbenchEvents;
+  private readonly events: WorkbenchEvents<WorkbenchEventMap>;
   private readonly observationStatus: HTMLElement;
   private disposed = false;
   private pendingModelUpdate = false;
@@ -55,7 +53,7 @@ class MountedWorkbench implements Workbench {
     }
 
     this.window = document.defaultView;
-    this.events = new WorkbenchEvents(this.window, () => this.disposed);
+    this.events = new WorkbenchEvents<WorkbenchEventMap>(this.window, () => this.disposed);
     this.options = { ...options };
     this.model = new DocumentModel(options.schema, options.document, options.documentOptions);
     this.content = this.createContent(options);

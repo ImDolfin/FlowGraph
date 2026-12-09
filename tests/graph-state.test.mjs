@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reduceGesture } from "../dist/graph/interactions/gesture-machine.js";
-import { NavigationHistory } from "../dist/graph/interactions/navigation-history.js";
-import { SelectionController } from "../dist/graph/interactions/selection-controller.js";
-import { feedbackFor, indexFeedback } from "../dist/graph/presentation.js";
+import { reduceGesture } from "../dist/workbench/graph/interactions/gesture-machine.js";
+import { NavigationHistory } from "../dist/workbench/graph/interactions/navigation-history.js";
+import { SelectionController } from "../dist/workbench/graph/interactions/selection-controller.js";
+import { feedbackFor, indexFeedback } from "../dist/workbench/graph/presentation.js";
 
 const node = id => ({ kind: "node", id });
 

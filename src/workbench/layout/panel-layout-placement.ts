@@ -1,4 +1,4 @@
-import { DOCK_SIDE } from "../../contracts/panels.js";
+import { DOCK_SIDE } from "../../contracts/index.js";
 import { PANEL_GEOMETRY_FIELD, isVerticalDock, type DockEdge } from "./types.js";
 import { PANEL_EDGE_MARGIN, assertFiniteGeometry } from "./numbers.js";
 

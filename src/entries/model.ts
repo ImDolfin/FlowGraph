@@ -1,0 +1,41 @@
+/** Local editing and indexed permission helpers, usable without browser globals.
+ * This entry exposes the model without requiring the browser workbench.
+ */
+export {
+  MODEL_CHANGE_REASON,
+  EDIT_OUTCOME_KIND,
+  type DocumentSnapshot,
+  type ModelChange,
+  type DocumentModelOptions,
+  type EditOutcome,
+  type NodeCreationOptions,
+  type BlockCreationOptions,
+  type GraphClipboard,
+  type PasteOptions,
+  type DocumentDraft,
+  DocumentModel,
+  canCreateBlock,
+  canCreateConnection,
+  canPasteBlocks,
+  getCompatibleNodeInputs,
+  getNodeRules,
+  hasElementTarget,
+  getCreateBlockPermission,
+  getCreateConnectionPermission,
+  SchemaIndex,
+  DocumentIndex,
+  getSchemaIndex,
+  getDocumentIndex,
+  rulesFor,
+  type BlockLocation,
+  type DocumentEntity,
+  type OwnerTarget,
+  canConnect,
+} from "../model/index.js";
+export {
+  FlowGraphError,
+  FLOW_GRAPH_ERROR_CODES,
+  ELEMENT_KIND,
+  type FlowGraphErrorCode,
+  type PermissionResult,
+} from "../contracts/index.js";

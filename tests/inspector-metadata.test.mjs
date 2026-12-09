@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSchemaFieldLayout } from "../dist/inspector/layout-model.js";
-import { collectionHelp, displayValue, getFirstMetadataEntry, getMetadataEntries, hasMetadata, isFieldEnabled, isFieldVisible, matchesInspectorCondition, matchesMetadataRule, multilineOptions, multiselectValue, normalizeNumber, progressOptions, readInspectorPath, resolveInspectorBinding, suffixLabel } from "../dist/inspector/metadata.js";
+import { buildSchemaFieldLayout } from "../dist/workbench/inspector/layout-model.js";
+import { collectionHelp, displayValue, getFirstMetadataEntry, getMetadataEntries, hasMetadata, isFieldEnabled, isFieldVisible, matchesInspectorCondition, matchesMetadataRule, multilineOptions, multiselectValue, normalizeNumber, progressOptions, readInspectorPath, resolveInspectorBinding, suffixLabel } from "../dist/workbench/inspector/metadata.js";
 
 const hint = (name, values = {}) => ({ name, values });
 const field = (id = "title", extra = {}) => ({ id, label: id, binding: ["values", id], control: "text", value: { type: "string" }, ...extra });

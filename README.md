@@ -57,6 +57,10 @@ Use `npm` instead of `npm.cmd` on Linux or macOS. See [development](docs/develop
 | Path | Ownership |
 | --- | --- |
 | `src/` | Library source and public package entry |
+| `src/contracts/`, `src/model/` | Data contracts and local editing |
+| `src/workbench/` | Browser workbench and its graph, field, inspector and panel features |
+| `src/api/` | Host callbacks, request lifetimes, observations and event delivery |
+| `src/entries/`, `src/samples/` | Package entry points and the optional gallery |
 | `tests/` | Tests, fixtures and test helpers |
 | `docs/` | Product contracts and contributor guides |
 | `examples/` | Independently runnable consumer examples |

@@ -1,6 +1,6 @@
-import { ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "../ui/runtime-values.js";
-import type { PanelSchema } from "../contracts/panels.js";
-import { element } from "../ui/dom.js";
+import { ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "./ui/runtime-values.js";
+import type { PanelSchema } from "../contracts/index.js";
+import { element } from "./ui/dom.js";
 import { CORNER_RESIZE_EDGE, DOCK_SIDES } from "./layout/types.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 

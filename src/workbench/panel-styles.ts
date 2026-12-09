@@ -1,7 +1,6 @@
-import { PANEL_ROLE } from "../contracts/panels.js";
-import { FEEDBACK_TONE } from "../contracts/providers.js";
-import { GRAPH_ACTIONS } from "../graph/commands.js";
-import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "../graph/dom-hooks.js";
+import { PANEL_ROLE, FEEDBACK_TONE } from "../contracts/index.js";
+import { GRAPH_ACTIONS } from "./graph/commands.js";
+import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES } from "./graph/dom-hooks.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 
 const NAVIGATION_PANEL = `.${WORKBENCH_CLASS.panel}[${WORKBENCH_ATTRIBUTE.panelRole}="${PANEL_ROLE.navigation}"]`;

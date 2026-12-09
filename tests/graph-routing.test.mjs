@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { routeConnection, translateRoutedConnection } from "../dist/graph/routing.js";
-import { fitGraphText } from "../dist/graph/presentation.js";
-import { planOrthogonalGuide } from "../dist/graph/orthogonal-guide.js";
+import { routeConnection, translateRoutedConnection } from "../dist/workbench/graph/routing.js";
+import { fitGraphText } from "../dist/workbench/graph/presentation.js";
+import { planOrthogonalGuide } from "../dist/workbench/graph/orthogonal-guide.js";
 
 const EPSILON = 1e-6;
 const card = (id, left, top, width = 144, height = 100) => ({ id, left, top, width, height });

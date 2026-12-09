@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry } from "../dist/ui/commands.js";
+import { CommandRegistry } from "../dist/workbench/ui/commands.js";
 
 test("command enablement is shared by execution and updates with the current context", () => {
   let context = { writable: false, value: 0 };

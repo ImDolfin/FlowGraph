@@ -43,6 +43,15 @@ test("the packed library installs, imports, type-checks and mounts without devel
     assert.ok(included.includes("dist/index.d.ts"));
     assert.ok(included.includes("docs/inspectors.md"));
     assert.ok(included.includes("docs/gallery.md"));
+    const retiredDirectories = [
+      "bindings", "core", "editing", "fields", "gallery", "graph", "inspector", "panels", "providers", "services", "ui"
+    ];
+    for (const directory of retiredDirectories) {
+      assert.ok(!included.some(file => file.startsWith(`dist/${directory}/`)), `Stale distribution directory: ${directory}`);
+    }
+    for (const file of ["dist/workbench/observations.js", "dist/workbench/workbench-events.js"]) {
+      assert.ok(!included.includes(file), `Stale distribution file: ${file}`);
+    }
     for (const file of included) {
       assert.ok(file === "package.json"
         || /^(README|LICENSE|NOTICE)(\..*)?$/i.test(file)

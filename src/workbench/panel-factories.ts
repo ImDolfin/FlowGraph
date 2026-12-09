@@ -1,13 +1,12 @@
-import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
-import type { JsonObject } from "../contracts/json.js";
-import type { CustomPanelSnapshot } from "../panels/types.js";
-import { GraphController } from "../graph/interaction-controller.js";
-import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
-import { GraphCatalog } from "../graph/catalog.js";
-import { INSPECTOR_MODE, InspectorController } from "../inspector/controller.js";
-import { CustomPanelController } from "../panels/controller.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema, type JsonObject } from "../contracts/index.js";
+import type { CustomPanelSnapshot } from "./panels/types.js";
+import { GraphController } from "./graph/interaction-controller.js";
+import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
+import { GraphCatalog } from "./graph/catalog.js";
+import { INSPECTOR_MODE, InspectorController } from "./inspector/controller.js";
+import { CustomPanelController } from "./panels/controller.js";
 import type { PanelContentFactory, PanelContext, PanelView, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
-import { EditorServices } from "../services/editor-services.js";
+import { EditorServices } from "../api/index.js";
 import { restoreViewport, saveViewport } from "./viewport-storage.js";
 
 /** Callbacks built-in views use to read or notify their mounted workbench. */

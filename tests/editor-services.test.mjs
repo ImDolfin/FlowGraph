@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EditorServices } from "../dist/services/editor-services.js";
-import { RequestScope } from "../dist/services/request-scope.js";
-import { createMetadataHintRegistry } from "../dist/fields/metadata-registry.js";
-import { isFieldEnabled, isFieldVisible } from "../dist/fields/metadata.js";
-import { buildSchemaFieldLayout } from "../dist/fields/layout-model.js";
+import { EditorServices } from "../dist/api/providers/editor-services.js";
+import { RequestScope } from "../dist/api/providers/request-scope.js";
+import { createMetadataHintRegistry } from "../dist/workbench/fields/metadata-registry.js";
+import { isFieldEnabled, isFieldVisible } from "../dist/workbench/fields/metadata.js";
+import { buildSchemaFieldLayout } from "../dist/workbench/fields/layout-model.js";
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const call = () => ({ operationId: "lookup", request: { query: "a" }, context: { documentId: "draft", changeId: "0", selection: { targets: [] } } });

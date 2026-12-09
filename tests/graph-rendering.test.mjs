@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nodePosition, worldPoint, connectionCaptionPlacement, connectionCurve, connectionMidpoint, connectionPreviewEnd, intersects } from "../dist/graph/geometry.js";
-import { blockSummary, connectionCaption, feedbackFor, fitGraphText, nodePresentation, presentationValue, selected } from "../dist/graph/presentation.js";
+import { nodePosition, worldPoint, connectionCaptionPlacement, connectionCurve, connectionMidpoint, connectionPreviewEnd, intersects } from "../dist/workbench/graph/geometry.js";
+import { blockSummary, connectionCaption, feedbackFor, fitGraphText, nodePresentation, presentationValue, selected } from "../dist/workbench/graph/presentation.js";
 import { schema, document } from "./fixtures/consumer/workspace.mjs";
 
 test("graph presentation uses normalized exact paths and schema-supplied color", () => {

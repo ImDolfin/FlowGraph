@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesCondition, resolveBinding } from "../dist/bindings/evaluate.js";
-import { InspectorOptions } from "../dist/inspector/options.js";
+import { matchesCondition, resolveBinding } from "../dist/model/bindings/evaluate.js";
+import { InspectorOptions } from "../dist/workbench/inspector/options.js";
 
 const path = (...keys) => ({ source: "target", path: keys });
 const literal = value => ({ source: "literal", value });

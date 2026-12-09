@@ -6,10 +6,10 @@ import { withParityGraph } from "./helpers/parity-graph-browser.mjs";
 test("effect opt-in drives catalog groups and attachment controls while preserving loaded effects", async () => {
   await withParityGraph(async (page, errors) => {
     await page.evaluate(async () => {
-      const { DocumentModel } = await import("/dist/editing/document-model.js");
-      const { GraphController } = await import("/dist/graph/interaction-controller.js");
-      const { GraphCatalog } = await import("/dist/graph/catalog.js");
-      const { InspectorController } = await import("/dist/inspector/controller.js");
+      const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+      const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
+      const { GraphCatalog } = await import("/dist/workbench/graph/catalog.js");
+      const { InspectorController } = await import("/dist/workbench/inspector/controller.js");
       const schema = structuredClone(model.schema);
       const source = structuredClone(model.document);
       graph.dispose();

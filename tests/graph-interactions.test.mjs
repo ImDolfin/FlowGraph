@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { worldPoint, intersects } from "../dist/graph/geometry.js";
-import { dragDelta, zoomAt, fitBounds } from "../dist/graph/interactions/geometry.js";
-import { nodeSelection, selectedNodeIds } from "../dist/graph/interactions/selection.js";
-import { definitionGroups, menuPosition, recentDefinitions, recordRecent, restoreRecents, RECENT_TYPE_LIMIT } from "../dist/graph/interactions/menus.js";
+import { worldPoint, intersects } from "../dist/workbench/graph/geometry.js";
+import { dragDelta, zoomAt, fitBounds } from "../dist/workbench/graph/interactions/geometry.js";
+import { nodeSelection, selectedNodeIds } from "../dist/workbench/graph/interactions/selection.js";
+import { definitionGroups, menuPosition, recentDefinitions, recordRecent, restoreRecents, RECENT_TYPE_LIMIT } from "../dist/workbench/graph/interactions/menus.js";
 
 const node = id => ({ kind: "node", id });
 

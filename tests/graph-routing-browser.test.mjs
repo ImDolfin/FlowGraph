@@ -158,8 +158,8 @@ function maximumRouteDisplacement(before, after, delta = { x: 0, y: 0 }) {
 test("routes avoid unrelated cards through drag rollback, resize, deletion, previews and viewport navigation", async () => {
   await withParityGraph(async (page, errors) => {
     const connections = await page.evaluate(async () => {
-      const { DocumentModel } = await import("/dist/editing/document-model.js");
-      const { GraphController } = await import("/dist/graph/interaction-controller.js");
+      const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+      const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
       const schema = structuredClone(model.schema);
       const initial = structuredClone(model.document);
       graph.dispose();
@@ -214,8 +214,8 @@ test("routes avoid unrelated cards through drag rollback, resize, deletion, prev
       "all foreground routes and their preview share one filtered label-mask composite");
     assert.equal(await page.evaluate(() => model.canUndo), false);
     const reordered = await page.evaluate(async () => {
-      const { DocumentModel } = await import("/dist/editing/document-model.js");
-      const { GraphController } = await import("/dist/graph/interaction-controller.js");
+      const { DocumentModel } = await import("/dist/model/editing/document-model.js");
+      const { GraphController } = await import("/dist/workbench/graph/interaction-controller.js");
       const original = Object.fromEntries([...document.querySelectorAll("#graph [data-edge-path]")].map(path => [
         path.closest("[data-connection-id]").dataset.connectionId, path.getAttribute("d")
       ]));

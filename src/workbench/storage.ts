@@ -1,4 +1,4 @@
-import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/index.js";
 import { PANEL_GEOMETRY_FIELD, isDockSide, type PanelLayoutState } from "./layout/types.js";
 import { restoreWorkbenchPreferences } from "./preferences.js";
 import type { WorkbenchOptions, WorkbenchPreferences } from "./types.js";

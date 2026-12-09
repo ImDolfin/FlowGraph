@@ -1,4 +1,4 @@
-import { DOCK_SIDE, type DockSide } from "../../contracts/panels.js";
+import { DOCK_SIDE, type DockSide } from "../../contracts/index.js";
 
 /** Identifies relative insertion around a target panel. */
 export const DOCK_PLACEMENT = Object.freeze({ before: "before", after: "after" } as const);

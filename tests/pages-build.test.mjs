@@ -11,7 +11,7 @@ const repository = fileURLToPath(new URL("../", import.meta.url));
 
 async function fixture(parent) {
   const directory = await mkdtemp(path.join(parent, "checkout-"));
-  for (const file of ["src/index.ts", "dist/index.js", "dist/gallery/attributes.json", ...exampleAssets]) {
+  for (const file of ["src/index.ts", "dist/index.js", "dist/samples/gallery/attributes.json", ...exampleAssets]) {
     const destination = path.join(directory, file);
     await mkdir(path.dirname(destination), { recursive: true });
     if (file.startsWith("examples/")) await copyFile(path.join(repository, file), destination);
@@ -50,7 +50,7 @@ test("Pages publication includes only explicit runtime assets and current compil
     await writeFile(path.join(checkout, file), "must not be published");
   }
   const output = await buildPlayground(checkout);
-  assert.deepEqual((await files(output)).sort(), ["index.html", "dist/index.js", "dist/gallery/attributes.json", ...exampleAssets].sort());
+  assert.deepEqual((await files(output)).sort(), ["index.html", "dist/index.js", "dist/samples/gallery/attributes.json", ...exampleAssets].sort());
 }));
 
 test("all published HTML applies CSP before scripts with exact inline script/importmap hashes", async () => sandbox(async parent => {

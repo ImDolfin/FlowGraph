@@ -1,5 +1,5 @@
-import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
-import { element as createElement } from "../ui/dom.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/index.js";
+import { element as createElement } from "./ui/dom.js";
 import {
   ARIA_ATTRIBUTE,
   ARIA_ROLE,
@@ -9,7 +9,7 @@ import {
   KEYBOARD_KEY,
   TAB_INDEX,
   TAB_NAVIGATION_KEYS,
-} from "../ui/runtime-values.js";
+} from "./ui/runtime-values.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS, type WorkbenchAction } from "./dom-hooks.js";
 import { createPanelShell, type PanelElements } from "./panel-shell.js";
 import { initialPanel, type MutableUiState } from "./storage.js";

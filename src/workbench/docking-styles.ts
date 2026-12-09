@@ -1,6 +1,6 @@
-import { GALLERY_APPLICATION_TOOLBAR_SCOPE, GALLERY_COLUMNS_SCOPE } from "../ui/gallery-preview.js";
-import { DOCK_SIDE } from "../contracts/panels.js";
-import { GRAPH_DOM_CLASSES } from "../graph/dom-hooks.js";
+import { GALLERY_APPLICATION_TOOLBAR_SCOPE, GALLERY_COLUMNS_SCOPE } from "./ui/gallery-preview.js";
+import { DOCK_SIDE } from "../contracts/index.js";
+import { GRAPH_DOM_CLASSES } from "./graph/dom-hooks.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 import { DOCK_COMPASS_SIZE, DOCK_TARGET_CENTER_OFFSET, DOCK_TARGET_SIZE } from "./layout/dock-compass.js";
 import { CORNER_RESIZE_EDGE } from "./layout/types.js";

@@ -1,7 +1,7 @@
-import { element } from "../ui/dom.js";
-import { ARIA_ATTRIBUTE, HTML_TAG, TAB_INDEX } from "../ui/runtime-values.js";
-import { INSPECTOR_CSS } from "../inspector/styles.js";
-import { CUSTOM_PANEL_CSS } from "../panels/styles.js";
+import { element } from "./ui/dom.js";
+import { ARIA_ATTRIBUTE, HTML_TAG, TAB_INDEX } from "./ui/runtime-values.js";
+import { INSPECTOR_CSS } from "./inspector/styles.js";
+import { CUSTOM_PANEL_CSS } from "./panels/styles.js";
 import { WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 import { DOCK_SIDES } from "./layout/types.js";
 import { WORKBENCH_CSS } from "./styles.js";

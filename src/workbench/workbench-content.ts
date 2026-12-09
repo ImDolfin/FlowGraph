@@ -1,13 +1,16 @@
-import type { Annotation, Diagnostic, ObservationFrame } from "../contracts/providers.js";
-import { PANEL_KIND, PANEL_ROLE } from "../contracts/panels.js";
-import { cloneJson } from "../contracts/serialization.js";
-import { shareFrozen } from "../core/immutable.js";
-import type { DocumentModel } from "../editing/document-model.js";
-import type { GraphViewSnapshot } from "../graph/types.js";
-import type { CustomPanelSnapshot } from "../panels/types.js";
-import { EditorServices } from "../services/editor-services.js";
-import { HTML_TAG } from "../ui/runtime-values.js";
-import { WorkbenchObservations } from "./observations.js";
+import {
+  PANEL_KIND,
+  PANEL_ROLE,
+  cloneJson,
+  type Annotation,
+  type Diagnostic,
+  type ObservationFrame,
+} from "../contracts/index.js";
+import { shareFrozen, type DocumentModel } from "../model/index.js";
+import type { GraphViewSnapshot } from "./graph/types.js";
+import type { CustomPanelSnapshot } from "./panels/types.js";
+import { EditorServices, WorkbenchObservations } from "../api/index.js";
+import { HTML_TAG } from "./ui/runtime-values.js";
 import { PanelContentRegistry } from "./panel-content.js";
 import { BuiltinPanelFactories, type BuiltinPanelCallbacks } from "./panel-factories.js";
 import type { WorkbenchPanelShells } from "./panel-shells.js";

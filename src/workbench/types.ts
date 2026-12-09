@@ -1,24 +1,23 @@
-import type { EditorDocument } from "../contracts/document.js";
-import type { DockSide, PanelSchema } from "../contracts/panels.js";
-import type { DockPlacement } from "./layout/types.js";
-import type { EditorSchema } from "../contracts/schema.js";
-import type { DocumentModel } from "../editing/document-model.js";
-import type { DocumentModelOptions } from "../editing/types.js";
-import type { PanelLayoutState } from "./layout/types.js";
 import type {
+  EditorDocument,
+  DockSide,
+  PanelSchema,
+  EditorSchema,
   ActionProvider,
   Annotation,
   DataOptionsProvider,
   Diagnostic,
   ObservationProvider,
   OperationProvider,
-} from "../contracts/providers.js";
-import type { CustomPanelSnapshot } from "../panels/types.js";
-import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "../graph/types.js";
-import type { MetadataHintRegistry } from "../fields/metadata-registry.js";
-import type { KeyValueStorage } from "../ui/dom.js";
-import type { CommandRegistry } from "../ui/commands.js";
-import type { ModelChange } from "../editing/types.js";
+} from "../contracts/index.js";
+import type { DockPlacement } from "./layout/types.js";
+import type { DocumentModel, DocumentModelOptions, ModelChange } from "../model/index.js";
+import type { PanelLayoutState } from "./layout/types.js";
+import type { CustomPanelSnapshot } from "./panels/types.js";
+import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "./graph/types.js";
+import type { MetadataHintRegistry } from "./fields/metadata-registry.js";
+import type { KeyValueStorage } from "./ui/dom.js";
+import type { CommandRegistry } from "./ui/commands.js";
 
 /** Editor preferences kept outside authored graph data. */
 export interface WorkbenchPreferences {

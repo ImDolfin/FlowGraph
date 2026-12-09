@@ -1,4 +1,4 @@
-import { DOCK_SIDE } from "../../contracts/panels.js";
+import { DOCK_SIDE } from "../../contracts/index.js";
 import { CORNER_RESIZE_EDGE, isVerticalDock, type DockEdge, type PanelLayoutState } from "./types.js";
 import type { PanelResizeState, ResizeEdge } from "./types.js";
 import { assertFiniteGeometry } from "./numbers.js";

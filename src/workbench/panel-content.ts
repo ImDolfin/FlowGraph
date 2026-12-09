@@ -1,4 +1,4 @@
-import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/panels.js";
+import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/index.js";
 import type { PanelContentFactory, PanelContext, PanelView } from "./types.js";
 
 export interface PanelRegion {

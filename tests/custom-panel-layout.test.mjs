@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isFieldEnabled, isFieldVisible } from "../dist/inspector/metadata.js";
+import { isFieldEnabled, isFieldVisible } from "../dist/workbench/inspector/metadata.js";
 
 const field = (id, extra = {}) => ({ id, label: id, binding: ["values", id], control: "text", value: { type: "string" }, ...extra });
 

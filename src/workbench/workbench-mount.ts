@@ -1,4 +1,4 @@
-import { SLOT_ATTRIBUTE } from "../ui/runtime-values.js";
+import { SLOT_ATTRIBUTE } from "./ui/runtime-values.js";
 import { TOOLBAR_START_SLOT } from "./dom-hooks.js";
 import type { WorkbenchOptions } from "./types.js";
 

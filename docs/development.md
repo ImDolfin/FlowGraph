@@ -2,6 +2,25 @@
 
 Run commands from this repository root with Node.js 24+ and npm 11+. The repository owns its TypeScript installation and lockfile. No .NET SDK, backend service, sibling checkout, or generated application assets are required.
 
+## Source modules
+
+Feature modules expose their cross-module contracts through `index.ts`. Package entries are assembled separately:
+
+| Module | Responsibility | Allowed dependencies |
+| --- | --- | --- |
+| `src/contracts` | JSON data, schema and provider contracts | None |
+| `src/api` | Host provider calls, request lifetimes, subscriptions and event delivery | Contracts |
+| `src/model` | Bindings, indexes and document editing | Contracts, API |
+| `src/workbench` | Browser editor, graph, fields, inspectors and panels | Contracts, API, Model |
+| `src/samples/gallery` | Optional gallery and its metadata editor | Contracts, API, Model, Workbench |
+| `src/entries` | Package entry points | The modules above |
+
+Module dependencies must follow this direction and cross through the owning module's `index.ts`. The root TypeScript files forward the existing package entries to `src/entries` for compatibility.
+
+Inside Model, `core` may use `bindings`; `editing` may use both. Inside Workbench, `fields` and `graph` may use `ui`; `inspector` and `panels` may use `fields` and `ui`; the workbench shell composes these features. Each feature can also use its own files. These directions preserve the earlier feature boundaries within the new groups.
+
+`tests/import-boundaries.test.mjs` checks resolved static imports and re-exports in source and emitted declarations, including type-only dependencies, against these rules. It also checks for dependency cycles. Nonliteral dynamic imports and dependencies loaded outside the module system are not covered.
+
 ## Install and verify
 
 ```powershell

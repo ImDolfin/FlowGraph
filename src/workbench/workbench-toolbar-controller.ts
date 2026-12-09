@@ -1,4 +1,4 @@
-import { clamp, element } from "../ui/dom.js";
+import { clamp, element } from "./ui/dom.js";
 import {
   ARIA_ATTRIBUTE,
   CSS_VALUE,
@@ -7,11 +7,11 @@ import {
   HTML_TAG_NAME,
   INPUT_TYPE,
   KEYBOARD_KEY,
-} from "../ui/runtime-values.js";
-import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
-import type { PanelSchema } from "../contracts/panels.js";
-import type { CommandRegistry } from "../ui/commands.js";
-import { PANEL_CSS_PROPERTY } from "../panels/dom-hooks.js";
+} from "./ui/runtime-values.js";
+import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
+import type { PanelSchema } from "../contracts/index.js";
+import type { CommandRegistry } from "./ui/commands.js";
+import { PANEL_CSS_PROPERTY } from "./panels/dom-hooks.js";
 import { TOOLBAR_COMMANDS } from "./command-bindings.js";
 import type { DockingGesture } from "./docking-gesture.js";
 import { createKeyboardShortcutHandler } from "./keyboard-shortcuts.js";

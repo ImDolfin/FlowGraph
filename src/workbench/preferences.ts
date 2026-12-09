@@ -1,4 +1,4 @@
-import { GRAPH_CONNECTION_STYLE } from "../graph/types.js";
+import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 import type { WorkbenchPreferences } from "./types.js";
 
 /** Default distance between grid lines and snap points in canvas pixels. */

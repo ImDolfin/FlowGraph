@@ -1,4 +1,4 @@
-import { DOCK_SIDE } from "../../contracts/panels.js";
+import { DOCK_SIDE } from "../../contracts/index.js";
 import type { Rect } from "./panel-layout-placement.js";
 import { assertFiniteGeometry } from "./numbers.js";
 import {

@@ -1,5 +1,5 @@
-import { GRAPH_ACTIONS } from "../graph/commands.js";
-import type { CommandRegistry } from "../ui/commands.js";
+import { GRAPH_ACTIONS } from "./graph/commands.js";
+import type { CommandRegistry } from "./ui/commands.js";
 import { WORKBENCH_ACTION } from "./dom-hooks.js";
 import type { Workbench } from "./types.js";
 

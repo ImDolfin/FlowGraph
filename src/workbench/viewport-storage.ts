@@ -1,5 +1,5 @@
-import type { GraphViewport } from "../graph/types.js";
-import { parseGraphViewport } from "../graph/interactions/geometry.js";
+import type { GraphViewport } from "./graph/types.js";
+import { parseGraphViewport } from "./graph/interactions/geometry.js";
 import type { WorkbenchOptions } from "./types.js";
 
 const VIEWPORT_STORAGE_PREFIX = "flowgraph.viewport.v1:";

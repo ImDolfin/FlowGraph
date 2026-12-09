@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BINDING_SOURCE, CONTRACT_KIND, DOCUMENT_ID_PATH, ELEMENT_KIND, PANEL_ROLE } from "@flowgraph/editor/contracts";
 import { DocumentModel, WIRE_FORMAT_VERSION, isSupportedWireVersion, parseContract, serializeContract } from "../dist/index.js";
-import { resolveBinding } from "../dist/bindings/evaluate.js";
+import { resolveBinding } from "../dist/model/bindings/evaluate.js";
 import { schema, document } from "./fixtures/consumer/workspace.mjs";
 
 test("document constants work in envelopes, selection targets, bindings, and panel roles", () => {

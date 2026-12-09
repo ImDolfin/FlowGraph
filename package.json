@@ -38,7 +38,7 @@
     "docs"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node scripts/clean-dist.mjs && tsc --project tsconfig.json",
     "build:playground": "npm run build && node scripts/build-playground.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
     "verify": "npm test",

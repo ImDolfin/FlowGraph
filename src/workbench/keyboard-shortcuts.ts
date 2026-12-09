@@ -1,5 +1,5 @@
-import { isTextEditingTarget } from "../ui/dom.js";
-export { isTextEditingTarget } from "../ui/dom.js";
+import { isTextEditingTarget } from "./ui/dom.js";
+export { isTextEditingTarget } from "./ui/dom.js";
 /** Context for one root-scoped keyboard shortcut. */
 export interface KeyboardShortcutContext {
   readonly isTextInput: boolean;
