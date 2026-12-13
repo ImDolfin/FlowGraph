@@ -489,7 +489,7 @@ test("static build and linked examples run beneath a hosting subpath", async () 
     await page.goto(`${url}/project/?sample=data-pipeline`);
     await expect(page.locator("#sample-title")).toHaveText("Data pipeline");
     await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Panels & callbacks" }).click();
+    await page.getByRole("link", { name: "Asset assignment" }).click();
     await expect(page.locator("[data-flowgraph-workbench]")).toBeVisible();
     await page.getByRole("link", { name: "Graph playground", exact: true }).click();
     await page.getByRole("link", { name: "Multiple workspaces" }).click();

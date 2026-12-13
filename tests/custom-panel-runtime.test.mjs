@@ -181,6 +181,185 @@ test("manual-only accepted results and row selection survive visibility changes 
   assert.deepEqual(runtime.snapshot.state.results.manual, [{ id: "a" }]); assert.deepEqual(runtime.snapshot.state.selection.items, ["a"]);
 });
 
+test("selection reads retain accepted rows across tabs and refresh the latest hidden selection", async () => {
+  const calls = [];
+  const { runtime, model } = setup({
+    panel: {
+      lists: [{ id: "items", label: "Items", items: path("panel", "results", "search"), rowKey: ["id"], columns: [] }],
+      reads: [read("search", path("target", "id"), ["selection"])],
+    },
+    providers: {
+      operations: {
+        invoke: async (call) => {
+          calls.push(call.request);
+          return [{ id: call.request }];
+        },
+      },
+    },
+  });
+  select(model, "a");
+  runtime.setVisible(true);
+  await flush();
+  runtime.selectRows("items", ["a"]);
+  runtime.setVisible(false);
+  runtime.setVisible(true);
+  await flush();
+  assert.deepEqual(calls, ["a"]);
+  assert.deepEqual(runtime.snapshot.state.selection.items, ["a"]);
+  runtime.setVisible(false);
+  for (const id of ["b", "a", "b"]) {
+    select(model, id);
+    runtime.setVisible(false);
+  }
+  assert.deepEqual(calls, ["a"]);
+  runtime.setVisible(true);
+  await flush();
+  assert.deepEqual(calls, ["a", "b"]);
+  assert.deepEqual(runtime.snapshot.state.results.search, [{ id: "b" }]);
+  assert.deepEqual(runtime.snapshot.state.selection.items, []);
+});
+
+test("authored changes while hidden refresh selection reads without activating manual-only reads", async () => {
+  const calls = [];
+  const { runtime, model } = setup({
+    panel: {
+      reads: [
+        read("counter", path("document", "values", "count"), ["selection"]),
+        read("manual", literal("manual"), ["manual"]),
+      ],
+    },
+    providers: {
+      operations: {
+        invoke: async (call) => {
+          calls.push(call.request);
+          return call.request;
+        },
+      },
+    },
+  });
+  model.transact("Initial count", (draft) => draft.set({ kind: "document" }, ["values", "count"], 0));
+  runtime.setVisible(true);
+  await flush();
+  runtime.setVisible(false);
+  for (const count of [1, 2]) {
+    model.transact("Update count", (draft) => draft.set({ kind: "document" }, ["values", "count"], count));
+    runtime.setVisible(false);
+  }
+  assert.deepEqual(calls, [0]);
+  runtime.setVisible(true);
+  await flush();
+  assert.deepEqual(calls, [0, 2]);
+  assert.equal(runtime.snapshot.state.results.counter, 2);
+  assert.equal(runtime.snapshot.reads.manual.status, "idle");
+});
+
+test("reopening resumes interrupted selection reads without refreshing accepted sibling results", async () => {
+  const pending = deferred();
+  const calls = [];
+  let slowCalls = 0;
+  let interrupted;
+  const { runtime, model } = setup({
+    panel: {
+      lists: [{ id: "items", label: "Items", items: path("panel", "results", "stable"), rowKey: ["id"], columns: [] }],
+      reads: [read("stable", literal("stable"), ["selection"]), read("slow", literal("slow"), ["selection"])],
+    },
+    providers: {
+      operations: {
+        invoke: async (call, signal) => {
+          calls.push(call.request);
+          if (call.request === "stable") {
+            return [{ id: "keep" }];
+          }
+          if (++slowCalls === 1) {
+            interrupted = signal;
+            return pending.promise;
+          }
+          return ["resumed"];
+        },
+      },
+    },
+  });
+  select(model);
+  runtime.setVisible(true);
+  await flush();
+  runtime.selectRows("items", ["keep"]);
+  runtime.setVisible(false);
+  assert.equal(interrupted.aborted, true);
+  runtime.setVisible(true);
+  await flush();
+  pending.resolve(["obsolete"]);
+  await flush();
+  assert.deepEqual(calls, ["stable", "slow", "slow"]);
+  assert.deepEqual(runtime.snapshot.state.results.slow, ["resumed"]);
+  assert.deepEqual(runtime.snapshot.state.selection.items, ["keep"]);
+});
+
+test("hiding from a loading notification preserves every unstarted deferred selection read", async () => {
+  const calls = [];
+  const { runtime, model } = setup({
+    panel: { reads: [read("first", literal("first"), ["selection"]), read("second", literal("second"), ["selection"])] },
+    providers: {
+      operations: {
+        invoke: async (call) => {
+          calls.push(call.request);
+          return call.request;
+        },
+      },
+    },
+  });
+  select(model);
+  runtime.setVisible(false);
+  const stop = runtime.subscribe(() => {
+    if (runtime.snapshot.reads.first.status === "loading") {
+      runtime.setVisible(false);
+    }
+  });
+  runtime.setVisible(true);
+  await flush();
+  stop();
+  assert.deepEqual(calls, []);
+  runtime.setVisible(true);
+  await flush();
+  assert.deepEqual(calls, ["first", "second"]);
+  assert.equal(runtime.snapshot.state.results.second, "second");
+});
+
+test("hiding from a dependent loading notification does not replay its accepted source read", async () => {
+  const calls = [];
+  const { runtime, model } = setup({
+    panel: {
+      reads: [
+        read("source", literal("source"), ["selection"]),
+        read("dependent", path("panel", "results", "source", "id"), ["open"]),
+      ],
+    },
+    providers: {
+      operations: {
+        invoke: async (call) => {
+          calls.push(call.request);
+          return call.request === "source" ? { id: "child" } : "child result";
+        },
+      },
+    },
+  });
+  select(model);
+  const stop = runtime.subscribe(() => {
+    if (runtime.snapshot.reads.dependent.status === "loading") {
+      runtime.setVisible(false);
+    }
+  });
+  runtime.setVisible(true);
+  await flush();
+  stop();
+  assert.deepEqual(calls, ["source"]);
+  assert.equal(runtime.snapshot.reads.source.status, "success");
+  runtime.setVisible(true);
+  await flush();
+  assert.deepEqual(calls, ["source", "child"]);
+  assert.deepEqual(runtime.snapshot.state.results.source, { id: "child" });
+  assert.equal(runtime.snapshot.state.results.dependent, "child result");
+});
+
 test("explicit actions prefer editor-aware capability and apply candidates through policy/history", async () => {
   let operations = 0, actions = 0;
   const { runtime, model, graphChanges } = setup({ panel: { actions: [action()] }, providers: { operations: { invoke: async () => { operations++; return null; } }, actions: { execute: async request => { actions++; request.document.values.changed = true; return { value: { done: true }, document: request.document }; } } } });

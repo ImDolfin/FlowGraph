@@ -36,6 +36,7 @@ export class PanelReads {
   private readonly armedReads = new Set<string>();
   private readonly suspendedReads = new Set<string>();
   private readonly readRequests = new Map<string, PendingCall>();
+  private readonly deferredSelectionReads = new Set<string>();
 
   /** Connects read execution with local results and the panel lifecycle. */
   constructor(
@@ -59,6 +60,18 @@ export class PanelReads {
     }
   }
 
+  /**
+   * Defers selection-triggered reads until the hidden panel reopens.
+   * @param onlyPending Whether to defer only reads interrupted by hiding the panel.
+   */
+  deferSelectionReads(onlyPending = false): void {
+    for (const read of this.host.definition().reads) {
+      if (read.refresh.includes(PANEL_READ_TRIGGER.selection) && (!onlyPending || this.pendingReads.has(read.id))) {
+        this.deferredSelectionReads.add(read.id);
+      }
+    }
+  }
+
   /** Starts only the reads whose declared transition occurred. */
   startTriggeredReads(opened: boolean, changedDefinition: boolean, changedSelection: boolean, changedContext: boolean): void {
     const triggers: (typeof PANEL_READ_TRIGGER.open | typeof PANEL_READ_TRIGGER.selection)[] = [];
@@ -72,7 +85,11 @@ export class PanelReads {
 
     // A single transition can match multiple triggers on one read. Start it once for this pass.
     for (const read of this.host.definition().reads) {
-      if (triggers.some((trigger) => read.refresh.includes(trigger))) {
+      if (!this.canStartRead(read)) {
+        return;
+      }
+      if (triggers.some((trigger) => read.refresh.includes(trigger)) || (opened && this.deferredSelectionReads.has(read.id))) {
+        this.deferredSelectionReads.delete(read.id);
         void this.startRead(read);
       }
     }
@@ -131,7 +148,7 @@ export class PanelReads {
   }
 
   private async startRead(read: PanelRead): Promise<void> {
-    if (!this.host.visible() || this.host.disposed() || !this.host.definition().reads.includes(read)) {
+    if (!this.canStartRead(read)) {
       return;
     }
 
@@ -156,6 +173,7 @@ export class PanelReads {
         return;
       }
 
+      this.pendingReads.delete(read.id);
       this.local.setResult(read.id, value);
       put(this.reads, read.id, { status: empty(value) ? PANEL_OPERATION_STATUS.empty : PANEL_OPERATION_STATUS.success });
       publish = true;
@@ -178,6 +196,10 @@ export class PanelReads {
         this.host.notify();
       }
     }
+  }
+
+  private canStartRead(read: PanelRead): boolean {
+    return this.host.visible() && !this.host.disposed() && this.host.definition().reads.includes(read);
   }
 
   private prepareRead(read: PanelRead): PendingCall | undefined {
@@ -266,6 +288,7 @@ export class PanelReads {
     this.armedReads.clear();
     this.suspendedReads.clear();
     if (!preserveAccepted) {
+      this.deferredSelectionReads.clear();
       this.readRequests.clear();
       for (const id of Object.keys(this.reads)) {
         put(this.reads, id, { status: PANEL_OPERATION_STATUS.idle });

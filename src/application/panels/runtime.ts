@@ -179,6 +179,9 @@ export class CustomPanelRuntime {
       this.contextKey = contextKey;
       this.lastSelection = selection;
       this.visible = visible;
+      if (!visible && (changedSelection || changedContext)) {
+        this.reads.deferSelectionReads();
+      }
     } finally {
       this.syncing = false;
     }
@@ -330,6 +333,9 @@ export class CustomPanelRuntime {
   }
 
   private retire(preserveAccepted = false): void {
+    if (preserveAccepted) {
+      this.reads.deferSelectionReads(true);
+    }
     this.reads.retirePending();
     this.actions.retireContext(preserveAccepted);
     this.calls.retire();

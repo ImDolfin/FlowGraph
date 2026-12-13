@@ -2,9 +2,22 @@
 
 Declare a `CustomPanelSchema` in `EditorSchema.panels` to generate application fields, lists, groups and actions inside the normal workbench. Panel IDs share the docking, visibility and selection context of built-in panels. No browser component is required.
 
-Optional `tabGroup: { id, title }` places built-in and generated panels in one shared tabbed shell. Each member retains its own state and public panel body. Inactive tabs are hidden and retire pending reads; selecting a member restores its accepted local state and triggers only its declared open reads. Group tabs, visibility and geometry are detached workbench preferences, outside authored history.
+Optional `tabGroup: { id, title }` places built-in and generated panels in one shared tabbed shell.
+Each member retains its state and public panel body. Inactive tabs retire pending reads.
+Reopening restores accepted local state and runs declared `open` reads.
+Selection-triggered reads also resume if hidden context changes or hiding interrupted their pending request.
+Unchanged accepted reads without an `open` trigger retain their results and row selections.
+Group tabs, visibility and geometry are detached workbench preferences, outside authored history.
 
-Run `npm run start`, then open [/examples/panels/index.html](http://127.0.0.1:5173/examples/panels/index.html). The standalone example has a selection-bound asset search and a review-note form, using separate endpoint registration and transport adapters. Search and form inputs remain outside graph history; assignment returns an undoable document candidate.
+Run `npm run start`, then open the
+[Asset assignment example](http://127.0.0.1:5173/examples/panels/index.html).
+Choose a station, check an asset and assign it. The station card shows the current asset;
+the assignment receipt names both asset and station. Undo restores the previous assignment.
+Switching between Matching assets and Review note retains the query, checked asset and note draft
+while the authored context is unchanged. Graph edits or selection changes invalidate context-bound results.
+Reset or reload clears the demo. Sample handlers run locally; the note form returns a receipt without saving to a server.
+Search and form inputs stay outside graph history. Assignment returns a document candidate through an action adapter.
+The example keeps endpoint registration and transport separate from panel declarations.
 
 ## Declarations and local state
 
@@ -43,7 +56,7 @@ Operation declarations carry semantic IDs, an effect (`read` or `command`) and r
 | Trigger | Behavior |
 | --- | --- |
 | `open` | Load when the panel becomes visible |
-| `selection` | Refresh after graph selection or authored context changes |
+| `selection` | Refresh after graph selection or authored context changes; defer hidden changes until reopening |
 | `input` | Refresh after a local input or row selection changes the resolved request |
 | `manual` | Show an explicit Refresh control, including during an in-flight request |
 
@@ -51,7 +64,13 @@ Automatic reads require a declared operation with effect `read` and an injected 
 
 Explicit actions use `actions` when supplied, otherwise `operations`. Commands run only through explicit activation. An editor-aware `ActionResult.document` is proposed through `DocumentModel` and application policy/history; response bindings never install authored changes. Rejected candidates and provider failures remain visible. Retrying a command requires another explicit activation; the editor never automatically replays an uncertain command.
 
-Requests capture detached inputs, document identity, local change ID and graph selection. Publication checks both captured context and current resolved request bindings. Input or graph changes retire obsolete work, even when a provider ignores cancellation. Hiding a panel cancels pending work but retains accepted local state; reopening refreshes only declared `open` reads. Schema changes reconcile the declaration and retire obsolete operations. Removing a panel or disposing the workbench retires all of its callbacks.
+Requests capture detached inputs, document identity, local change ID and graph selection.
+Publication checks both captured context and current resolved request bindings.
+Input or graph changes retire obsolete work, even when a provider ignores cancellation.
+Hiding cancels pending work and retains accepted local state. Reopening runs declared `open` reads
+and resumes selection-triggered reads deferred by hidden context changes or interrupted by hiding.
+Schema changes reconcile the declaration and retire obsolete operations.
+Removing a panel or disposing the workbench retires all of its callbacks.
 
 ## Detached observations
 
