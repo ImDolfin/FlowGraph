@@ -2,9 +2,147 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createEditor } from "../dist/index.js";
 import { graphFixture } from "./fixtures/consumer/graph-data.mjs";
+import { editingFixture } from "./helpers/regression-fixtures.mjs";
 
 const port = (nodeId, portId) => ({ nodeId, portId });
 const node = (id) => ({ kind: "node", id });
+
+test("reentrant model selection changes replace graph deletion marks", (t) => {
+  const editor = createEditor(editingFixture());
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  const stop = model.subscribe(() => {
+    if (model.selection.primary?.id === "a") {
+      model.select({ targets: [node("b")], primary: node("b") });
+    }
+  });
+  t.after(stop);
+
+  graph.selectNode("a");
+  assert.deepEqual(model.selection.primary, node("b"));
+  assert.deepEqual(graph.markedNodeIds, ["b"]);
+  assert.equal(graph.deleteSelection().kind, "accepted");
+  assert.deepEqual(
+    model.document.nodes.map(({ id }) => id),
+    ["a"],
+  );
+  assert.equal(model.document.connections.length, 0);
+  assert.equal(model.undo(), true);
+  assert.deepEqual(
+    model.document.nodes.map(({ id }) => id),
+    ["a", "b"],
+  );
+  assert.deepEqual(graph.markedNodeIds, ["b"]);
+});
+
+test("reentrant graph selection retains an explicitly marked group", (t) => {
+  const editor = createEditor(editingFixture());
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  const stop = model.subscribe(() => {
+    if (model.selection.primary?.id === "a") {
+      graph.select({ targets: [node("b")], primary: node("b") }, ["a", "b"]);
+    }
+  });
+  t.after(stop);
+
+  graph.selectNode("a");
+  assert.deepEqual(model.selection.primary, node("b"));
+  assert.deepEqual(graph.markedNodeIds, ["a", "b"]);
+  assert.equal(graph.deleteSelection().kind, "accepted");
+  assert.equal(model.document.nodes.length, 0);
+});
+
+test("equivalent selection objects retain explicit marks regardless of property order", (t) => {
+  const editor = createEditor(editingFixture());
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  graph.selectNode("a");
+  const selected = { id: "a", kind: "node" };
+  graph.select({ primary: selected, targets: [selected] }, ["a", "b"]);
+  assert.deepEqual(model.selection.primary, node("a"));
+  assert.deepEqual(graph.markedNodeIds, ["a", "b"]);
+  assert.equal(graph.deleteSelection().kind, "accepted");
+  assert.equal(model.document.nodes.length, 0);
+});
+
+test("graph deletion observes a reentrant external selection during publication", (t) => {
+  const editor = createEditor(editingFixture());
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  const stop = model.subscribe(() => {
+    if (model.selection.primary?.id === "a") {
+      model.select({ targets: [node("b")], primary: node("b") });
+      graph.deleteSelection();
+    }
+  });
+  t.after(stop);
+
+  graph.selectNode("a");
+  assert.deepEqual(
+    model.document.nodes.map(({ id }) => id),
+    ["a"],
+  );
+  assert.deepEqual(graph.markedNodeIds, []);
+});
+
+test("standalone block paste checks the selected block's slot capacity", (t) => {
+  const { schema, document } = editingFixture();
+  const connection = { kind: "connection", id: "edge" };
+  const block = { kind: "block", id: "edge-note" };
+  schema.connections[0].blockSlots[0].maxItems = 1;
+  const editor = createEditor({ schema, document });
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  graph.select({ targets: [block], primary: block });
+  assert.equal(graph.copy(), true);
+  const before = model.snapshot;
+  assert.ok(graph.pasteIssue);
+  assert.equal(graph.paste().kind, "rejected");
+  assert.equal(model.snapshot, before);
+
+  model.transact("Allow another effect", (draft) => draft.remove(block));
+  graph.select({ targets: [connection], primary: connection });
+  assert.equal(graph.pasteIssue, undefined);
+  assert.equal(graph.paste().kind, "accepted");
+  assert.equal(model.document.connections[0].blocks.effects.length, 1);
+});
+
+test("standalone block paste into a compatible selected block slot preserves history", (t) => {
+  const { schema, document } = editingFixture();
+  schema.connections[0].blockSlots[0].maxItems = 2;
+  const editor = createEditor({ schema, document });
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  const block = { kind: "block", id: "edge-note" };
+  graph.select({ targets: [block], primary: block });
+  graph.copy();
+  assert.equal(graph.pasteIssue, undefined);
+  assert.equal(graph.paste().kind, "accepted");
+  const blocks = model.document.connections[0].blocks.effects;
+  assert.equal(blocks.length, 2);
+  assert.notEqual(blocks[0].id, blocks[1].id);
+  assert.deepEqual(blocks[0].values, blocks[1].values);
+  assert.equal(model.undo(), true);
+  assert.deepEqual(model.document, document);
+  assert.equal(model.redo(), true);
+  assert.equal(model.document.connections[0].blocks.effects.length, 2);
+});
+
+test("standalone block paste rejects a selected block's incompatible slot", (t) => {
+  const { schema, document } = editingFixture();
+  schema.connections[0].blockSlots[0].allowedTypes = [];
+  const editor = createEditor({ schema, document });
+  t.after(() => editor.dispose());
+  const { graph, model } = editor;
+  const block = { kind: "block", id: "edge-note" };
+  graph.select({ targets: [block], primary: block });
+  graph.copy();
+  assert.ok(graph.pasteIssue);
+  assert.equal(graph.paste().kind, "rejected");
+  assert.deepEqual(model.document, document);
+  assert.equal(model.canUndo, false);
+});
 
 test("headless graph creates a linked node atomically and obeys current connection policy", (t) => {
   const { schema, document } = graphFixture();

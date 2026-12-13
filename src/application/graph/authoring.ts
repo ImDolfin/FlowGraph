@@ -17,6 +17,7 @@ import {
   getDocumentIndex,
   getNodeRules,
   hasElementTarget,
+  selectionFor,
   type DocumentDraft,
   type GraphClipboard,
   type NodeCreationOptions,
@@ -54,7 +55,6 @@ export interface GraphBlockLocation {
 /** Applies graph authoring commands to a document model and owns local node marks and clipboard state. */
 export class GraphAuthoring {
   private readonly selection = new SelectionController();
-  private updatingSelection = false;
   private clipboard: GraphClipboard | null = null;
   private pasteCount = 0;
 
@@ -316,13 +316,15 @@ export class GraphAuthoring {
     const primary = selection.primary;
     if (primary?.kind === ELEMENT_KIND.block) {
       const location = this.blockLocation(primary.id);
-      return location ? { owner: location.owner, slot: location.slot } : undefined;
+      return location && canPasteBlocks(schema, document, location.owner, location.slot, clipboard.blocks)
+        ? { owner: location.owner, slot: location.slot }
+        : undefined;
     }
 
     if (primary?.kind === ELEMENT_KIND.node || primary?.kind === ELEMENT_KIND.connection) {
       const owner = { kind: primary.kind, id: primary.id };
-      const slot = this.slots(owner).find(
-        (candidate) => canPasteBlocks(schema, document, owner, candidate.id, clipboard.blocks),
+      const slot = this.slots(owner).find((candidate) =>
+        canPasteBlocks(schema, document, owner, candidate.id, clipboard.blocks),
       );
       return slot ? { owner, slot: slot.id } : undefined;
     }
@@ -349,20 +351,14 @@ export class GraphAuthoring {
   }
 
   private synchronizeSelection(): void {
-    if (!this.updatingSelection) {
-      this.selection.synchronize(this.model.selection, this.model.document);
-    }
+    this.selection.synchronize(this.model.selection, this.model.document);
   }
 
   private publishSelection(selection: EditorSelection): void {
-    const updating = this.updatingSelection;
-    this.updatingSelection = true;
-    try {
-      this.model.select(selection);
-      this.selection.acceptLocal(this.model.selection);
-    } finally {
-      this.updatingSelection = updating;
-    }
+    const next = selectionFor(this.model.document, selection);
+    this.selection.acceptLocal(next);
+    this.model.select(next);
+    this.synchronizeSelection();
   }
 }
 

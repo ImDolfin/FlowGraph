@@ -1,4 +1,5 @@
 import { ELEMENT_KIND, type EditorDocument, type EditorSelection, type ElementTarget } from "../../contracts/index.js";
+import { equalJson } from "../../model/index.js";
 
 /** Owns group marks and their synchronization with external model selection changes. */
 export class SelectionController {
@@ -75,7 +76,7 @@ export class SelectionController {
   synchronize(selection: EditorSelection, document: EditorDocument): void {
     if (selection !== this.observed) {
       // Replacing an equivalent selection object should preserve the locally marked move group.
-      if (JSON.stringify(selection) !== JSON.stringify(this.observed)) {
+      if (!equalJson(selection, this.observed)) {
         this.marks.clear();
         for (const target of selection.targets) {
           if (target.kind === ELEMENT_KIND.node) {
