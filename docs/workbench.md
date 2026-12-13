@@ -57,9 +57,67 @@ Optional `panelRenderers` supplies ordered runtime factories `{ key, matches(def
 
 `uiSnapshot` is detached UI state: panel order, visibility/geometry, active group tabs, preferences, compact mode and toolbar collapse. Mutating a snapshot cannot change the workbench. The authored graph and editing history remain in `model`; see [local editing](editing.md). Optional `initialUi` accepts a detached initial state for application preference migration; valid persisted instance settings take precedence. Optional `viewport` restores canvas navigation separately from authored positions.
 
-The **Workspace Options** menu controls snapping, grid size, connection style, panel list rows and reduced motion, and can clear recent additions or restore panel layout/visibility. Defaults are snapping off, grid size 28, curved connections, five list rows and reduced motion off; supported grid sizes are 16, 24, 28, 32 and 40, and list row counts are 3, 5, 8 and 12. `setPreferences` retains previous values for invalid inputs. Preferences are instance-local and do not change authored graph data. Set `connectionStyle` to `"orthogonal"` or `"curved"` through the options menu or `setPreferences({ connectionStyle: "orthogonal" })`. Style changes preserve saved link positions and do not create history entries. `listVisibleRows` and `--fg-list-rows` control generic lists. The earlier `executionTimelineRows` key and `--execution-timeline-rows` variable remain migration aliases; a supplied new preference key takes precedence.
+The **Workspace Options** menu controls snapping, grid size, connection style, list rows and reduced motion.
+Defaults are snapping off, grid size 28, curved connections, five list rows and reduced motion off.
+Grid sizes accept positive finite numbers; list row counts accept positive safe integers.
+`setPreferences` retains the previous value for invalid input. Preferences remain outside authored history.
+
+The default menu presets are grid sizes 16, 24, 28, 32, 40 and row counts 3, 5, 8, 12.
+Presets do not restrict programmatic or persisted values. The menu includes a current value absent from its presets.
+`listVisibleRows` and `--fg-list-rows` control generic lists. The earlier `executionTimelineRows` key and
+`--execution-timeline-rows` variable remain migration aliases; the new preference key takes precedence.
+
+Set `connectionStyle` to `"orthogonal"` or `"curved"` through the menu or `setPreferences`.
+Style changes preserve saved link positions and do not create history entries.
 
 Persistence is opt-in: supply both a storage object implementing `getItem`/`setItem` and a nonempty `storageKey`. Panel preferences use `flowgraph.workbench.v1:<storageKey>`. Navigation stores one last-document identity and transform under `flowgraph.viewport.v1:<storageKey>`; a valid matching transform takes precedence over the supplied `viewport`. Explicit document renames retain that transform under the new identity, including through undo/redo. Opening another document never applies the previous document's transform. Use different keys for independently persisted views. Omitting persistence keeps UI state in memory. Storage contains only UI state; authored documents and transient provider data are integration-owned. Malformed viewport entries remain intact until an explicit navigation or document rename replaces them. Unavailable storage and write failures fall back to usable in-memory state.
+
+## Navigation and menu configuration
+
+Use `graphNavigation` and `preferencePresets` at mount time. Configuration is validated and copied before the editor
+and DOM are created; later mutations to caller-owned objects do not alter the mounted view.
+
+```typescript
+const workbench = mountWorkbench(container, {
+  schema,
+  document,
+  preferences: { graphGridSize: 20, listVisibleRows: 6 },
+  preferencePresets: { graphGridSizes: [10, 20, 36], listVisibleRows: [4, 6, 10] },
+  graphNavigation: {
+    minimumScale: 0.2,
+    maximumScale: 4,
+    fitPadding: 32,
+    fitSelectionPadding: 24,
+    historyLimit: 60,
+    recentDefinitionLimit: 12
+  }
+});
+```
+
+| Setting | Default | Contract |
+| --- | --- | --- |
+| `minimumScale` | 0.45 | Ordinary zoom floor; large graphs extend the range to their fitted scale |
+| `maximumScale` | 1.8 | Strict scale ceiling; finite, positive and at least the minimum |
+| `fitPadding` | 28 | Finite nonnegative canvas pixels per edge for Fit all |
+| `fitSelectionPadding` | 20 | Finite nonnegative canvas pixels per edge for Fit selection |
+| `historyLimit` | 30 | Nonnegative safe-integer Back/Forward capacity; zero disables history |
+| `recentDefinitionLimit` | 8 | Nonnegative safe-integer node/block recent-list capacity; zero disables recents |
+
+Both scale bounds must be finite and positive. The interval must support safe-integer canvas extents:
+`Number.MAX_SAFE_INTEGER / maximumScale` must remain finite. Malformed configuration raises `RangeError`.
+Extreme camera requests that cannot be represented keep the last valid view. A resize that makes the existing camera
+unrepresentable recovers to a finite ordinary view at the origin.
+`parseGraphViewport` validates the transform's finite coordinates and positive finite scale, independently of these settings.
+
+The adaptive zoom floor comes from the whole graph and the larger of the two fit paddings. Wheel zoom can return to
+that floor after zooming in. Direct viewport restoration constrains scale to the measured range while preserving
+the canvas center. Back/Forward retains previously accepted fitted scales when selection-dependent labels change;
+the configured maximum and finite-projection checks still apply. With a hidden canvas, requested transforms wait
+for measurable geometry; Fit is a no-op.
+Initial normalization does not overwrite malformed persisted navigation. Explicit navigation and rename can replace it.
+
+Preset arrays are ordered, copied and deduplicated. Empty arrays leave only the current value in the menu.
+Invalid preset containers or entries raise `RangeError`. Remount to use a different navigation configuration or preset set.
 
 ## Focus and lifetime
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0 - 2026-12-13
+
+### Added
+
+- `graphNavigation` mount options for zoom bounds, fit padding, Back/Forward history and recent-definition retention.
+- `preferencePresets` mount options for grid-size and list-row menus, with detached, validated per-instance choices.
+- Public `GraphNavigationOptions` and `WorkbenchPreferencePresets` types from `@flowgraph/editor/workbench`.
+
+### Changed
+
+- Fit large graphs below the ordinary minimum zoom using measured content and canvas padding.
+  Wheel zoom uses the adaptive range and viewport history retains accepted fitted states; the configured maximum remains strict.
+- Validate `parseGraphViewport` as finite coordinates and positive finite scale. Measured view policy applies scale bounds.
+- Accept positive finite grid sizes and positive safe-integer row counts independently of menu membership.
+  Menus include the current value when it is absent from the configured presets, including after reload.
+- Allow zero retention to disable Back/Forward or recent additions. Existing defaults and legacy row aliases remain available.
+- Validate mount configuration before creating editor or DOM lifetimes.
+  Unsupported numeric transforms preserve the last valid view.
+
 ## 0.9.1 - 2026-12-13
 
 ### Fixed

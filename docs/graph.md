@@ -30,7 +30,16 @@ Visible routes keep external labels readable and node/port controls interactive.
 
 ## Gestures and commands
 
-Select a card, block or connection directly. Primary selection controls the inspector; node marks form an independent group for movement, copying, deletion and fitting. A normal node click selects and marks that node. Ctrl/Meta-click toggles its mark, while dragging a marked node retains its group. Background left drag marks intersecting cards, with Ctrl/Meta adding to the group. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the pointer; scrolling a block list retains native scrolling. Zoom is bounded between 0.45 and 1.8.
+Select a card, block or connection directly. Primary selection controls the inspector; node marks form an independent
+group for movement, copying, deletion and fitting. A normal node click selects and marks that node.
+Ctrl/Meta-click toggles its mark, while dragging a marked node retains its group. Background left drag marks intersecting
+cards, with Ctrl/Meta adding to the group. Shift+left drag or middle drag pans. Wheel zoom stays anchored beneath the
+pointer; scrolling a block list retains native scrolling.
+
+The ordinary zoom range defaults to 0.45–1.8. `graphNavigation` configures the bounds and fit padding.
+Large graphs extend the lower interaction bound to their fitted scale; Fit all and Fit selection use their own
+padding in canvas pixels. The configured maximum remains strict. Zooming out after a canvas or geometry change
+does not force an inward zoom. Fitting an empty or hidden surface leaves navigation unchanged.
 
 Drag and wheel input update the view once per animation frame using the latest input. Pointer release applies its final coordinates before committing. Node movement previews stay outside the authored document until release. A completed group move, its snapped anchor delta and all adapter effects form one transaction. Escape, pointer cancellation, refresh or disposal retires the preview and queued input. Pan, zoom, fitting and navigation remain instance UI state outside authored history.
 
@@ -40,11 +49,17 @@ A click still selects the connection and reveals its effects. Movement previews 
 
 Drag a named output to a compatible input to create a connection. The selected connection type and effective schema rules determine availability. A saturated port cannot silently replace another route. **Reconnect** changes the selected connection's endpoints while retaining its identity, values and owned blocks. Escape, refresh or changing selection cancels armed reconnection. Dropping an output onto empty canvas opens a compatible node/input catalog; choosing an entry creates the node and route in one transaction. Dropping on an incompatible existing element shows an error.
 
-**Add node** and slot add controls open the full schema catalog. Right-clicking the background, a node or a connection opens only recently used compatible definitions; an empty recent list stays empty. Recent node/block keys are exact and case-sensitive, bounded to eight, and persist only through the workbench's explicit storage scope, under `flowgraph.graph.v1:<storageKey>`.
+**Add node** and slot add controls open the full schema catalog. Right-clicking opens recently used compatible
+definitions; an empty recent list stays empty. Keys are exact and case-sensitive. `graphNavigation.recentDefinitionLimit`
+defaults to eight per list; zero disables recent additions. Recents use only the explicit instance storage scope,
+under `flowgraph.graph.v1:<storageKey>`. Configured limits also trim restored lists.
 
 **Grid** arranges nodes in stable route layers as one undoable transaction. Disconnected nodes retain declared order in the first column. Mounting or resizing does not fit the graph automatically: the initial viewport is `{ x: 0, y: 0, scale: 1 }`, or the supplied viewport. Explicit fitting and navigation change only view state. **Clear recent additions** clears the instance's stored creation choices.
 
-`parseGraphViewport(value)` returns a detached supported transform or `null`, so consumers can validate stored view state with the same bounds as interactive zoom. Workbench UI storage retains pan and zoom independently of authored graph data. Catalog panels may declare exact node/block type lists for separate definition views; these lists filter display only, leaving the complete schema available for attachment permissions.
+`parseGraphViewport(value)` returns a detached transform with finite own `x` and `y` and positive finite `scale`,
+or `null` for malformed data. It does not apply view-specific scale limits; the measured graph applies those during
+restoration. Saved fitted views can therefore reload below the ordinary zoom minimum. Navigation stays separate from
+authored data. Catalog type lists filter display without restricting attachment permissions.
 
 | Key | Behavior |
 | --- | --- |
@@ -62,7 +77,10 @@ When a block is selected, `editor.graph.paste()` checks its owning slot before o
 An unavailable destination returns a rejected edit outcome. Reentrant external model selection changes replace stale
 node marks before subsequent graph commands; deliberate local marked groups still control group operations.
 
-**Find node** filters visible titles, without adding implicit identity searches. **Jump** selects and centers its node. **Fit selection** includes the owning nodes of selected blocks/connections; **Fit all** also includes visible route labels, loops and connection-owned component cards. Back/Forward retains up to 30 selection/viewport navigation snapshots.
+**Find node** filters visible titles, without adding implicit identity searches. **Jump** selects and centers its node.
+**Fit selection** includes owning nodes of selected blocks/connections; **Fit all** also includes visible labels,
+loops and connection-owned component cards. Back/Forward retains up to `graphNavigation.historyLimit` snapshots,
+defaulting to 30; zero disables retention. Navigation and recent-definition limits are independent of document undo history.
 
 ## Policy and feedback
 
