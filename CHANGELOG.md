@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.2 - 2026-12-13
+
+### Changed
+
+- Order Explore as Graph playground, Multiple workspaces, then Control gallery.
+
+### Removed
+
+- Remove the standalone Asset assignment / Panels & callbacks demo, its integration-dialog link and published assets.
+  The former `/examples/panels/index.html` URL is no longer available.
+  Generated-panel library APIs and package entries are unchanged.
+
 ## 0.10.1 - 2026-12-13
 
 ### Fixed

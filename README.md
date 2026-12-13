@@ -1,6 +1,6 @@
 # FlowGraph
 
-Current version: **0.10.1**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+Current version: **0.10.2**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
 
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
@@ -44,10 +44,10 @@ See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph
 ## Compatibility and integration
 
 The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
-`artifacts/packages/flowgraph-editor-0.10.1.tgz`. Install that file in the consuming application:
+`artifacts/packages/flowgraph-editor-0.10.2.tgz`. Install that file in the consuming application:
 
 ```powershell
-npm.cmd install <path-to-package>/flowgraph-editor-0.10.1.tgz
+npm.cmd install <path-to-package>/flowgraph-editor-0.10.2.tgz
 ```
 
 Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
@@ -72,7 +72,10 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Open http://127.0.0.1:5173 to edit three sample workflows, explore the control gallery, save drafts in your browser, and import/export document JSON. No backend is required. `npm.cmd run build:playground` builds a static site in `artifacts/playground/` for hosting. See [playground and embedding](docs/playground.md) for the walkthrough and a minimal library integration.
+Open http://127.0.0.1:5173. Explore lists Graph playground, Multiple workspaces and Control gallery, in that order.
+Edit sample workflows, compare independent workspaces, try controls, save browser drafts and import/export document JSON.
+No backend is required. `npm.cmd run build:playground` builds a static site in `artifacts/playground/` for hosting.
+See [playground and embedding](docs/playground.md) for the walkthrough and a minimal library integration.
 
 The included **Deploy playground** workflow publishes verified static output to GitHub Pages. Follow the [Pages setup and security guide](docs/playground.md#deploy-to-github-pages) to enable Actions publishing, restrict the deployment environment, and enforce HTTPS.
 
