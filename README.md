@@ -1,10 +1,10 @@
 # FlowGraph
 
-Current version: **0.10.3**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+Current version: **0.11.0**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
 
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
-An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. Focused provider interfaces connect persistence, options, validation, actions and observations.
+An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. A separate `WorkbenchTheme` defines editor colors and typography. Focused provider interfaces connect persistence, options, validation, actions and observations.
 
 `serializeContract` and `parseContract` check strict JSON data and supported envelope versions while preserving unknown content. `DocumentModel` adds atomic edits, defaults, clipboard and undo/redo with synchronous application policy. `mountWorkbench` creates isolated graph/panel views with gestures, catalogs, docking, preferences and disposal. Schema-driven inspectors edit document and component fields with injected option/action providers. Schema-declared custom panels generate fields, lists and explicit operations with detached local state and observation feedback.
 
@@ -39,15 +39,15 @@ try {
 
 The session keeps graph edits in the document and live feedback outside its undo history. Its snapshots are deeply frozen and shared. Clone a snapshot before editing it outside a transaction. See [headless authoring](docs/editing.md#headless-authoring).
 
-See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
+See [themes](docs/themes.md), [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
 
 ## Compatibility and integration
 
 The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
-`artifacts/packages/flowgraph-editor-0.10.3.tgz`. Install that file in the consuming application:
+`artifacts/packages/flowgraph-editor-0.11.0.tgz`. Install that file in the consuming application:
 
 ```powershell
-npm.cmd install <path-to-package>/flowgraph-editor-0.10.3.tgz
+npm.cmd install <path-to-package>/flowgraph-editor-0.11.0.tgz
 ```
 
 Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
@@ -74,6 +74,7 @@ npm.cmd start
 
 Open http://127.0.0.1:5173. Explore lists Graph playground, Multiple workspaces and Control gallery, in that order.
 Edit sample workflows, compare independent workspaces, try controls, save browser drafts and import/export document JSON.
+Choose System, Light, Dark or Slate under **Workspace Options → Color theme**. Each workspace keeps its own choice.
 No backend is required. `npm.cmd run build:playground` builds a static site in `artifacts/playground/` for hosting.
 See [playground and embedding](docs/playground.md) for the walkthrough and a minimal library integration.
 

@@ -8,6 +8,7 @@
 | [Providers](providers.md) | Optional runtime seams, request context, panel state, edit policy and detached observations |
 | [Editing](editing.md) | Headless authoring sessions, document transactions, history, defaults, identities and clipboard |
 | [Workbench](workbench.md) | Mount/dispose, schema panel shells, docking, instance preferences and lifecycle |
+| [Themes](themes.md) | Versioned appearance, semantic colors, typography, selection and scoped persistence |
 | [Graph editing](graph.md) | Schema rendering, graph gestures, creation catalogs, navigation and detached feedback |
 | [Inspectors](inspectors.md) | Schema fields, metadata controls, dependent resets, option loading and explicit actions |
 | [Generated panels](panels.md) | Custom panels, named operations, read/action lifecycle and endpoint-style integration |

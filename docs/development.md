@@ -22,9 +22,13 @@ FlowGraph uses ports and adapters. The workbench translates gestures into the sa
 
 Each directory immediately under `src/application/` is a registered feature. Keep session wiring and shared host integration
 types directly in `src/application/`. Inside `src/model/`, the groups are `bindings`, `core` and `editing`. Inside
-`src/workbench/`, they are `fields`, `graph`, `inspector`, `panels` and `ui`. The `layout` directory belongs to the workbench
-shell. Private folders may nest inside a registered feature. When adding a feature root, update this map and
-`tests/import-boundaries.test.mjs`.
+`src/workbench/`, they are `fields`, `graph`, `inspector`, `panels`, `themes` and `ui`. The `layout` directory belongs to the workbench
+shell. Private folders may nest inside a registered feature. When adding a feature root, update this map,
+`scripts/check-boundaries.mjs` and its CLI scenarios in `tests/import-boundaries.test.mjs`.
+
+`workbench/themes` owns versioned visual configuration, palette resolution and the instance theme stylesheet.
+It depends on Contracts and its own files. Workbench composition selects themes and owns their UI persistence.
+Graph and field rendering consume CSS tokens; they do not depend on the theme implementation.
 
 Each module exposes an `index.ts`. Package entries select supported exports from those interfaces. The root entry exposes headless authoring, `/contracts` exposes data, and `/workbench` and `/gallery` expose browser adapters. Inside Model, editing uses the binding and index modules. Within Workbench the shell composes graph, inspector and panel views; inspector and panel views share field controls.
 

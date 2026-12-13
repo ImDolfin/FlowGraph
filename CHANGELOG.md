@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.0 - 2026-12-13
+
+### Added
+
+- Add versioned workbench themes, separate from schema rules and authored flow data.
+  Register JSON definitions with semantic colors and typography through the browser package entry.
+- Add a Color theme chooser to Workspace Options with System, Light, Dark and registered themes.
+  Expose `themeId`, `setTheme(id)` and the selected ID in UI snapshots.
+- Persist theme selections per workspace when storage is configured. Preserve document values, selection,
+  viewport and undo history when changing themes.
+- Include a Slate theme in Graph playground and Multiple workspaces. Keep the existing Explorer destinations.
+- Remeasure graph cards, ports and captions after font changes. Keep schema node accents and explicit display font sizes.
+
+### Compatibility
+
+- The schema/document wire format remains `1.0`. Theme definitions use their own version `1`.
+- Existing mounts default to System, preserving browser appearance and host CSS styling.
+  Theme registration is fixed at mount time; the host owns file loading and additional catalogs.
+
 ## 0.10.3 - 2026-12-13
 
 ### Tests
