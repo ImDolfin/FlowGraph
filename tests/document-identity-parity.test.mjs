@@ -19,6 +19,58 @@ test("explicit document rename preserves content and scoped rules through undo a
   assert.equal(model.snapshot.document.id, "renamed");
 });
 
+test("instance-only slots remain available to block creation and paste during rename", () => {
+  const slot = "instance-only";
+  const owner = { kind: "node", id: "a" };
+  const catalog = structuredClone(schema);
+  catalog.instanceRules.nodes.a.blockSlots.push({ id: slot, label: "Instance only", allowedTypes: ["note"] });
+  const startingCatalog = structuredClone(catalog);
+
+  for (const renameFirst of [true, false]) {
+    const model = new DocumentModel(catalog, document, {
+      policy: {
+        evaluate(proposal) {
+          assert.equal(proposal.before.id, document.id);
+          assert.equal(proposal.proposed.id, "renamed");
+          assert.deepEqual(proposal.schema, startingCatalog);
+          return { kind: "accept", document: proposal.proposed };
+        },
+      },
+    });
+    const clipboard = model.copy({ targets: [{ kind: "block", id: "audit-1" }] });
+    assert.equal(
+      model.transact("Rename and add blocks", (draft) => {
+        if (renameFirst) {
+          draft.renameDocument("renamed");
+        }
+
+        draft.createBlock(owner, slot, "note", { id: "added" });
+        draft.paste(clipboard, { owner, slot });
+
+        if (!renameFirst) {
+          draft.renameDocument("renamed");
+        }
+      }).kind,
+      "accepted",
+    );
+
+    const after = model.snapshot;
+    assert.deepEqual(
+      after.document.nodes[0].blocks[slot].map((block) => block.values.message),
+      [null, "Record"],
+    );
+    assert.equal(after.schema.instanceRules.documentId, "renamed");
+    assert.equal(model.undo(), true);
+    assert.deepEqual(model.document, document);
+    assert.deepEqual(model.schema, startingCatalog);
+    assert.equal(model.redo(), true);
+    assert.deepEqual(model.document, after.document);
+    assert.deepEqual(model.schema, after.schema);
+  }
+
+  assert.deepEqual(catalog, startingCatalog);
+});
+
 test("identity field edits remain explicit while element identities and invalid renames are protected", () => {
   const model = new DocumentModel(schema, document);
   model.transact("Edit identity", draft => draft.set({ kind: "document" }, ["id"], "field-renamed"));

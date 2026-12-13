@@ -1,25 +1,30 @@
 import {
-  AUTHORED_PROPERTY,
   DOCUMENT_ID_PATH,
   ELEMENT_KIND,
   FIELD_PROPERTY,
-  EDIT_ERROR_MESSAGE, FLOW_GRAPH_ERROR_CODES, FlowGraphError,
-  type BlockDocument, type ConnectionDocument, type EditorDocument,
-  type EditorSelection, type ElementTarget,
+  EDIT_ERROR_MESSAGE,
+  FLOW_GRAPH_ERROR_CODES,
+  FlowGraphError,
+  type BlockDocument,
+  type ConnectionDocument,
+  type EditorDocument,
+  type EditorSelection,
+  type ElementTarget,
   type IdentifiedElementKind,
   type NodeDocument,
   type Point,
   type PortReference,
   type FieldSchema,
-  type JsonPath, type JsonValue,
+  type JsonPath,
+  type JsonValue,
   type EditorSchema,
 } from "../../contracts/index.js";
-import { getDocumentIndex, getSchemaIndex, rulesFor, type DocumentIndex } from "../core/indexes.js";
+import { getDocumentIndex, getSchemaIndex, type DocumentIndex } from "../core/indexes.js";
 import { copyOwned, isOwnedFrozen } from "../core/immutable.js";
-import { allElements, clone, isElementKind, selectionFor, write, type Mutable } from "./data.js";
+import { allElements, clone, isElementKind, selectionFor, type Mutable } from "./data.js";
 import { pasteGraphClipboard } from "./clipboard.js";
-import { applyDraftDefaults, checkBlockIndex, checkEditableFieldPath } from "./draft-values.js";
-import { createDraftConnection, createDraftNode } from "./draft-values.js";
+import { applyDraftDefaults, checkBlockIndex, checkDraftSlot, checkEditableFieldPath } from "./draft-values.js";
+import { createDraftBlock, createDraftConnection, createDraftNode, writeDraftField } from "./draft-values.js";
 import type { BlockCreationOptions, GraphClipboard, NodeCreationOptions, PasteOptions } from "./types.js";
 
 type OwnerTarget = { readonly kind: typeof ELEMENT_KIND.node | typeof ELEMENT_KIND.connection; readonly id: string };
@@ -31,6 +36,7 @@ export class DocumentDraft {
   private selection: EditorSelection;
   private active = true;
   private requestedIdentity: string | undefined;
+  private readonly scopedRules: EditorSchema["instanceRules"];
   private readonly reserved = new Set<string>();
   // Owner kind is part of the baseline identity; opaque authored members cannot change that identity.
   private readonly preserved = new Map<string, NodeDocument | ConnectionDocument>();
@@ -38,13 +44,14 @@ export class DocumentDraft {
 
   /** @internal Construct drafts through DocumentModel.transact. */
   constructor(
-    private readonly schema: EditorSchema,
+    private schema: EditorSchema,
     document: EditorDocument,
     selection: EditorSelection,
     private readonly generate: (kind: IdentifiedElementKind, occupied: ReadonlySet<string>) => string,
   ) {
     this.document = isOwnedFrozen(document) ? (copyOwned(document) as Mutable<EditorDocument>) : clone(document);
     this.selection = clone(selection);
+    this.scopedRules = schema.instanceRules?.documentId === document.id ? schema.instanceRules : undefined;
   }
 
   /** Returns detached current candidate data for composing edits. */
@@ -114,27 +121,15 @@ export class DocumentDraft {
     }
 
     const entity = this.owner(owner);
-    const rules =
-      owner.kind === ELEMENT_KIND.node
-        ? rulesFor(this.schema, this.document, entity as NodeDocument)?.blockSlots
-        : getSchemaIndex(this.schema).connection(entity.type)?.blockSlots;
-    if (!rules?.some((item) => item.id === slot)) {
-      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, "Unknown block slot.");
-    }
-
-    const block: Mutable<Partial<BlockDocument>> = { id: this.id(ELEMENT_KIND.block, options.id), type };
-    applyDraftDefaults(block, definition.fields);
-    if (!Object.hasOwn(block, AUTHORED_PROPERTY.values)) {
-      block.values = {};
-    }
-
+    checkDraftSlot(this.lookupIndex(), owner, entity.type, slot, "Unknown block slot.");
+    const block = createDraftBlock(this.id(ELEMENT_KIND.block, options.id), type, definition);
     const blocks = this.slot(entity, slot);
     const index = options.index ?? blocks.length;
     checkBlockIndex(index, blocks.length);
-    blocks.splice(index, 0, block as Mutable<BlockDocument>);
+    blocks.splice(index, 0, block);
     this.index = undefined;
 
-    return block.id!;
+    return block.id;
   }
 
   /** Writes an exact own-property path, retaining unrelated and unknown authored content. */
@@ -149,27 +144,36 @@ export class DocumentDraft {
       return;
     }
 
-    this.checkEditable(target, path);
-    write(this.entity(target), path, value);
+    this.writeField(target, path, value);
   }
 
-  /** Changes the document's persistence identity as an explicit undoable edit. */
+  /** Changes the persistence identity and keeps scoped rules active in the draft.
+   * @param id New document identity with surrounding whitespace removed.
+   * @throws {Error} If the draft has expired, the identity is invalid, or the identity field is read-only.
+   */
   renameDocument(id: string): void {
     this.checkActive();
-    this.checkEditable({ kind: ELEMENT_KIND.document }, DOCUMENT_ID_PATH, true);
+    checkEditableFieldPath(DOCUMENT_ID_PATH, () => this.fields({ kind: ELEMENT_KIND.document }), true);
     if (typeof id !== "string" || !id.trim()) {
       throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.invalidIdentity, "Document identity must be nonempty.");
     }
 
     this.requestedIdentity = id.trim();
     this.document.id = this.requestedIdentity;
+    if (this.scopedRules) {
+      this.schema = { ...this.schema, instanceRules: { ...this.scopedRules, documentId: this.document.id } };
+    }
+    this.index = undefined;
   }
 
-  /** Removes an exact property; removing an array item compacts that array. */
+  /** Removes an exact property and compacts its array when removing an item.
+   * @param target Authored entity to edit.
+   * @param path Property path relative to the entity.
+   * @throws {Error} If the draft has expired, the target or path is invalid, or the removal affects a read-only field.
+   */
   unset(target: ElementTarget, path: JsonPath): void {
     this.checkActive();
-    this.checkEditable(target, path);
-    write(this.entity(target), path, undefined);
+    this.writeField(target, path, undefined);
   }
 
   /** Resets one declared field to a cloned default, or removes it when no default is declared. */
@@ -264,7 +268,6 @@ export class DocumentDraft {
       preserved: this.preserved,
     });
     this.select(selection);
-
     return clone(selection);
   }
 
@@ -274,14 +277,7 @@ export class DocumentDraft {
     }
 
     const owner = this.owner(options.owner);
-    const slots =
-      options.owner.kind === ELEMENT_KIND.node
-        ? rulesFor(this.schema, this.document, owner as NodeDocument)?.blockSlots
-        : getSchemaIndex(this.schema).connection(owner.type)?.blockSlots;
-    if (!slots?.some((item) => item.id === options.slot)) {
-      throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownSlot, EDIT_ERROR_MESSAGE.unknownDestinationSlot);
-    }
-
+    checkDraftSlot(this.lookupIndex(), options.owner, owner.type, options.slot, EDIT_ERROR_MESSAGE.unknownDestinationSlot);
     return this.slot(owner, options.slot);
   }
 
@@ -392,7 +388,12 @@ export class DocumentDraft {
     return this.lookupIndex().fields(target);
   }
 
-  private checkEditable(target: ElementTarget, path: JsonPath, identityEdit = false): void {
-    checkEditableFieldPath(path, () => this.fields(target), identityEdit);
+  private writeField(target: ElementTarget, path: JsonPath, value: JsonValue | undefined): void {
+    writeDraftField(
+      path,
+      value,
+      () => this.fields(target),
+      () => this.entity(target),
+    );
   }
 }

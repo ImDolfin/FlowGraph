@@ -10,10 +10,16 @@ import {
   type BlockSlotSchema,
   type EditorSchema,
 } from "../../contracts/index.js";
-import { elementIdentityKey, equal } from "./data.js";
-import { getDocumentIndex, rulesFor, type DocumentIndex } from "../core/indexes.js";
+import { elementIdentityKey } from "./data.js";
+import { getDocumentIndex, type DocumentIndex } from "../core/indexes.js";
 
-/** Checks structural edits only, without repairing or rejecting unrelated loaded invalid content. */
+/** Checks new structural edits while preserving unchanged loaded and pasted content.
+ * @param before Document before the transaction.
+ * @param after Proposed document after policy evaluation.
+ * @param schema Effective schema for the proposed document.
+ * @param preserved Authored baselines keyed by pasted owner identity.
+ * @throws {FlowGraphError} If changed routes or new attachments violate the effective schema.
+ */
 export function checkEdits(
   before: EditorDocument,
   after: EditorDocument,
@@ -31,8 +37,10 @@ export function checkEdits(
     if (
       old &&
       old.type === connection.type &&
-      equal(old.source, connection.source) &&
-      equal(old.target, connection.target)
+      old.source.nodeId === connection.source.nodeId &&
+      old.source.portId === connection.source.portId &&
+      old.target.nodeId === connection.target.nodeId &&
+      old.target.portId === connection.target.portId
     ) {
       continue;
     }
@@ -114,7 +122,13 @@ function checkOwnerSlots(
   }
 }
 
-/** Checks one route against current rules; unchanged loaded routes are skipped by the transaction-level checker. */
+/** Checks a declared connection type against its endpoint rules; unknown types remain opaque.
+ * @param document Proposed document containing the route and adjacent connections.
+ * @param schema Effective schema for the proposed document.
+ * @param connection Connection to validate.
+ * @param index Optional index for the proposed document and effective schema.
+ * @throws {FlowGraphError} If a declared connection lacks endpoint nodes or rules, or violates its route constraints.
+ */
 export function checkConnection(
   document: EditorDocument,
   schema: EditorSchema,
@@ -131,11 +145,10 @@ export function checkConnection(
     throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownTarget, "A connection needs existing endpoint nodes.");
   }
 
-  const sourceRules = rulesFor(schema, document, source),
-    targetRules = rulesFor(schema, document, target);
-  // Unknown definitions stay copyable; the integration can report their missing rules.
+  const sourceRules = index.rules(source.id),
+    targetRules = index.rules(target.id);
   if (!sourceRules || !targetRules) {
-    return;
+    throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.unknownDefinition, "Connection endpoints need effective node rules.");
   }
 
   const output = sourceRules.ports.find((item) => item.id === connection.source.portId);
@@ -144,11 +157,7 @@ export function checkConnection(
     throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.portIncompatible, EDIT_ERROR_MESSAGE.incompatiblePortDirection);
   }
 
-  if (
-    [output, input].some(
-      (port) => port.connectionTypes !== undefined && !port.connectionTypes.includes(connection.type),
-    )
-  ) {
+  if ([output, input].some((port) => port.connectionTypes !== undefined && !port.connectionTypes.includes(connection.type))) {
     throw new FlowGraphError(FLOW_GRAPH_ERROR_CODES.portIncompatible, EDIT_ERROR_MESSAGE.incompatibleConnectionType);
   }
 
@@ -167,8 +176,9 @@ export function checkConnection(
 function maximum(
   actual: number,
   limit: number | undefined,
-  code: typeof FLOW_GRAPH_ERROR_CODES.slotFull | typeof FLOW_GRAPH_ERROR_CODES.connectionLimit =
-    FLOW_GRAPH_ERROR_CODES.connectionLimit,
+  code:
+    | typeof FLOW_GRAPH_ERROR_CODES.slotFull
+    | typeof FLOW_GRAPH_ERROR_CODES.connectionLimit = FLOW_GRAPH_ERROR_CODES.connectionLimit,
 ): void {
   if (limit !== undefined && actual > limit) {
     throw new FlowGraphError(code, EDIT_ERROR_MESSAGE.maximumExceeded);

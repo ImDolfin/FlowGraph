@@ -1,9 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentModel, parseContract, serializeContract } from "../dist/index.js";
+import { canCreateConnection, DocumentModel, parseContract, serializeContract } from "../dist/index.js";
 import { authoredIds, editingFixture } from "./helpers/regression-fixtures.mjs";
 
 const nodeTarget = id => ({ kind: "node", id });
+
+test("externally proposed unknown connection types remain opaque authored content", () => {
+  const { schema, document } = editingFixture();
+  const model = new DocumentModel(schema, document);
+  const candidate = structuredClone(document);
+  const opaque = {
+    id: "future-edge",
+    type: "future",
+    source: { nodeId: "a", portId: "future-output", retained: true },
+    target: { nodeId: "b", portId: "future-input" },
+    values: { unknown: [null, { keep: true }] },
+    blocks: {},
+  };
+  candidate.connections.push(opaque);
+  assert.equal(model.propose("Import opaque route", candidate).kind, "accepted");
+  assert.deepEqual(model.document.connections.at(-1), opaque);
+  assert.equal(model.undo(), true);
+  assert.deepEqual(model.document, document);
+});
 
 test("loading and editing preserve unsupported authored content without applying fallback defaults", () => {
   const { schema, document } = editingFixture();
@@ -48,6 +67,57 @@ test("exact field paths keep case, literal dots, array indexes and reserved keys
   assert.deepEqual(values.__proto__, { old: true, new: "data" });
   assert.deepEqual(values.constructor, { prototype: "data" });
   assert.equal(Object.prototype.new, undefined);
+});
+
+test("array removals cannot shift read-only field paths", () => {
+  const { schema, document } = editingFixture();
+  schema.nodes[0].fields.push(
+    ...[
+      ["locked-item", ["values", "items", 1]],
+      ["locked-child", ["values", "groups", 1, "items", 1, "name"]],
+    ].map(([id, binding]) => ({ id, label: id, binding, control: "text", value: { type: "string" }, readOnly: true })),
+  );
+  document.nodes[0].values = {
+    items: ["first", "locked", "other"],
+    groups: [{ items: [] }, { items: [{ name: "first" }, { name: "locked" }, { name: "other" }] }],
+  };
+  const model = new DocumentModel(schema, document);
+  const target = nodeTarget("a");
+  const before = model.snapshot;
+  for (const path of [
+    ["values", "items", 0],
+    ["values", "groups", 0],
+    ["values", "groups", 1, "items", 0],
+  ]) {
+    assert.throws(
+      () =>
+        model.transact("Remove a preceding item", (draft) => {
+          draft.set(target, ["label"], "Unpublished");
+          draft.unset(target, path);
+        }),
+      { code: "read-only-field" },
+    );
+    assert.strictEqual(model.snapshot, before);
+    assert.equal(model.canUndo, false);
+  }
+
+  assert.equal(
+    model.transact("Remove following items", (draft) => {
+      draft.unset(target, ["values", "items", 2]);
+      draft.unset(target, ["values", "groups", 1, "items", 2]);
+      draft.unset(target, ["values", "groups", 0, "items", 0]);
+    }).kind,
+    "accepted",
+  );
+  const after = model.document;
+  assert.deepEqual(after.nodes[0].values, {
+    items: ["first", "locked"],
+    groups: [{ items: [] }, { items: [{ name: "first" }, { name: "locked" }] }],
+  });
+  assert.equal(model.undo(), true);
+  assert.deepEqual(model.document, document);
+  assert.equal(model.redo(), true);
+  assert.deepEqual(model.document, after);
 });
 
 test("creation and reset clone declared defaults while preserving null and hidden authored siblings", () => {
@@ -115,16 +185,87 @@ test("clipboard remaps only authored identities and internal endpoints while pre
   assert.deepEqual(model.snapshot.document, result);
 });
 
-test("clipboard also preserves unknown node definitions without guessing a schema", () => {
+test("loaded and pasted subgraphs preserve routes with unknown endpoint rules", () => {
   const { schema, document } = editingFixture();
   document.nodes[0].type = "unknown-station";
   document.nodes[0].values = { opaque: { untouched: [null] } };
   const model = new DocumentModel(schema, document);
-  const clipboard = model.copy({ targets: [nodeTarget("a")] });
-  model.transact("Paste unknown", draft => draft.paste(clipboard));
-  const pasted = model.snapshot.document.nodes.at(-1);
-  assert.equal(pasted.type, "unknown-station");
-  assert.deepEqual(pasted.values, document.nodes[0].values);
+  const candidate = structuredClone(document);
+  candidate.connections[0].source.extension = { retained: true };
+  assert.equal(model.propose("Edit opaque endpoint metadata", candidate).kind, "accepted");
+  const clipboard = model.copy({ targets: [nodeTarget("a"), nodeTarget("b")] });
+  assert.equal(model.transact("Paste unknown", (draft) => draft.paste(clipboard)).kind, "accepted");
+  const pasted = model.document.connections.at(-1);
+  const pastedSource = model.document.nodes.find((node) => node.id === pasted.source.nodeId);
+  assert.equal(pastedSource.type, "unknown-station");
+  assert.deepEqual(pastedSource.values, document.nodes[0].values);
+  assert.deepEqual(pasted.source.extension, candidate.connections[0].source.extension);
+  assert.throws(
+    () =>
+      model.transact("Redirect pasted route", (draft) => {
+        draft.setEndpoints(pasted.id, { ...pasted.source, portId: "missing" }, pasted.target);
+      }),
+    { code: "unknown-definition" },
+  );
+});
+
+test("new and redirected routes require effective rules at both endpoints", () => {
+  const { schema, document } = editingFixture();
+  document.nodes[1].type = "unknown-station";
+  const model = new DocumentModel(schema, document);
+  const source = { nodeId: "a", portId: "in" };
+  const target = { nodeId: "b", portId: "ghost" };
+  const before = model.snapshot;
+
+  assert.equal(canCreateConnection(schema, document, "link", source, target), false);
+  assert.throws(
+    () =>
+      model.transact("Add invalid route", (draft) => {
+        draft.createConnection("link", source, target);
+      }),
+    { code: "unknown-definition" },
+  );
+  assert.throws(
+    () =>
+      model.transact("Redirect invalid route", (draft) => {
+        draft.setEndpoints("edge", source, target);
+      }),
+    { code: "unknown-definition" },
+  );
+  assert.strictEqual(model.snapshot, before);
+  assert.equal(model.canUndo, false);
+});
+
+test("policy can provide endpoint rules before a new route is checked", () => {
+  const { schema, document } = editingFixture();
+  document.nodes[1].type = "unknown-station";
+  const source = { nodeId: "a", portId: "out" };
+  const target = { nodeId: "b", portId: "in" };
+  const model = new DocumentModel(schema, document, {
+    policy: {
+      evaluate(proposal) {
+        return {
+          kind: "accept",
+          document: proposal.proposed,
+          schema: {
+            ...proposal.schema,
+            instanceRules: { documentId: document.id, nodes: { b: schema.nodes[0].rules } },
+          },
+        };
+      },
+    },
+  });
+  assert.equal(canCreateConnection(schema, document, "link", source, target), false);
+  assert.equal(
+    model.transact("Add route with supplied rules", (draft) => {
+      draft.createConnection("link", source, target);
+    }).kind,
+    "accepted",
+  );
+  assert.deepEqual(model.document.connections.at(-1).target, target);
+  assert.equal(model.undo(), true);
+  assert.deepEqual(model.document, document);
+  assert.deepEqual(model.schema, schema);
 });
 
 test("block clipboard and endpoint changes retain authored data and stable connection identity", () => {
