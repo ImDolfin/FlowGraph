@@ -1,6 +1,6 @@
 {
   "name": "@flowgraph/editor",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "description": "Schema-driven browser graph editor.",
   "type": "module",
