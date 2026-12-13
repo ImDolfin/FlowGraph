@@ -41,6 +41,7 @@ test("the packed library installs, imports, type-checks and mounts without devel
     const included = packed.files.map(file => file.path);
     assert.ok(included.includes("dist/index.js"));
     assert.ok(included.includes("dist/index.d.ts"));
+    assert.ok(included.includes("CHANGELOG.md"));
     assert.ok(included.includes("docs/inspectors.md"));
     assert.ok(included.includes("docs/gallery.md"));
     const retiredDirectories = [
@@ -54,7 +55,7 @@ test("the packed library installs, imports, type-checks and mounts without devel
     }
     for (const file of included) {
       assert.ok(file === "package.json"
-        || /^(README|LICENSE|NOTICE)(\..*)?$/i.test(file)
+        || /^(README|CHANGELOG|LICENSE|NOTICE)(\..*)?$/i.test(file)
         || file.startsWith("dist/") || file.startsWith("docs/"), "Unexpected package file: " + file);
     }
 
