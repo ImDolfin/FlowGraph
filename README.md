@@ -1,6 +1,6 @@
 # FlowGraph
 
-Current version: **0.10.2**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+Current version: **0.10.3**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
 
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
@@ -44,10 +44,10 @@ See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph
 ## Compatibility and integration
 
 The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
-`artifacts/packages/flowgraph-editor-0.10.2.tgz`. Install that file in the consuming application:
+`artifacts/packages/flowgraph-editor-0.10.3.tgz`. Install that file in the consuming application:
 
 ```powershell
-npm.cmd install <path-to-package>/flowgraph-editor-0.10.2.tgz
+npm.cmd install <path-to-package>/flowgraph-editor-0.10.3.tgz
 ```
 
 Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
@@ -92,6 +92,9 @@ npm.cmd run start
 ```
 
 Use `npm` instead of `npm.cmd` on Linux or macOS. See [development](docs/development.md) for build, tests and package verification.
+
+Functional tests use the public package entries and observable editor behavior.
+Run `node scripts/check-boundaries.mjs` for the architecture checks included in verification.
 
 ## Repository layout
 

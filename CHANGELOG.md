@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.3 - 2026-12-13
+
+### Tests
+
+- Replace private helper/controller tests with public editor sessions and mounted workbench scenarios.
+  Remove redundant model checks and private routing, metadata, docking and preference permutations.
+- Structure remaining tests as Arrange, Act, Assert, with concise summaries and expected-transition comments.
+  Split the combined workbench scenario into focused panel, document-field and host-styling cases.
+- Preserve distinct history, routing, port interaction, effect eligibility, condition and request-retirement contracts.
+- Check test imports against supported package entries. Keep installed-package, sample-consistency and publication checks.
+- Move architecture verification to `scripts/check-boundaries.mjs` and test its CLI with real TypeScript fixtures.
+  Build cleanup and static-publication tests also exercise their commands.
+
 ## 0.10.2 - 2026-12-13
 
 ### Changed

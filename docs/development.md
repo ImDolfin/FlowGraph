@@ -43,6 +43,26 @@ npm.cmd test
 
 Verification enforces a 400-line maximum for source files and checks the compiled implementation import graph for cycles. Type-only dependencies are erased before the cycle check. Imports computed at runtime are outside this check.
 
+### Test scope
+
+Functional tests use the four supported package entries. Headless scenarios create an editor session;
+browser scenarios mount a workbench and inspect visible controls, authored data and public snapshots.
+Retain a case for a distinct contract, failure/recovery boundary or required integration.
+Prefer representative scenarios over input permutations and duplicate helper-level checks.
+Do not construct private controllers, access private state or test private test helpers.
+Give each behavior test a concise JSDoc summary. Arrange its inputs, act through the public boundary,
+then assert the observable outcome. Keep history and cancellation steps in execution order;
+use short comments to explain their expected transitions.
+
+`tests/public-api-boundary.test.mjs` resolves literal imports from test modules and inline HTML modules
+to actual library files and checks them against the manifest's runtime exports.
+Computed paths, import-map overrides, generated fixture files and private property access require review.
+Installed-package tests separately exercise the generated consumer fixtures.
+
+`node scripts/check-boundaries.mjs` checks source/declaration ownership, permitted dependencies, source size and compiled cycles.
+The verification suite invokes this command and checks rejected real TypeScript fixtures through its CLI.
+Use `--help` for isolated source/declaration checks. Build/publication tests exercise their commands in temporary checkouts.
+
 Contract, editing, graph, inspector and layout tests exercise neutral data, unknown-content preservation, defaults, history, graph presentation/permissions and geometry. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history, and type-checks installed declarations. Real Chromium checks exercise that artifact's graph/panel gestures, initial anchors, keyed DOM retention, catalogs, feedback, responsive layout, multiple mounts and disposal. Installed-package inspector and generated-panel checks cover schema controls, metadata, options, declared reads/actions, local state, history, observations and stale-result retirement. Consumer installation uses only the local tarball, and its temporary directory is removed after testing. Browser tooling is a development dependency; binaries use the normal external browser cache.
 
 `npm.cmd run start` builds and serves the [playground](playground.md) at http://127.0.0.1:5173.
