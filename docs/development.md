@@ -45,7 +45,12 @@ Verification enforces a 400-line maximum for source files and checks the compile
 
 Contract, editing, graph, inspector and layout tests exercise neutral data, unknown-content preservation, defaults, history, graph presentation/permissions and geometry. The package test creates a tarball, checks its file boundary, installs it into an isolated temporary consumer, runs document edits/history, and type-checks installed declarations. Real Chromium checks exercise that artifact's graph/panel gestures, initial anchors, keyed DOM retention, catalogs, feedback, responsive layout, multiple mounts and disposal. Installed-package inspector and generated-panel checks cover schema controls, metadata, options, declared reads/actions, local state, history, observations and stale-result retirement. Consumer installation uses only the local tarball, and its temporary directory is removed after testing. Browser tooling is a development dependency; binaries use the normal external browser cache.
 
-`npm.cmd run start` builds and serves the [playground](playground.md) at http://127.0.0.1:5173. It supplies three editable workflows, browser-local drafts, document import/export, a JSON viewer and onboarding help. The sidebar links the independent two-workbench example, [application panels example](http://127.0.0.1:5173/examples/panels/index.html), and [metadata gallery](http://127.0.0.1:5173/examples/gallery/index.html). Set `PORT` to choose another port. These examples use the repository's built ESM package and require no backend. Stop the server with Ctrl+C.
+`npm.cmd run start` builds and serves the [playground](playground.md) at http://127.0.0.1:5173.
+It supplies three editable workflows, browser-local drafts, document import/export, a JSON viewer and onboarding help.
+Explore lists Graph playground, [Multiple workspaces](http://127.0.0.1:5173/examples/workbench/index.html),
+then [Control gallery](http://127.0.0.1:5173/examples/gallery/index.html).
+Set `PORT` to choose another port. These examples use the repository's built ESM package and require no backend.
+Stop the server with Ctrl+C.
 
 `npm.cmd run build:playground` compiles the library and recreates `artifacts/playground/` as a standalone static site, with all linked examples included. Deploy that directory's contents at a hosting root or project subpath. The verification suite exercises editing, lossless file round-trips, draft recovery/failures, mobile layout, and navigation through the static output under a subpath. Browser screenshots remain under ignored `artifacts/playground-qa/`.
 
@@ -70,4 +75,8 @@ The separate **Deploy playground** workflow verifies and builds on the default b
 
 Static publication tests cover runtime file selection, exact script/importmap hashes, rejection of symbolic/hard links and redirected output, hostile imported labels, blocked inline scripts/handlers, and blocked external requests. Successful ordinary example navigation is checked under the same generated policy.
 
-Explore browser checks exercise all four destinations at desktop, tablet and mobile widths, gallery edits/reset and pane separation, asset assignment/review callbacks, and independent workspace history. Installed-package gallery checks cover the optional column layout at different container widths while retaining overlay behavior for existing callers.
+Explore browser checks assert the three destinations and their order at desktop, tablet and mobile widths.
+They cover gallery edits/reset, pane separation and independent workspace history.
+Static-site checks also verify that removed demo assets are cleared from published output.
+Installed-package gallery checks cover the optional column layout at different container widths
+while retaining overlay behavior for existing callers.

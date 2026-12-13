@@ -4,6 +4,8 @@
 - FlowGraph owns schema-driven editor behavior. Integrating applications own source translation, domain execution, endpoint handlers, persistence, and transport adapters.
 - Keep this repository independently installable, buildable, testable, and packageable. Do not import sibling repositories, parent configuration, their test helpers, or generated outputs.
 - `src/` owns library code; `tests/` owns tests and fixtures; `examples/` owns consumer examples; `scripts/` owns packaging tools; `docs/` owns contracts and guides.
+- Keep Explorer destinations ordered as Graph playground, Multiple workspaces, then Control gallery.
+  Keep navigation links, published example assets and documentation aligned with that set.
 - Preserve unsupported authored content. Keep schema definitions, editable document values, and observations separate as their contracts are introduced.
 - Keep changes within the assigned task. Research and record task plans and handoffs in work records, not product documentation.
 - Prefer focused, readable code and meaningful behavior or boundary tests. Document public TypeScript APIs according to actual behavior.

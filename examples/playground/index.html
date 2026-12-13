@@ -40,7 +40,12 @@ const editor = mountWorkbench(container, {
 const draft = editor.model.snapshot.document;
 
 // Release the editor when your view closes.
-editor.dispose();</code></pre><p class="dialog-note">Use View JSON to inspect the current schema and document separately. The repository README covers installing the local package; registry publication is not configured.</p><a class="button" href="../panels/index.html">Explore provider integration</a></dialog>
+editor.dispose();</code></pre>
+    <p class="dialog-note">
+      Use View JSON to inspect the current schema and document separately.
+      The repository README covers installing the local package; registry publication is not configured.
+    </p>
+  </dialog>
   <dialog id="json-dialog" aria-labelledby="json-title"><div class="dialog-heading"><div><p class="eyebrow">UNDER THE CANVAS</p><h2 id="json-title">Plain data. Clear contracts.</h2></div><button class="icon-button" data-close aria-label="Close JSON">×</button></div><div class="json-controls"><div role="group" aria-label="JSON contract"><button class="button selected" id="show-document" data-action="document" aria-pressed="true">Document</button><button class="button" id="show-schema" data-action="schema" aria-pressed="false">Schema</button></div><button class="button" data-action="copy">Copy JSON</button></div><p id="json-feedback" role="status" aria-live="polite"></p><pre class="json-content" tabindex="0" aria-label="JSON source"><code id="json-content"></code></pre><p class="dialog-note">The schema defines the editor. The document stores your authored graph. Saving, transport, and execution belong to your application.</p></dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-heading"><h2 id="confirm-title">Replace this graph?</h2><button class="icon-button" data-close aria-label="Cancel replacement">×</button></div><p id="confirm-message"></p><div class="confirm-actions"><button class="button" data-close>Cancel</button><button class="button primary" id="confirm-apply">Replace graph</button></div></dialog>
   <script type="module" src="./main.mjs"></script>

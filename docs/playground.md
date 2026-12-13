@@ -19,7 +19,10 @@ Node descriptions are edited in the inspector. Cards show names, priority badges
 
 Open **Component library** to browse **Nodes**, **Actions**, and **Effects**. Select a node or connection to enable blocks it accepts. Each sample includes an **Effects** slot on its connections, with **Record transition** and **Send notification** blocks explicitly opting in through `allowAsEffect: true`. Select a link to inspect its existing effects or add another from the library. Effects are authored data; these examples do not execute them.
 
-The Explore navigation stays available across the [control gallery](gallery.md), the [panels and callbacks example](panels.md), and the independent two-workbench example. The gallery separates its example list, live controls, and metadata instead of covering the preview. The panels example lets you pick a station, assign a matching asset, and submit a review note. Multiple workspaces provides separate edit/undo controls and status for each instance. These examples use local providers and do not execute the sample workflows.
+Explore lists Graph playground, Multiple workspaces and [Control gallery](gallery.md), in that order.
+Multiple workspaces provides separate edit/undo controls and status for each instance.
+The gallery separates its example list, live controls and metadata into panes.
+These examples use local providers and do not execute the sample workflows.
 
 ## Drafts and JSON
 
@@ -89,4 +92,7 @@ function openEditor(
 }
 ```
 
-Supply your own schema/document contracts, using the playground's samples as references. Add [focused providers](providers.md) when the application needs remote options, validation, explicit callbacks, or observations. The [panels example](../examples/panels/index.html) separates handlers and transport adapters and starts with an in-memory implementation. A backend is an optional integration, owned by the application.
+Supply your own schema/document contracts, using the playground's samples as references.
+Add [focused providers](providers.md) when the application needs remote options, validation, explicit callbacks or observations.
+The application owns endpoint handlers and transport adapters; see [operation integration](panels.md#endpoint-style-integration).
+A backend is an optional integration, owned by the application.

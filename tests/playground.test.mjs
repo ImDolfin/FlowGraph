@@ -460,8 +460,12 @@ test("static build and linked examples run beneath a hosting subpath", async () 
   const output = path.join(root, "artifacts/playground");
   await mkdir(output, { recursive: true });
   await writeFile(path.join(output, "removed-asset.txt"), "stale output");
+  const removedDemo = path.join(output, "examples", "panels", "index.html");
+  await mkdir(path.dirname(removedDemo), { recursive: true });
+  await writeFile(removedDemo, "stale demo");
   execFileSync(process.execPath, ["scripts/build-playground.mjs"], { cwd: root });
   await assert.rejects(access(path.join(output, "removed-asset.txt")), { code: "ENOENT" });
+  await assert.rejects(access(removedDemo), { code: "ENOENT" });
   const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
   const server = createServer(async (request, response) => {
     try {
@@ -489,9 +493,11 @@ test("static build and linked examples run beneath a hosting subpath", async () 
     await page.goto(`${url}/project/?sample=data-pipeline`);
     await expect(page.locator("#sample-title")).toHaveText("Data pipeline");
     await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Asset assignment" }).click();
-    await expect(page.locator("[data-flowgraph-workbench]")).toBeVisible();
-    await page.getByRole("link", { name: "Graph playground", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Explore examples", exact: true }).getByRole("link")).toHaveText([
+      "Graph playground",
+      "Multiple workspaces",
+      "Control gallery",
+    ]);
     await page.getByRole("link", { name: "Multiple workspaces" }).click();
     await expect(page.locator("[data-flowgraph-workbench]")).toHaveCount(2);
     await page.getByRole("link", { name: "Graph playground", exact: true }).click();

@@ -18,9 +18,8 @@ after(async () => {
 
 const sections = [
   ["playground", "Graph playground"],
-  ["gallery", "Control gallery"],
-  ["panels", "Asset assignment"],
   ["workbench", "Multiple workspaces"],
+  ["gallery", "Control gallery"],
 ];
 
 test("every Explore destination keeps shared navigation and usable responsive panes", async () => {
@@ -34,6 +33,7 @@ test("every Explore destination keeps shared navigation and usable responsive pa
       await page.goto(`${base}playground/index.html`);
       for (const [id, title] of sections) {
         const navigation = page.getByRole("navigation", { name: "Explore examples", exact: true });
+        await expect(navigation.getByRole("link")).toHaveText(sections.map(([, title]) => title));
         await navigation.getByRole("link", { name: title, exact: true }).click();
         await expect(navigation.getByRole("link", { name: title, exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.locator("[data-flowgraph-workbench]").first()).toBeVisible();
@@ -88,93 +88,6 @@ test("gallery edits remain live in the separated preview and reset preserves the
     await expect(page.locator("[data-gallery-case]")).toHaveCount(2);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
-});
-
-test("asset assignment retains tab inputs and shows undoable results on desktop and mobile", async () => {
-  for (const width of [1440, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 1000 } });
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    try {
-      await page.goto(`${base}panels/index.html`);
-      const headerLines = await page.getByRole("columnheader", { name: "Select", exact: true }).evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return range.getClientRects().length;
-      });
-      assert.equal(headerLines, 1, "the selection column label must remain on one line");
-      if (width === 390) {
-        await page.getByRole("button", { name: "Find & assign", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Assign selected asset", exact: true })).toBeInViewport();
-      }
-      await expect(page.getByRole("button", { name: "Assign selected asset", exact: true })).toBeDisabled();
-      await page
-        .getByRole("row", { name: /Valve assembly/ })
-        .getByRole("checkbox")
-        .check();
-      await page
-        .getByRole("row", { name: /Pump housing/ })
-        .getByRole("checkbox")
-        .check();
-      await expect(page.getByRole("button", { name: "Assign selected asset", exact: true })).toBeDisabled();
-      await page
-        .getByRole("row", { name: /Valve assembly/ })
-        .getByRole("checkbox")
-        .uncheck();
-      await page.getByRole("textbox", { name: "Find assets", exact: true }).fill("pump");
-      await page.getByRole("textbox", { name: "Find assets", exact: true }).blur();
-      await expect(page.getByRole("row", { name: /Pump housing/ })).toHaveCount(1);
-      await page
-        .getByRole("row", { name: /Pump housing/ })
-        .getByRole("checkbox")
-        .check();
-      await page.getByRole("button", { name: "Write a note", exact: true }).click();
-      await page.getByRole("textbox", { name: "Note", exact: true }).fill("A note from the UI");
-      await page.getByRole("textbox", { name: "Note", exact: true }).blur();
-      await page.getByRole("tab", { name: "Matching assets", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Find assets", exact: true })).toHaveValue("pump");
-      await expect(page.getByRole("row", { name: /Pump housing/ }).getByRole("checkbox")).toBeChecked();
-      await page.getByRole("button", { name: "Assign selected asset", exact: true }).click();
-      await expect(page.locator('[data-assignment="review"]')).toHaveText("Pump housing");
-      await expect(page.locator('[data-assignment="archive"]')).toHaveText("No asset assigned");
-      await expect(page.getByRole("textbox", { name: "Assignment receipt", exact: true })).toHaveValue(
-        "Pump housing assigned to Review station.",
-      );
-      await expect(page.locator("#assignment-status")).toHaveText("Pump housing is assigned to Review station.");
-      await page.getByRole("button", { name: "Write a note", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("A note from the UI");
-      await page.getByRole("button", { name: "Submit note", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Receipt", exact: true })).toHaveValue("Note received: A note from the UI");
-      await page.getByRole("button", { name: "Find & assign", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Assignment receipt", exact: true })).toHaveValue(
-        "Pump housing assigned to Review station.",
-      );
-      await page.getByRole("button", { name: "Undo", exact: true }).click();
-      await expect(page.locator('[data-assignment="review"]')).toHaveText("No asset assigned");
-      await page.getByRole("button", { name: "Redo", exact: true }).click();
-      await expect(page.locator('[data-assignment="review"]')).toHaveText("Pump housing");
-      await page.getByRole("button", { name: "Write a note", exact: true }).click();
-      await page.locator('[data-station="archive"]').click();
-      await expect(page.getByRole("row", { name: /Pump housing/ })).toHaveCount(1);
-      await page
-        .getByRole("row", { name: /Pump housing/ })
-        .getByRole("checkbox")
-        .check();
-      await page.getByRole("button", { name: "Assign selected asset", exact: true }).click();
-      await expect(page.locator('[data-assignment="archive"]')).toHaveText("Pump housing");
-      await expect(page.getByRole("textbox", { name: "Assignment receipt", exact: true })).toHaveValue(
-        "Pump housing assigned to Archive station.",
-      );
-      await page.getByRole("button", { name: "Reset demo", exact: true }).click();
-      await expect(page.locator('[data-assignment="review"]')).toHaveText("No asset assigned");
-      await expect(page.locator('[data-assignment="archive"]')).toHaveText("No asset assigned");
-      await expect(page.getByRole("textbox", { name: "Find assets", exact: true })).toHaveValue("");
-      await expect(page.getByRole("textbox", { name: "Assignment receipt", exact: true })).toHaveValue("");
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
-    }
-  }
 });
 
 test("multiple workspaces retain separate edits and undo histories", async () => {

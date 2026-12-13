@@ -4,16 +4,24 @@ const ICON_STROKE_WIDTH = "1.6";
 const BRAND_MARK_SIZE = 34;
 
 const sections = [
-  { id: "playground", title: "Graph playground", icon: "M4 4h5v5H4zM15 4h5v5h-5zM15 15h5v5h-5zM9 6.5h6M17.5 9v6", description: "Edit a workflow, save a local draft, or take your document with you as JSON." },
-  { id: "gallery", title: "Control gallery", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z", description: "Choose a control, edit the live preview, then change its metadata and inspect the result." },
   {
-    id: "panels",
-    title: "Asset assignment",
-    icon: "M3 4h18v16H3zM3 9h18M14 9v11",
-    description: "Choose a station, check an asset and assign it. The station card and graph update; " +
-      "Undo restores the previous assignment. Switching tabs keeps your inputs. Reset or reload clears this local demo."
+    id: "playground",
+    title: "Graph playground",
+    icon: "M4 4h5v5H4zM15 4h5v5h-5zM15 15h5v5h-5zM9 6.5h6M17.5 9v6",
+    description: "Edit a workflow, save a local draft, or take your document with you as JSON.",
   },
-  { id: "workbench", title: "Multiple workspaces", icon: "M3 4h8v16H3zM15 4h6v16h-6z", description: "Edit either workspace and compare the result. Each editor owns its document, selection, history, and view." }
+  {
+    id: "workbench",
+    title: "Multiple workspaces",
+    icon: "M3 4h8v16H3zM15 4h6v16h-6z",
+    description: "Edit either workspace and compare the result. Each editor owns its document, selection, history, and view.",
+  },
+  {
+    id: "gallery",
+    title: "Control gallery",
+    icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    description: "Choose a control, edit the live preview, then change its metadata and inspect the result.",
+  },
 ];
 
 function element(tag, className, text) {

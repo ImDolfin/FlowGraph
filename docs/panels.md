@@ -9,16 +9,6 @@ Selection-triggered reads also resume if hidden context changes or hiding interr
 Unchanged accepted reads without an `open` trigger retain their results and row selections.
 Group tabs, visibility and geometry are detached workbench preferences, outside authored history.
 
-Run `npm run start`, then open the
-[Asset assignment example](http://127.0.0.1:5173/examples/panels/index.html).
-Choose a station, check an asset and assign it. The station card shows the current asset;
-the assignment receipt names both asset and station. Undo restores the previous assignment.
-Switching between Matching assets and Review note retains the query, checked asset and note draft
-while the authored context is unchanged. Graph edits or selection changes invalidate context-bound results.
-Reset or reload clears the demo. Sample handlers run locally; the note form returns a receipt without saving to a server.
-Search and form inputs stay outside graph history. Assignment returns a document candidate through an action adapter.
-The example keeps endpoint registration and transport separate from panel declarations.
-
 ## Declarations and local state
 
 Fields use the [inspector control and metadata contract](inspectors.md). Their bindings address the full panel state:
@@ -80,13 +70,10 @@ Wrong-document, retired-subscription and nonincreasing sequence frames are ignor
 
 ## Endpoint-style integration
 
-The example separates three integration concerns:
-
-- [Schema declarations](../examples/panels/schema.mjs) describe controls and request/response contracts.
-- [Endpoint registration](../examples/panels/endpoints.mjs) maps semantic operation IDs to handlers and checks their inputs.
-- [Transport and action adapters](../examples/panels/transport.mjs) dispatch requests and translate assignment effects into a document candidate.
-
-The runnable example dispatches in memory. An HTTP adapter can replace that transport without changing the panel schema:
+Keep schema declarations, endpoint handlers and transport adapters separate.
+Declarations describe controls and request/response contracts. Handlers validate and execute requests.
+Transport adapters dispatch named operations; action adapters can return document candidates.
+An HTTP operation provider can route semantic IDs without changing the panel schema:
 
 ```ts
 import type { OperationProvider } from "@flowgraph/editor";
