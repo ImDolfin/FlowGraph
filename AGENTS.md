@@ -16,6 +16,7 @@
 
 ## Git Commit Conventions
 
+Commit your work in reviewable and meaningful steps.
 Follow the **Conventional Commits** specification for all commit messages:
 
 `<type>[optional scope]: <description>`
@@ -62,3 +63,15 @@ Follow the **Conventional Commits** specification for all commit messages:
 - For a new feature root, document its responsibility and allowed dependencies in the
   [source module map](docs/development.md#source-modules) and update the [boundary checks](tests/import-boundaries.test.mjs).
   Run `npm.cmd run verify` to check the layout and dependency directions.
+
+## Test Quality
+
+- Keep the suite small and focused on important public API contracts and boundaries. Prefer a few thorough consumer scenarios over blanket, shallow coverage of every member or input permutation.
+- Keep tests focused on a specific behavior, not a whole suite.
+- Write tests in the order Arrange, Act, Assert.
+- Write small comments on to expect happening in tests and at substeps. 
+- Add or retain a test only when it protects a distinct contract, meaningful failure or recovery boundary, or required integration. Strengthen an existing scenario when it can cover the same contract clearly; remove redundant cases without losing important behavior coverage.
+- Test observable behavior through public Emas APIs, supported protected detector extension points, or Unity's public serialized-authoring APIs. Do not expose internals to test assemblies or use reflection to reach private production state.
+- Give each test one clear consumer purpose and an XML summary explaining the contract it protects. Prefer representative scenarios over permutations of the same behavior.
+- Keep coverage for meaningful current behavior, including failure handling. Do not keep cases solely because they once reproduced a regression or exercised a removed/legacy implementation.
+- Avoid testing private test helpers, trivial constants, or implementation details. Keep the required imported-sample consistency checks.
