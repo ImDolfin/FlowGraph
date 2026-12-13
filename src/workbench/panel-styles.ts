@@ -66,9 +66,13 @@ export const PANEL_CSS = `.${WORKBENCH_CLASS.workspace} {
   z-index: 5;
   box-shadow: var(--shadow-md);
 }
+.${WORKBENCH_CLASS.panel}.${WORKBENCH_CLASS.panelForeground} {
+  z-index: 6;
+}
 .${WORKBENCH_CLASS.panel}.${WORKBENCH_CLASS.panelDragging} {
   z-index: 10;
   opacity: 0.92;
+  pointer-events: none;
 }
 .${WORKBENCH_CLASS.panelHeader} {
   position: relative;
@@ -94,7 +98,11 @@ export const PANEL_CSS = `.${WORKBENCH_CLASS.workspace} {
   font-weight: 700;
 }
 .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.hidePanel}"] {
-  display: none;
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  font-size: calc(0.95rem * var(--fg-font-scale, 1));
 }
 .${WORKBENCH_CLASS.panelBody} {
   position: relative;
@@ -176,21 +184,47 @@ ${CONSOLE_LINE}[data-tone="${FEEDBACK_TONE.error}"] {
 .${WORKBENCH_CLASS.panelTabs} {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  flex-wrap: nowrap;
+  gap: 0;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) > h2 {
+  grid-column: 1;
+  grid-row: 1;
+}
+.${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) > button {
+  grid-column: 2;
+  grid-row: 1;
+}
+.${WORKBENCH_CLASS.panelHeader} > .${WORKBENCH_CLASS.panelTabs} {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
 .${WORKBENCH_CLASS.panelTabs} button {
-  padding: 0.15rem 0.35rem;
-  font-size: calc(0.68rem * var(--fg-font-scale, 1));
-  min-height: 20px;
-  border: 1px solid var(--panel-card-border);
+  flex: 0 0 auto;
+  padding: 0.35rem 0.65rem;
+  font-size: calc(0.78rem * var(--fg-font-scale, 1));
+  min-height: 28px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
+  cursor: grab;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .${WORKBENCH_CLASS.panelTabs} button[aria-selected="true"] {
   background: var(--panel-active-bg);
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--panel-active-border);
+  border-bottom-color: var(--accent);
+  box-shadow: none;
 }
 `;

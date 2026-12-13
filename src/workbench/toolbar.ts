@@ -67,7 +67,11 @@ class WorkbenchToolbarBuilder {
     const undoButton = this.iconButton("↶", "Undo", WORKBENCH_ACTION.undo);
     const redoButton = this.iconButton("↷", "Redo", WORKBENCH_ACTION.redo);
     const toggles = this.element(HTML_TAG.div, WORKBENCH_CLASS.toolbarGroup);
-    toggles.setAttribute(ARIA_ATTRIBUTE.label, "Panels");
+    toggles.setAttribute(ARIA_ATTRIBUTE.label, "Panel shortcuts");
+    const panelWindows = this.menu("Panels");
+    const panelSummary = panelWindows.details.querySelector(HTML_TAG.summary)!;
+    panelSummary.setAttribute(ARIA_ATTRIBUTE.label, "Panels");
+    panelSummary.title = "Panels";
     const { details, ...preferences } = this.createOptions();
 
     toolbarControls.append(
@@ -78,10 +82,11 @@ class WorkbenchToolbarBuilder {
       this.iconButton("▣", "Copy selection", WORKBENCH_ACTION.copy),
       this.iconButton("▧", "Paste selection", WORKBENCH_ACTION.paste),
       this.iconButton("◆", "Mark selection", WORKBENCH_ACTION.mark),
+      panelWindows.details,
       toggles,
     );
 
-    return { toolbarControls, undoButton, redoButton, toggles, ...preferences };
+    return { toolbarControls, undoButton, redoButton, toggles, panelMenu: panelWindows.body, ...preferences };
   }
 
   private createOptions() {

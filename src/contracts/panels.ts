@@ -93,6 +93,8 @@ export interface PanelPresentation {
   readonly title: string;
   readonly dock?: DockSide;
   readonly visible?: boolean;
+  /** Shows an individual shortcut in the workbench toolbar when true. Defaults to false. */
+  readonly showInToolbar?: boolean;
   /** Panels with the same group share one shell, visibility and geometry, with one active tab. */
   readonly tabGroup?: { readonly id: string; readonly title: string };
   readonly metadata?: readonly MetadataEntry[];

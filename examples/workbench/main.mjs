@@ -67,9 +67,15 @@ const schema = {
   connections: [{ type: "link", label: "Link", fields: [], blockSlots: [{ id: "effects", label: "Effects", allowedTypes: ["record"], maxItems: 2 }] }],
   panels: [
     { id: "workspace", kind: "builtin", role: "graph", title: "Workspace" },
-    { id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right", tabGroup: { id: "details", title: "Details" } },
+    {
+      id: "properties", kind: "builtin", role: "inspector", title: "Properties", dock: "right", showInToolbar: true,
+      tabGroup: { id: "details", title: "Details" }
+    },
     { id: "document", kind: "builtin", role: "document", title: "Document", dock: "right", tabGroup: { id: "details", title: "Details" } },
-    { id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false }
+    {
+      id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false,
+      showInToolbar: true
+    }
   ]
 };
 const documentValue = {

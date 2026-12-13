@@ -1,17 +1,20 @@
 import { PANEL_KIND, PANEL_ROLE, type PanelSchema } from "../contracts/index.js";
 import { PANEL_GEOMETRY_FIELD, isDockSide, type PanelLayoutState } from "./layout/types.js";
 import { restoreWorkbenchPreferences } from "./preferences.js";
-import type { WorkbenchOptions, WorkbenchPreferences } from "./types.js";
+import type { WorkbenchOptions, WorkbenchPreferences, WorkbenchUiSnapshot } from "./types.js";
 
 const UI_STORAGE_PREFIX = "flowgraph.workbench.v1:";
 const INITIAL_PANEL_RECT = { left: 16, top: 38, width: 256, height: 250 } as const;
 const INITIAL_INSPECTOR_WIDTH = 302;
 
+/** Panel presentation owned by the mounted workbench. */
 export interface MutablePanelState {
   visible: boolean;
   layout: PanelLayoutState;
+  tabGroupId: string | null;
 }
 
+/** Mutable presentation and preferences for one workbench mount. */
 export interface MutableUiState {
   themeId: string;
   panels: Map<string, MutablePanelState>;
@@ -22,10 +25,12 @@ export interface MutableUiState {
   activeTabs: Record<string, string>;
 }
 
+/** Creates the presentation defaults for a panel declaration. */
 export function initialPanel(definition: PanelSchema): MutablePanelState {
   const dockTo = isDockSide(definition.dock) ? definition.dock : null;
   return {
     visible: definition.visible !== false,
+    tabGroupId: usesCentralCanvas(definition) ? null : (definition.tabGroup?.id ?? null),
     layout: {
       ...INITIAL_PANEL_RECT,
       width:
@@ -40,6 +45,12 @@ export function initialPanel(definition: PanelSchema): MutablePanelState {
   };
 }
 
+/** Identifies the graph declaration that defaults to the central canvas. */
+export function usesCentralCanvas(definition: PanelSchema): boolean {
+  return definition.kind === PANEL_KIND.builtin && definition.role === PANEL_ROLE.graph && definition.dock === undefined;
+}
+
+/** Creates the mount's UI state from declaration defaults. */
 export function initialUi(panels: readonly PanelSchema[], preferences: unknown, themeId = "system"): MutableUiState {
   return {
     themeId,
@@ -48,8 +59,13 @@ export function initialUi(panels: readonly PanelSchema[], preferences: unknown, 
     preferences: restoreWorkbenchPreferences(preferences),
     compact: false,
     toolbarCollapsed: false,
-    activeTabs: {},
+    activeTabs: Object.create(null) as Record<string, string>,
   };
+}
+
+/** Returns a detached snapshot of the mount's UI state. */
+export function snapshotUi(state: MutableUiState): WorkbenchUiSnapshot {
+  return structuredClone({ ...state, panels: Object.fromEntries(state.panels) });
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -135,6 +151,9 @@ function restorePanels(state: MutableUiState, panels: Record<string, unknown>): 
     if (typeof entry.visible === "boolean") {
       panel.visible = entry.visible;
     }
+    if (entry.tabGroupId === null || (typeof entry.tabGroupId === "string" && entry.tabGroupId.length > 0)) {
+      panel.tabGroupId = entry.tabGroupId;
+    }
 
     if (!object(entry.layout)) {
       continue;
@@ -168,6 +187,7 @@ function restorePanels(state: MutableUiState, panels: Record<string, unknown>): 
   }
 }
 
+/** Saves presentation and preferences when mount storage is configured. */
 export function saveUi(state: MutableUiState, options: WorkbenchOptions): void {
   if (!options.storage || !options.storageKey) {
     return;

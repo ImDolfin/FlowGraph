@@ -141,6 +141,10 @@ export class WorkbenchToolbarController {
   }
 
   private handleClick(event: Event): void {
+    if (this.docking.consumeClick(event)) {
+      return;
+    }
+
     const target = event.composedPath()[0] as Element;
     if (!target.closest?.(HTML_TAG.details)) {
       for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
@@ -158,15 +162,18 @@ export class WorkbenchToolbarController {
     if (action === WORKBENCH_ACTION.hidePanel) {
       const panel = button.closest<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelId}]`)!;
       this.actions.setPanelVisible(panel.getAttribute(WORKBENCH_ATTRIBUTE.panelId)!, false);
+      this.restorePanelFocus(this.controls.panelMenu.parentElement?.querySelector<HTMLElement>(HTML_TAG.summary));
     } else if (action === WORKBENCH_ACTION.togglePanel) {
       const id = button.getAttribute(WORKBENCH_ATTRIBUTE.panelToggle)!;
-      this.actions.setPanelVisible(this.panels.activePanel(id), !this.ui.panels.get(id)!.visible);
+      const active = this.panels.activePanel(id) === id && this.ui.panels.get(id)!.visible;
+      this.actions.setPanelVisible(id, !active);
     } else if (action === WORKBENCH_ACTION.activateTab) {
       const id = button.getAttribute(WORKBENCH_ATTRIBUTE.panelTab)!;
-      this.actions.setPanelVisible(id, true);
+      this.activatePanel(id, button);
     } else if (command) {
       this.commands.execute(command);
     } else if (action === WORKBENCH_ACTION.restoreVisibility) {
+      this.docking.cancelGesture();
       this.panels.restoreVisibility();
 
       this.actions.changed();
@@ -179,6 +186,42 @@ export class WorkbenchToolbarController {
       }
 
       this.actions.changed();
+    }
+  }
+
+  private activatePanel(id: string, button: HTMLButtonElement): void {
+    const summary = button.closest(HTML_TAG.details)?.querySelector<HTMLElement>(HTML_TAG.summary);
+    const header = this.panels.panel(id).header;
+    this.actions.setPanelVisible(id, true);
+    for (const menu of this.toolbar.querySelectorAll(HTML_TAG.details)) {
+      menu.open = false;
+    }
+
+    const tabs = header.querySelectorAll<HTMLButtonElement>(`[${WORKBENCH_ATTRIBUTE.panelTab}]`);
+    const selected = [...tabs].find((tab) => tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === id);
+    this.restorePanelFocus(selected ?? summary);
+  }
+
+  private restorePanelFocus(preferred: HTMLElement | null | undefined): void {
+    const expand = this.toolbar.querySelector<HTMLElement>(
+      `[${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.collapseToolbar}"]`,
+    );
+    for (const control of [preferred, expand]) {
+      if (control?.isConnected && control.getClientRects().length > 0) {
+        const strip = control.closest<HTMLElement>('[role="tablist"]');
+        if (strip) {
+          const tab = control.getBoundingClientRect();
+          const visible = strip.getBoundingClientRect();
+          if (tab.left < visible.left) {
+            strip.scrollLeft += tab.left - visible.left;
+          } else if (tab.right > visible.right) {
+            strip.scrollLeft += tab.right - visible.right;
+          }
+        }
+
+        control.focus({ preventScroll: true });
+        return;
+      }
     }
   }
 
@@ -212,20 +255,20 @@ export class WorkbenchToolbarController {
     }
   }
 
-  /** Rebuilds the visibility toggles in schema order. */
+  /** Lists every panel in the menu and adds explicitly enabled toolbar shortcuts. */
   renderToggles(definitions: readonly PanelSchema[]): void {
     this.controls.toggles.replaceChildren();
-    const shown = new Set<string>();
+    this.controls.panelMenu.replaceChildren();
     for (const definition of definitions) {
-      const id = this.panels.groupLeader(definition.id);
-      if (this.panels.isCentral(id) || shown.has(id)) {
+      const entry = this.button(definition.title, WORKBENCH_ACTION.activateTab);
+      entry.setAttribute(WORKBENCH_ATTRIBUTE.panelTab, definition.id);
+      this.controls.panelMenu.append(entry);
+      if (definition.showInToolbar !== true) {
         continue;
       }
 
-      shown.add(id);
-      const panel = this.panels.panel(id);
-      const toggle = this.button(panel.definition.tabGroup?.title ?? panel.definition.title, WORKBENCH_ACTION.togglePanel);
-      toggle.setAttribute(WORKBENCH_ATTRIBUTE.panelToggle, id);
+      const toggle = this.button(definition.title, WORKBENCH_ACTION.togglePanel);
+      toggle.setAttribute(WORKBENCH_ATTRIBUTE.panelToggle, definition.id);
       this.controls.toggles.append(toggle);
     }
   }
@@ -234,10 +277,9 @@ export class WorkbenchToolbarController {
   updateToggleVisibility(): void {
     for (const toggle of this.controls.toggles.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
       const id = toggle.getAttribute(WORKBENCH_ATTRIBUTE.panelToggle)!,
-        visible = this.ui.panels.get(id)!.visible;
+        visible = this.ui.panels.get(id)!.visible && this.panels.activePanel(id) === id;
       toggle.setAttribute(ARIA_ATTRIBUTE.pressed, String(visible));
-      const title = this.panels.panel(id).definition.tabGroup?.title ?? this.panels.panel(id).definition.title;
-      toggle.textContent = `[${visible ? "x" : " "}] ${title}`;
+      toggle.textContent = this.panels.panel(id).definition.title;
     }
   }
 

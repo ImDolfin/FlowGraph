@@ -74,7 +74,7 @@ export class WorkbenchContent {
   }
 
   /** Updates mounted renderer contexts and inspector titles in shell order. */
-  sync(panels: WorkbenchPanelShells, ui: MutableUiState): void {
+  sync(panels: WorkbenchPanelShells, ui: MutableUiState, committedVisibility: (id: string) => boolean | undefined): void {
     this.content.sync(
       [...panels.values()],
       (definition) => ({
@@ -84,7 +84,7 @@ export class WorkbenchContent {
         annotations: this.editor.feedback.snapshot.annotations,
         diagnostics: this.editor.feedback.snapshot.diagnostics,
       }),
-      (id) => ui.panels.get(id)!.visible && panels.activePanel(id) === id,
+      (id) => committedVisibility(id) ?? (ui.panels.get(id)!.visible && panels.activePanel(id) === id),
     );
 
     // Use the inspector's rendered title when its selected entity supplies one.

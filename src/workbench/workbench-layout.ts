@@ -25,6 +25,7 @@ interface LayoutElements {
 export class WorkbenchLayout {
   private observer: ResizeObserver | null = null;
   private pendingFrame = 0;
+  private foregroundPanel: string | null = null;
   private currentGeometry: PanelDockLayout = { graphRect: { left: 0, top: 0, width: 0, height: 0 }, panels: [] };
 
   /** Operates on one workspace in its mounting window. */
@@ -112,7 +113,7 @@ export class WorkbenchLayout {
     layout.autoPosition = false;
 
     if (relativeTo && relativeTo !== id) {
-      this.ui.panelOrder = buildReorderedPanelKeys(this.ui.panelOrder, id, relativeTo, placement);
+      this.ui.panelOrder = this.reorderWindow(id, relativeTo, placement);
       if (sameStrip) {
         const spans = remapDockSpansToPanelOrder(sourceOrder, this.ui.panelOrder, sourceSpans);
         for (const [key, span] of Object.entries(spans)) {
@@ -125,6 +126,55 @@ export class WorkbenchLayout {
       // Moving across strips changes their slot counts, so both strips return to the default proportions.
       this.clearSpans(priorSide, layout.dockTo);
     }
+  }
+
+  /** Combines panel windows, preserving the destination's layout. */
+  mergePanels(sourceId: string, targetId: string): boolean {
+    this.panels.checkTransfer(sourceId, targetId);
+    this.docking.cancelGesture();
+    return this.panels.merge(sourceId, targetId);
+  }
+
+  /** Floats one panel at a small offset from its current window. */
+  detachPanel(id: string): boolean {
+    this.panels.checkTransfer(id);
+    this.docking.cancelGesture();
+    const panel = this.ui.panels.get(id)!;
+    if (panel.tabGroupId === null && panel.layout.dockTo === null) {
+      return false;
+    }
+
+    const active = this.panels.panel(this.panels.activePanel(id));
+    const measured = active.element.getBoundingClientRect();
+    const root = this.elements.root.getBoundingClientRect();
+    const useMeasured = !this.ui.compact && measured.width > 0 && measured.height > 0;
+    const rect = useMeasured
+      ? { left: measured.left - root.left, top: measured.top - root.top, width: measured.width, height: measured.height }
+      : {
+          left: panel.layout.left,
+          top: panel.layout.top,
+          width: panel.layout.width ?? PANEL_FALLBACK_SIZE.width,
+          height: panel.layout.height ?? PANEL_FALLBACK_SIZE.height,
+        };
+    const side = panel.layout.dockTo;
+    if (side && this.panels.groupIds(id).length === 1) {
+      this.clearSpans(side);
+    }
+
+    this.panels.detach(id, {
+      ...rect,
+      left: rect.left + FLOATING_PANEL_CASCADE.step,
+      top: rect.top + FLOATING_PANEL_CASCADE.step,
+    });
+    return true;
+  }
+
+  private reorderWindow(id: string, relativeTo: string, placement: DockPlacement): string[] {
+    const [leader, ...tabs] = this.panels.groupIds(id);
+    const order = this.ui.panelOrder.filter((key) => !tabs.includes(key));
+    const reordered = buildReorderedPanelKeys(order, leader!, relativeTo, placement);
+    reordered.splice(reordered.indexOf(leader!) + 1, 0, ...tabs);
+    return reordered;
   }
 
   private checkDockPlacement(id: string, side: DockSide, relativeTo: string | undefined, placement: DockPlacement): void {
@@ -144,10 +194,14 @@ export class WorkbenchLayout {
     }
   }
 
-  /** Resolves compact mode and applies shell geometry before laying out content. */
-  render(): void {
+  /** Resolves shell geometry and optionally raises a floating panel. */
+  render(foreground?: string): void {
     if (this.disposed()) {
       return;
+    }
+
+    if (foreground !== undefined) {
+      this.foregroundPanel = foreground;
     }
 
     const width = this.elements.root.clientWidth,
@@ -160,11 +214,15 @@ export class WorkbenchLayout {
 
     this.elements.frame.classList.toggle(WORKBENCH_CLASS.compact, this.ui.compact);
     this.elements.frame.classList.toggle(WORKBENCH_CLASS.reduceMotion, this.ui.preferences.reduceMotion);
-    this.panels.synchronizeGroups();
     this.toolbar.updateToolbarLayout(width);
 
     // Measure after updating the toolbar because collapsing or wrapping it changes the space available to panels.
     const clearance = this.elements.toolbar.offsetHeight;
+    if (!this.ui.compact) {
+      this.initializeFloatingPositions(clearance);
+    }
+
+    this.panels.synchronizeGroups();
     const docked = this.ui.panelOrder.flatMap((id) => {
       // A tab group fills one slot even when a different member supplies the visible content.
       if (this.panels.groupLeader(id) !== id) {
@@ -194,9 +252,27 @@ export class WorkbenchLayout {
     this.layoutContent();
   }
 
+  private initializeFloatingPositions(clearance: number): void {
+    const { inset, step } = FLOATING_PANEL_CASCADE;
+    for (const [index, id] of this.ui.panelOrder.entries()) {
+      const { layout } = this.ui.panels.get(id)!;
+      if (!layout.autoPosition || layout.dockTo || this.panels.isCentral(id) || this.panels.groupLeader(id) !== id) {
+        continue;
+      }
+
+      // Save the initial coordinates with the window once, including when its leader or tab order changes later.
+      const shift = index * step;
+      layout.left = inset + shift;
+      layout.top = clearance + inset + shift;
+      layout.autoPosition = false;
+    }
+  }
+
   private layoutPanels(width: number, height: number, clearance: number): void {
     const central = this.ui.panelOrder.filter((id) => this.panels.isCentral(id));
-    const orderedPanels = [...central, ...this.ui.panelOrder.filter((id) => !central.includes(id))];
+    const windows = this.ui.panelOrder.filter((id) => this.panels.groupLeader(id) === id);
+    const members = windows.flatMap((id) => this.panels.groupIds(id));
+    const orderedPanels = [...central, ...members.filter((id) => !central.includes(id))];
 
     for (let index = 0; index < orderedPanels.length; index++) {
       const id = orderedPanels[index];
@@ -216,16 +292,19 @@ export class WorkbenchLayout {
     panel.element.classList.toggle(WORKBENCH_CLASS.graphPanel, this.panels.isCentral(id));
     panel.element.classList.toggle(WORKBENCH_CLASS.panel, !this.panels.isCentral(id));
     panel.header.hidden = this.panels.isCentral(id);
-    panel.element.classList.toggle(WORKBENCH_CLASS.panelFloating, !state.layout.dockTo && !this.panels.isCentral(id));
+    const floating = !state.layout.dockTo && !this.panels.isCentral(id);
+    panel.element.classList.toggle(WORKBENCH_CLASS.panelFloating, floating);
+    panel.element.classList.toggle(WORKBENCH_CLASS.panelForeground, floating && id === this.foregroundPanel);
     const gesture = this.docking.gesture;
-    panel.element.classList.toggle(WORKBENCH_CLASS.panelDragging, gesture?.id === id && gesture.moved);
+    const leader = this.panels.groupLeader(id);
+    panel.element.classList.toggle(WORKBENCH_CLASS.panelDragging, gesture?.windowId === leader && gesture.moved);
 
     // Compact panels use CSS flow. Keep desktop coordinates available for when the host grows.
     if (this.ui.compact) {
       return;
     }
 
-    const resolved = this.currentGeometry.panels.find((item) => item.panelKey === this.panels.groupLeader(id))?.rect;
+    const resolved = this.currentGeometry.panels.find((item) => item.panelKey === leader)?.rect;
     if (this.panels.isCentral(id)) {
       this.applyRect(panel.element, this.currentGeometry.graphRect);
     } else if (resolved) {
@@ -233,15 +312,6 @@ export class WorkbenchLayout {
     } else {
       const panelWidth = Math.min(state.layout.width ?? PANEL_FALLBACK_SIZE.width, Math.max(width, 0));
       const panelHeight = Math.min(state.layout.height ?? PANEL_FALLBACK_SIZE.height, Math.max(height - clearance, 0));
-      if (state.layout.autoPosition) {
-        // Stagger the initial positions to keep neighboring floating headers reachable.
-        const index = this.ui.panelOrder.indexOf(id);
-        const { inset, step } = FLOATING_PANEL_CASCADE;
-        const shift = index * step;
-        state.layout.left = inset + shift;
-        state.layout.top = clearance + inset + shift;
-      }
-
       // Clamp the displayed rectangle to the space beneath the toolbar, preserving the saved size.
       const rect = {
         left: clamp(state.layout.left, 0, Math.max(width - panelWidth, 0)),

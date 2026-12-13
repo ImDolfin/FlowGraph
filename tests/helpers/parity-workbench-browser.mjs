@@ -111,6 +111,7 @@ async function withParityWorkbench(verify) {
             id: "execution",
             kind: "custom",
             title: "Execution",
+            showInToolbar: true,
             dock: "bottom",
             tabGroup: group("output", "Output"),
             fields: [],
@@ -179,10 +180,10 @@ export async function verifyGroupedPanelsBrowser() {
     await expect(one.locator('[data-panel-id="log"]')).toBeVisible();
     await expect(one.locator('[data-panel-id="execution"]')).toBeHidden();
 
-    // Act: select another member, then toggle its sibling twice.
+    // Act: select another member, then hide and reveal it through its opted-in shortcut.
     await page.evaluate(() => first.setPanelVisible("execution", true));
-    await one.locator('[data-panel-toggle="log"]').click();
-    await one.locator('[data-panel-toggle="log"]').click();
+    await one.locator('[data-panel-toggle="execution"]').click();
+    await one.locator('[data-panel-toggle="execution"]').click();
 
     // Assert: the chosen member and sibling instance keep independent state.
     await expect(one.locator('[data-panel-id="execution"]')).toBeVisible();

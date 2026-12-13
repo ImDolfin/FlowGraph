@@ -114,6 +114,8 @@ export interface WorkbenchEventMap {
 export interface WorkbenchPanelState {
   readonly visible: boolean;
   readonly layout: PanelLayoutState;
+  /** Current tab group; null separates this panel from schema-declared groups. */
+  readonly tabGroupId?: string | null;
 }
 
 /** Detached instance UI state, separate from document history. */
@@ -126,7 +128,7 @@ export interface WorkbenchUiSnapshot {
   /** Layout mode measured from the current host width. */
   readonly compact: boolean;
   readonly toolbarCollapsed: boolean;
-  /** Active panel ID for each schema-declared tab group. */
+  /** Active panel ID for each declared or runtime tab group. */
   readonly activeTabs?: Readonly<Record<string, string>>;
 }
 
@@ -154,6 +156,21 @@ export interface Workbench {
   setPanelVisible(id: string, visible: boolean): void;
   /** Moves a panel to an edge or floating placement, optionally beside another edge panel. */
   dockPanel(id: string, side: DockSide, relativeTo?: string, placement?: DockPlacement): void;
+  /** Merges the source window's tabs into the target window without changing panel contents.
+   * @param sourceId Any panel in the source window.
+   * @param targetId Any panel in the destination window.
+   * @throws {RangeError} If either panel is unknown.
+   * @throws {TypeError} If either panel is the central graph canvas.
+   * @throws {Error} If the workbench has been disposed.
+   */
+  mergePanels(sourceId: string, targetId: string): void;
+  /** Separates a panel into its own floating window.
+   * @param id Panel to detach from its tab group or dock.
+   * @throws {RangeError} If the panel is unknown.
+   * @throws {TypeError} If the panel is the central graph canvas.
+   * @throws {Error} If the workbench has been disposed.
+   */
+  detachPanel(id: string): void;
   /** Restores schema-defined geometry and ordering, preserving panel visibility and preferences. */
   resetLayout(): void;
   /** Updates supported preferences; invalid values leave the corresponding preference unchanged. */

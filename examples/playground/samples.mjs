@@ -73,9 +73,15 @@ function schema(id, nodes) {
     }],
     panels: [
       { id: "graph", kind: "builtin", role: "graph", title: "Canvas" },
-      { id: "inspector", kind: "builtin", role: "inspector", title: "Inspector", dock: "right", tabGroup: { id: "details", title: "Details" } },
+      {
+        id: "inspector", kind: "builtin", role: "inspector", title: "Inspector", dock: "right", showInToolbar: true,
+        tabGroup: { id: "details", title: "Details" }
+      },
       { id: "document", kind: "builtin", role: "document", title: "Workflow", dock: "right", tabGroup: { id: "details", title: "Details" } },
-      { id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false }
+      {
+        id: "catalog", kind: "builtin", role: "catalog", title: "Component library", dock: "left", visible: false,
+        showInToolbar: true
+      }
     ],
     operations: []
   };

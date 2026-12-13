@@ -7,7 +7,7 @@ import { DockingGesture } from "./docking-gesture.js";
 import { DOCK_PLACEMENT, type DockPlacement } from "./layout/types.js";
 import { WorkbenchPanelShells, checkPanelDefinitions } from "./panel-shells.js";
 import { restoreWorkbenchPreferences } from "./preferences.js";
-import { initialUi, restoreUi, saveUi, type MutableUiState } from "./storage.js";
+import { initialUi, restoreUi, saveUi, snapshotUi, type MutableUiState } from "./storage.js";
 import { createWorkbenchChrome } from "./workbench-chrome.js";
 import { WorkbenchContent } from "./workbench-content.js";
 import { WorkbenchEvents } from "./events.js";
@@ -87,7 +87,7 @@ class MountedWorkbench implements Workbench {
       this.panels,
       () => this.layout,
       () => this.disposed,
-      () => this.changed(),
+      (foreground) => this.changed(foreground),
     );
     this.toolbar = createWorkbenchControls(
       this,
@@ -161,17 +161,7 @@ class MountedWorkbench implements Workbench {
   }
 
   get uiSnapshot(): WorkbenchUiSnapshot {
-    return JSON.parse(
-      JSON.stringify({
-        themeId: this.ui.themeId,
-        panels: Object.fromEntries(this.ui.panels),
-        panelOrder: this.ui.panelOrder,
-        preferences: this.ui.preferences,
-        compact: this.ui.compact,
-        toolbarCollapsed: this.ui.toolbarCollapsed,
-        activeTabs: this.ui.activeTabs,
-      }),
-    ) as WorkbenchUiSnapshot;
+    return snapshotUi(this.ui);
   }
 
   get graphSnapshot(): GraphViewSnapshot | null {
@@ -231,7 +221,7 @@ class MountedWorkbench implements Workbench {
     this.checkActive();
     const definitions = this.model.snapshot.schema.panels;
     checkPanelDefinitions(definitions);
-    this.cancelGesture();
+    this.docking.cancelGesture();
     this.panels.sync(definitions);
     this.panels.synchronizeGroups();
     this.syncContent();
@@ -315,14 +305,30 @@ class MountedWorkbench implements Workbench {
 
   setPanelVisible(id: string, visible: boolean): void {
     this.checkActive();
-    this.panels.setVisible(id, visible, () => this.cancelGesture());
-    this.changed();
+    this.panels.setVisible(id, visible, () => this.docking.cancelGesture());
+    this.changed(visible ? id : undefined);
   }
 
   dockPanel(id: string, side: DockSide, relativeTo?: string, placement: DockPlacement = DOCK_PLACEMENT.after): void {
     this.checkActive();
     this.layout.dockPanel(id, side, relativeTo, placement);
     this.changed();
+  }
+
+  /** Merges the source window into the destination and publishes the resulting UI state. */
+  mergePanels(sourceId: string, targetId: string): void {
+    this.checkActive();
+    if (this.layout.mergePanels(sourceId, targetId)) {
+      this.changed(sourceId);
+    }
+  }
+
+  /** Separates a panel into its own floating window. */
+  detachPanel(id: string): void {
+    this.checkActive();
+    if (this.layout.detachPanel(id)) {
+      this.changed(id);
+    }
   }
 
   resetLayout(): void {
@@ -368,20 +374,15 @@ class MountedWorkbench implements Workbench {
     this.panels.clear();
   }
 
-  private cancelGesture(): void {
-    if (this.docking.gesture) {
-      this.docking.cancelGesture();
-    }
-  }
-
   private syncContent(): void {
-    this.content.sync(this.panels, this.ui);
+    this.content.sync(this.panels, this.ui, (id) => this.docking.committedVisibility(id));
   }
 
-  private changed(): void {
+  private changed(foreground?: string): void {
+    this.docking.cancelGesture();
     this.panels.synchronizeGroups();
     this.syncContent();
-    this.layout.render();
+    this.layout.render(foreground);
 
     // Persist after layout has applied shared tab geometry and initialized floating positions.
     saveUi(this.ui, this.options);

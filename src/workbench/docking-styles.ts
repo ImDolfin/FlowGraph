@@ -98,6 +98,11 @@ export const DOCKING_CSS = `.${WORKBENCH_CLASS.panelResize} {
   background: var(--panel-dock-preview-background);
   border: 2px solid var(--panel-dock-preview-border);
 }
+.${WORKBENCH_CLASS.dockPreview}.${WORKBENCH_CLASS.mergePreview} {
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel-dock-guide-active-background);
+}
 .${WORKBENCH_CLASS.compact} {
   overflow: auto;
   height: 100%;
@@ -133,6 +138,9 @@ export const DOCKING_CSS = `.${WORKBENCH_CLASS.panelResize} {
 }
 .${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelHeader} {
   cursor: default;
+}
+.${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelTabs} button {
+  cursor: pointer;
 }
 .${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelResize} {
   display: none;
@@ -230,6 +238,7 @@ ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.graphPanel} > .${WORKBENCH_CLASS.pan
   height: 100%;
 }
 ${GALLERY_COLUMNS_SCOPE} .${GRAPH_DOM_CLASSES.controls},
+${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.hidePanel}"],
 ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelResize} {
   display: none;
 }

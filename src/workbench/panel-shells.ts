@@ -11,8 +11,11 @@ import {
   TAB_NAVIGATION_KEYS,
 } from "./ui/runtime-values.js";
 import { WORKBENCH_ACTION, WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS, type WorkbenchAction } from "./dom-hooks.js";
+import { buildReorderedPanelKeys } from "./layout/panel-order.js";
+import type { Rect } from "./layout/panel-layout-placement.js";
+import { DOCK_PLACEMENT } from "./layout/types.js";
 import { createPanelShell, type PanelElements } from "./panel-shell.js";
-import { initialPanel, type MutableUiState } from "./storage.js";
+import { initialPanel, usesCentralCanvas, type MutableUiState } from "./storage.js";
 
 const PANEL_ID_AFFIX = "-panel-";
 
@@ -20,6 +23,7 @@ const PANEL_ID_AFFIX = "-panel-";
 export class WorkbenchPanelShells {
   private readonly panels = new Map<string, PanelElements>();
   private nextPanelId = 0;
+  private nextGroupId = 0;
 
   /** Uses one workspace and its instance-local geometry and visibility state. */
   constructor(
@@ -50,6 +54,9 @@ export class WorkbenchPanelShells {
         this.ui.panels.set(definition.id, initialPanel(definition));
         this.ui.panelOrder.push(definition.id);
       }
+      if (usesCentralCanvas(definition)) {
+        this.ui.panels.get(definition.id)!.tabGroupId = null;
+      }
 
       let elements = this.panels.get(definition.id);
       // Reuse the shell and its location when a schema change only calls for replacing the view.
@@ -68,7 +75,6 @@ export class WorkbenchPanelShells {
         this.panels.set(definition.id, elements);
       }
 
-      elements.header.querySelector(HTML_TAG.h2)!.textContent = definition.tabGroup?.title ?? definition.title;
       elements.header
         .querySelector(`[${WORKBENCH_ATTRIBUTE.action}=${WORKBENCH_ACTION.hidePanel}]`)!
         .setAttribute(ARIA_ATTRIBUTE.label, `Hide ${definition.title}`);
@@ -100,21 +106,24 @@ export class WorkbenchPanelShells {
 
     beforeChange();
 
-    const group = this.panel(id).definition.tabGroup;
-    if (group && visible) {
-      this.setActiveTab(group.id, id);
+    const group = this.ui.panels.get(id)!.tabGroupId;
+    if (group !== null && visible) {
+      this.ui.activeTabs[group] = id;
     }
 
-    for (const member of this.groupMembers(id)) {
-      this.ui.panels.get(member.definition.id)!.visible = visible;
+    for (const member of this.groupIds(id)) {
+      this.ui.panels.get(member)!.visible = visible;
     }
   }
 
-  /** Restores declaration order and original geometry. */
+  /** Restores declaration order, groups and original geometry. */
   resetLayout(definitions: readonly PanelSchema[]): void {
     this.ui.panelOrder = definitions.map((panel) => panel.id);
     for (const definition of definitions) {
-      this.ui.panels.get(definition.id)!.layout = initialPanel(definition).layout;
+      const state = this.ui.panels.get(definition.id)!;
+      const defaults = initialPanel(definition);
+      state.layout = defaults.layout;
+      state.tabGroupId = defaults.tabGroupId;
     }
   }
 
@@ -129,81 +138,161 @@ export class WorkbenchPanelShells {
   isCentral(id: string): boolean {
     const panel = this.panel(id),
       layout = this.ui.panels.get(id)!.layout;
-    return (
-      panel.definition.kind === PANEL_KIND.builtin &&
-      panel.definition.role === PANEL_ROLE.graph &&
-      panel.definition.dock === undefined &&
-      layout.autoPosition &&
-      layout.dockTo === null
-    );
+    return usesCentralCanvas(panel.definition) && layout.autoPosition && layout.dockTo === null;
   }
 
-  private groupMembers(id: string): PanelElements[] {
-    const panel = this.panel(id),
-      group = panel.definition.tabGroup;
-    return group
-      ? this.ui.panelOrder.map((key) => this.panel(key)).filter((candidate) => candidate.definition.tabGroup?.id === group.id)
-      : [panel];
+  /** Returns the current members of a known panel's window in tab order. */
+  groupIds(id: string): string[] {
+    this.panel(id);
+    const group = this.ui.panels.get(id)!.tabGroupId;
+    return group === null ? [id] : this.ui.panelOrder.filter((key) => this.ui.panels.get(key)!.tabGroupId === group);
   }
 
   /** Returns the panel that owns its tab group's geometry. */
   groupLeader(id: string): string {
-    return this.groupMembers(id)[0]!.definition.id;
+    return this.groupIds(id)[0]!;
   }
 
   /** Resolves the selected member of a shell, falling back to its first tab. */
   activePanel(id: string): string {
-    const group = this.panel(id).definition.tabGroup;
-    if (!group) {
+    this.panel(id);
+    const group = this.ui.panels.get(id)!.tabGroupId;
+    if (group === null) {
       return id;
     }
 
     // A saved selection can outlive a schema change. Resolve it against the current members.
-    const members = this.groupMembers(id),
-      active = Object.hasOwn(this.ui.activeTabs, group.id) ? this.ui.activeTabs[group.id] : undefined;
-    return members.find((member) => member.definition.id === active)?.definition.id ?? members[0]!.definition.id;
+    const members = this.groupIds(id);
+    const active = this.ui.activeTabs[group];
+    return members.includes(active) ? active : members[0]!;
   }
 
-  private setActiveTab(group: string, id: string): void {
-    Object.defineProperty(this.ui.activeTabs, group, {
-      value: id,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
+  /** Checks whether a window can participate in tab transfers. */
+  canTransfer(id: string): boolean {
+    return this.groupIds(id).every((member) => !usesCentralCanvas(this.panel(member).definition));
+  }
+
+  /** Checks the IDs and central canvas restriction before changing window membership. */
+  checkTransfer(...ids: string[]): void {
+    if (ids.some((id) => !this.panels.has(id))) {
+      throw new RangeError("Unknown panel ID.");
+    }
+
+    if (ids.some((id) => !this.canTransfer(id))) {
+      throw new TypeError("The central graph canvas cannot change tab groups.");
+    }
+  }
+
+  /** Inserts a source window after the destination's tabs and selects the requested source member. */
+  merge(sourceId: string, targetId: string): boolean {
+    const source = this.groupIds(sourceId);
+    const target = this.groupIds(targetId);
+    if (source.includes(targetId)) {
+      return false;
+    }
+
+    const destination = this.ui.panels.get(target[0]!)!;
+    const group = destination.tabGroupId ?? this.createGroupId();
+    const order = this.ui.panelOrder.filter((id) => !source.includes(id));
+    order.splice(order.indexOf(target.at(-1)!) + 1, 0, ...source);
+    this.ui.panelOrder = order;
+    destination.tabGroupId = group;
+    for (const id of source) {
+      this.ui.panels.get(id)!.tabGroupId = group;
+    }
+
+    this.ui.activeTabs[group] = sourceId;
+    return true;
+  }
+
+  /** Gives one tab its own floating rectangle, retaining the original window's slot. */
+  detach(id: string, rect: Rect): void {
+    const members = this.groupIds(id);
+    const state = this.ui.panels.get(id)!;
+    if (members.length > 1 && members[0] === id) {
+      const next = members[1]!;
+      this.ui.panelOrder = buildReorderedPanelKeys(this.ui.panelOrder, next, id, DOCK_PLACEMENT.before);
+      this.ui.panels.get(next)!.layout = { ...state.layout };
+    }
+
+    state.tabGroupId = null;
+    Object.assign(state.layout, { ...rect, autoPosition: false, dockTo: null, dockSpan: null, preferredDockTo: null });
+  }
+
+  private createGroupId(): string {
+    const used = new Set([...this.ui.panels.values()].map((state) => state.tabGroupId));
+    for (const panel of this.panels.values()) {
+      used.add(panel.definition.tabGroup?.id ?? null);
+    }
+
+    let id: string;
+    do {
+      id = `window-${++this.nextGroupId}`;
+    } while (used.has(id));
+    return id;
   }
 
   /** Copies group geometry and visibility and updates each tablist. */
   synchronizeGroups(): void {
-    for (const [id, panel] of this.panels) {
-      const group = panel.definition.tabGroup;
-      if (!group) {
-        panel.header.querySelector(`.${WORKBENCH_CLASS.panelTabs}`)?.remove();
+    const activeTabs: Record<string, string> = Object.create(null);
+    for (const id of this.ui.panelOrder) {
+      const group = this.ui.panels.get(id)!.tabGroupId;
+      if (group === null || Object.hasOwn(activeTabs, group)) {
         continue;
       }
 
-      // Each tab has a separate shell, with visibility and geometry copied from the group leader.
-      const members = this.groupMembers(id),
-        leader = this.ui.panels.get(members[0]!.definition.id)!;
-      if (id !== members[0]!.definition.id) {
-        const state = this.ui.panels.get(id)!;
+      const members = this.groupIds(id);
+      const leader = this.ui.panels.get(id)!;
+      const active = this.activePanel(id);
+      activeTabs[group] = active;
+      for (const member of members.slice(1)) {
+        const state = this.ui.panels.get(member)!;
         state.layout = { ...leader.layout };
         state.visible = leader.visible;
       }
+    }
 
-      const active = this.activePanel(id);
-      this.setActiveTab(group.id, active);
-      const tabs = this.ensureGroupTabs(panel, group.title, members);
-      for (const tab of tabs.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
-        const selected = tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === active;
-        tab.setAttribute(ARIA_ATTRIBUTE.selected, String(selected));
-        // Tab enters the group at the current member. Arrow keys move within the group.
-        tab.tabIndex = selected ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
-      }
+    this.ui.activeTabs = activeTabs;
+    for (const [id, panel] of this.panels) {
+      this.updateGroupChrome(id, panel);
     }
   }
 
-  private ensureGroupTabs(panel: PanelElements, title: string, members: PanelElements[]): HTMLElement {
+  private updateGroupChrome(id: string, panel: PanelElements): void {
+    const group = this.ui.panels.get(id)!.tabGroupId;
+    const members = this.groupIds(id).map((member) => this.panel(member));
+    const active = this.activePanel(id);
+    const activePanel = this.panel(active);
+    const declared =
+      members.length > 1
+        ? members.find((member) => member.definition.tabGroup?.id === group)?.definition.tabGroup?.title
+        : undefined;
+    const inspectorTitle =
+      (group === null || members.length < 2) &&
+      activePanel.definition.kind === PANEL_KIND.builtin &&
+      activePanel.definition.role === PANEL_ROLE.inspector
+        ? activePanel.body.querySelector(HTML_TAG.h3)?.textContent
+        : undefined;
+    const title = declared ?? inspectorTitle ?? activePanel.definition.title;
+    const heading = panel.header.querySelector(HTML_TAG.h2)!;
+    if (heading.textContent !== title) {
+      heading.textContent = title;
+    }
+    if (group === null || members.length < 2) {
+      panel.header.querySelector(`.${WORKBENCH_CLASS.panelTabs}`)?.remove();
+      return;
+    }
+
+    const tabs = this.ensureGroupTabs(panel, members);
+    tabs.setAttribute(ARIA_ATTRIBUTE.label, title);
+    for (const tab of tabs.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
+      const selected = tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === active;
+      tab.setAttribute(ARIA_ATTRIBUTE.selected, String(selected));
+      tab.tabIndex = selected ? TAB_INDEX.inOrder : TAB_INDEX.programmaticOnly;
+    }
+  }
+
+  private ensureGroupTabs(panel: PanelElements, members: PanelElements[]): HTMLElement {
     let tabs = panel.header.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.panelTabs}`);
     // Keep the tab buttons while their labels and order match to avoid losing keyboard focus.
     const key = JSON.stringify(members.map((member) => [member.definition.id, member.definition.title]));
@@ -211,7 +300,6 @@ export class WorkbenchPanelShells {
       tabs?.remove();
       tabs = this.element(HTML_TAG.div, WORKBENCH_CLASS.panelTabs);
       tabs.setAttribute(ARIA_ATTRIBUTE.role, ARIA_ROLE.tablist);
-      tabs.setAttribute(ARIA_ATTRIBUTE.label, title);
       tabs.setAttribute(WORKBENCH_ATTRIBUTE.tabMembers, key);
       for (const member of members) {
         const tab = this.button(member.definition.title, WORKBENCH_ACTION.activateTab);

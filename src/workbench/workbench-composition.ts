@@ -26,7 +26,7 @@ export function createWorkbenchDocking(
   panels: WorkbenchPanelShells,
   layout: () => WorkbenchLayout,
   disposed: () => boolean,
-  changed: () => void,
+  changed: (foreground?: string) => void,
 ): DockingGesture {
   return new DockingGesture({
     root: workbench.root,
@@ -39,9 +39,13 @@ export function createWorkbenchDocking(
     disposed,
     groupLeader: (id) => panels.groupLeader(id),
     isCentral: (id) => panels.isCentral(id),
+    canTransfer: (id) => panels.canTransfer(id),
+    groupSize: (id) => panels.groupIds(id).length,
+    detachTab: (id, rect) => panels.detach(id, rect),
     renderLayout: () => layout().render(),
     changed,
     dockPanel: (id, side, relativeTo, placement) => workbench.dockPanel(id, side, relativeTo, placement),
+    mergePanels: (source, target) => workbench.mergePanels(source, target),
   });
 }
 
