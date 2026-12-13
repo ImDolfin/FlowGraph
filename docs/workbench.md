@@ -38,6 +38,11 @@ Register host commands with `commands.register({ id: "app.export", label: "Expor
 
 `schema.panels` registers panel identities, titles, initial visibility and initial docking. IDs are arbitrary exact strings; no application panel catalog is built in. Built-in roles and custom panels share floating windows, docking and tab groups inside the editor.
 
+Each panel window keeps its tab strip, including when it contains one panel. Tab labels come from the panel's schema
+`title` and stay the same when grouped, docked or detached. There is no separate window/group heading above the tabs.
+An Inspector's selected node, block or connection title appears inside its content. `tabGroup.title` remains the accessible
+tab-list label for a declared group; it is not an extra visible heading.
+
 A single built-in `graph` declaration without `dock` fills the available canvas between docked panels, over the full-stage background. Explicit graph docking is respected. Other declarations without a dock initially float. `visible` defaults to true. Changes to the model's accepted schema are reconciled automatically; surviving panel IDs retain their UI state. A `navigation` panel hosts graph navigation controls; without one they stay with the canvas. A document panel's optional `fields` array selects ordered field IDs from the document schema.
 
 - Above 860 CSS pixels of container width, left/right strips span the available height below the toolbar; top/bottom strips span the remaining center width. The graph's origin and clipping rectangle follow the space left between these panels.
@@ -45,6 +50,7 @@ A single built-in `graph` declaration without `dock` fills the available canvas 
 - Compact panels default to 240px tall. A host can set `--fg-compact-panel-height` on the workbench root to give its fields or lists more room; the graph retains its own compact height. Overflowing panel bodies show a thin scrollbar so additional content remains discoverable.
 - Clicking a panel header preserves docking. Dragging starts after five pixels of pointer movement. Compass targets show live edge-placement previews; dropping on a panel half inserts before or after it.
 - Drop a window header on another window's header or tab strip to merge their tabs. Drag a tab out to give that panel its own floating window. Dragging the header moves the whole tabbed window. Escape cancels a held move and restores its previous layout.
+- The dotted grip beside the tabs moves the whole window, including when its tab strip overflows.
 - Resizing a same-edge boundary changes only the adjacent pair. Resizing strip thickness updates all panels on that edge. Reordering preserves positional slot proportions.
 - Floating panels preserve manual geometry across hide/show. Container resizing keeps them within available bounds.
 

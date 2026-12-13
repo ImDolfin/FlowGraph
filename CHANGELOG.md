@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1 - 2026-12-13
+
+### Fixed
+
+- Keep schema-titled panel tabs visible in standalone, docked and merged windows.
+- Remove the extra group/window heading above the tabs. Keep selected entity titles inside Inspector content.
+- Preserve tab labels when detaching, selecting graph elements and regrouping panels.
+
 ## 0.12.0 - 2026-12-13
 
 ### Added

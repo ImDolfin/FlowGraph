@@ -3,6 +3,7 @@
 Declare a `CustomPanelSchema` in `EditorSchema.panels` to generate application fields, lists, groups and actions inside the normal workbench. Panel IDs share the docking, visibility and selection context of built-in panels. No browser component is required.
 
 Each generated panel has its own dockable window. Optional `tabGroup: { id, title }` defines its initial shared tabbed window.
+Its schema `title` labels the tab, including when it is the window's only panel. Group titles do not add visible headings.
 Drag headers together to merge windows, or drag a tab out to separate it. Runtime grouping is local to the workspace.
 Set `showInToolbar: true` to list the panel in the top bar. Other panels remain available in the Panels menu.
 Each member retains its state and public panel body. Inactive tabs retire pending reads.
