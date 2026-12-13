@@ -8,7 +8,11 @@ export interface FieldControlOptions {
   readonly items?: readonly OptionItem[];
   /** Sends numeric input to an owner that applies normalized field rules. */
   readonly rawNumber?: boolean;
-  readonly commit: (value: JsonValue) => void;
+  /** Commits through the field owner.
+   * @param value Proposed authored input.
+   * @returns True for an applied or unchanged input, false to retain it for retry.
+   */
+  readonly commit: (value: JsonValue) => boolean;
   readonly error: (message: string) => void;
 }
 

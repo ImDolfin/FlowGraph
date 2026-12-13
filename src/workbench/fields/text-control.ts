@@ -1,12 +1,6 @@
 import { CSS_VALUE, DOM_EVENT, HTML_TAG, HTML_TAG_NAME, INPUT_TYPE, KEYBOARD_KEY } from "../ui/runtime-values.js";
 import { FIELD_ATTRIBUTES, FIELD_LINE_HEIGHT } from "./dom-hooks.js";
-import {
-  METADATA_NAMES,
-  FIELD_CONTROL,
-  VALUE_TYPE,
-  type FieldSchema,
-  type JsonValue,
-} from "../../contracts/index.js";
+import { METADATA_NAMES, FIELD_CONTROL, VALUE_TYPE, type FieldSchema, type JsonValue } from "../../contracts/index.js";
 import { JSON_PREVIEW_INDENT } from "../ui/dom.js";
 import { displayValue, hasMetadata, multilineOptions } from "./metadata.js";
 import { type ControlContext } from "./control-context.js";
@@ -54,16 +48,19 @@ export function createTextControl(context: ControlContext): HTMLElement {
 
   bindCommit(input, field, () => {
     if (!json) {
-      commit(input.value);
-      return;
+      return commit(input.value);
     }
 
     // Keep incomplete or invalid JSON out of the authored model.
+    let parsed: JsonValue;
     try {
-      commit(JSON.parse(input.value) as JsonValue);
+      parsed = JSON.parse(input.value) as JsonValue;
     } catch {
       options.error("Enter valid JSON.");
+      return false;
     }
+
+    return commit(parsed);
   });
 
   return input;
@@ -106,15 +103,30 @@ export function syncFieldControlBaseline(input: HTMLInputElement | HTMLTextAreaE
   }
 }
 
-/** Connects immediate or delayed events to the field's commit callback. */
-export function bindCommit(input: HTMLInputElement | HTMLTextAreaElement, field: FieldSchema, commit: () => void): void {
+/** Connects immediate or delayed events and retains rejected input for retry.
+ * @param input Control whose value and commit events are observed.
+ * @param field Field declaration selecting immediate or delayed commit behavior.
+ * @param commit Reports whether the owner accepted the current input.
+ */
+export function bindCommit(input: HTMLInputElement | HTMLTextAreaElement, field: FieldSchema, commit: () => boolean): void {
   if (hasMetadata(field, METADATA_NAMES.DelayedProperty) || field.control === FIELD_CONTROL.json) {
     delayedBaselines.set(input, input.value);
+    let committing = false;
     const save = () => {
-      // Enter and blur can follow each other, but one authored value commits only once.
-      if (input.value !== delayedBaselines.get(input)) {
-        delayedBaselines.set(input, input.value);
-        commit();
+      const { value } = input;
+      const baseline = delayedBaselines.get(input);
+      if (committing || input.disabled || value === baseline) {
+        return;
+      }
+
+      // An accepted commit can redraw the field synchronously and set its authored baseline.
+      committing = true;
+      try {
+        if (commit() && delayedBaselines.get(input) === baseline) {
+          delayedBaselines.set(input, value);
+        }
+      } finally {
+        committing = false;
       }
     };
 

@@ -18,10 +18,13 @@ import { EDIT_REJECTED, WAITING_FOR_VALUES, type InspectorRenderState } from "./
 
 /** Binds edit and action controls to the shared inspector session. */
 export class InspectorEdits {
-  private readonly actionButtons = new Map<string, {
-    readonly button: HTMLButtonElement;
-    readonly state: InspectorRenderState;
-  }>();
+  private readonly actionButtons = new Map<
+    string,
+    {
+      readonly button: HTMLButtonElement;
+      readonly state: InspectorRenderState;
+    }
+  >();
 
   /** Uses one session and its owning view callbacks. */
   constructor(
@@ -35,9 +38,16 @@ export class InspectorEdits {
     this.actionButtons.clear();
   }
 
-  /** Commits the value captured by a field or toggle header. */
-  commit(id: string, value: JsonValue, state: InspectorRenderState, toggleGroupId?: string): void {
-    this.edit(state, EDIT_REJECTED, () => this.session.commit(id, value, state.captured, toggleGroupId));
+  /**
+   * Commits a field or toggle header.
+   * @param id Declared field ID.
+   * @param value Proposed authored value.
+   * @param state Captured inspector render and document context.
+   * @param toggleGroupId Group whose eligible toggle header initiated the edit.
+   * @returns True for an accepted or unchanged value, false for a rejected or stale edit.
+   */
+  commit(id: string, value: JsonValue, state: InspectorRenderState, toggleGroupId?: string): boolean {
+    return this.edit(state, EDIT_REJECTED, () => this.session.commit(id, value, state.captured, toggleGroupId));
   }
 
   /** Restores the selected field using its schema-defined reset rule. */
@@ -45,21 +55,28 @@ export class InspectorEdits {
     this.edit(state, "Reset rejected.", () => this.session.reset(id, state.captured));
   }
 
-  private edit(state: InspectorRenderState, rejected: string, apply: () => EditOutcome | undefined): void {
+  private edit(state: InspectorRenderState, rejected: string, apply: () => EditOutcome | undefined): boolean {
     if (!this.callbacks.current(state)) {
-      return;
+      return false;
     }
 
+    let handled = false;
     try {
       const outcome = apply();
       if (outcome?.kind === EDIT_OUTCOME_KIND.rejected) {
         this.callbacks.message(outcome.diagnostics.map((item) => item.message).join("\n") || rejected, true);
-      } else if (outcome) {
+        return false;
+      }
+
+      handled = true;
+      if (outcome) {
         this.callbacks.changed();
       }
     } catch (failure) {
       this.callbacks.message(errorMessage(failure), true);
     }
+
+    return handled;
   }
 
   /** Creates an action control and displays its availability or current result. */
@@ -112,9 +129,12 @@ export class InspectorEdits {
 
     // The applied document can trigger a model render before this promise settles.
     const current = this.session.capture();
-    return this.session.isCurrent(current) && current.snapshot.changeId === edit.changeId &&
+    return (
+      this.session.isCurrent(current) &&
+      current.snapshot.changeId === edit.changeId &&
       equalJson(current.resolved.target, state.resolved.target) &&
-      equalJson(current.snapshot.selection, state.snapshot.selection);
+      equalJson(current.snapshot.selection, state.snapshot.selection)
+    );
   }
 
   private publishAction({ result, edit }: InspectorActionResult): void {

@@ -61,7 +61,7 @@ export class InspectorFields {
       showError(`Field unavailable: ${binding.error} Authored data is preserved.`);
     }
 
-    const render = this.renderFieldControl(content, info, state, enabled && !groupDisabled, showError);
+    const render = this.renderFieldControl(content, info, state, visible && enabled && !groupDisabled, showError);
     // Reuse cached choices during a redraw to avoid temporarily disabling a ready control.
     const cachedItems =
       field.options?.kind === OPTION_SOURCE_KIND.operation && !binding.error

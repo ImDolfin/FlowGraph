@@ -142,6 +142,60 @@ export async function verifyInspectorBrowser(parent, consumer) {
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
     });
 
+    await scenario("retries rejected delayed text and JSON without changing the pending input", async (page) => {
+      await page.evaluate(() => {
+        remountInspector({
+          policy: {
+            evaluate({ proposed }) {
+              if (!window.allowInspectorFieldEdit) {
+                return {
+                  kind: "reject",
+                  diagnostics: [{ severity: "error", code: "locked", message: "Field is locked" }],
+                };
+              }
+
+              return { kind: "accept", document: proposed };
+            },
+          },
+        });
+      });
+
+      const attempts = [
+        { id: "delayed", pending: "After", before: "Before", after: "After", trigger: (control) => control.press("Enter") },
+        {
+          id: "object",
+          pending: '{"nested":[2]}',
+          before: { nested: [9] },
+          after: { nested: [2] },
+          trigger: async (control) => {
+            await control.focus();
+            await control.blur();
+          },
+        },
+      ];
+      for (const { id, pending, before, after, trigger } of attempts) {
+        const control = input(page, id);
+        const feedback = page.locator("#one").getByRole("status").filter({ hasText: "Field is locked" });
+        await page.evaluate(() => {
+          window.allowInspectorFieldEdit = false;
+        });
+        const changeId = await page.evaluate(() => first.model.changeId);
+        await control.fill(pending);
+        await trigger(control);
+        await expect(feedback).toBeVisible();
+        await expect(control).toHaveValue(pending);
+        assert.deepEqual((await values(page))[id], before);
+        assert.equal(await page.evaluate(() => first.model.changeId), changeId);
+
+        await page.evaluate(() => {
+          window.allowInspectorFieldEdit = true;
+        });
+        await trigger(control);
+        assert.deepEqual((await values(page))[id], after);
+        await expect(feedback).toHaveCount(0);
+      }
+    });
+
     await scenario("retained delayed and JSON controls accept a previous value after external edits", async page => {
       await page.evaluate(() => first.model.transact("External values", draft => {
         draft.set({ kind: "node", id: "a" }, ["values", "delayed"], "External");

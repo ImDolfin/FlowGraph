@@ -30,14 +30,15 @@ export function createNumericControl(context: ControlContext): HTMLElement {
   const save = () => {
     if (!input.value.trim() || !Number.isFinite(Number(input.value))) {
       options.error("Enter a finite number.");
-      return;
+      return false;
     }
 
     try {
       const number = Number(input.value);
-      commit(options.rawNumber ? number : normalizeNumber(field, number));
+      return commit(options.rawNumber ? number : normalizeNumber(field, number));
     } catch (failure) {
       options.error(failure instanceof Error ? failure.message : String(failure));
+      return false;
     }
   };
 

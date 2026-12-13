@@ -85,15 +85,16 @@ test("headless panel field edits follow toggle groups and stop notifying retired
   let updates = 0;
   panel.subscribe(() => updates++, lifetime.signal);
   panel.setVisible(true);
-  panel.setField("child", "blocked");
+  assert.equal(panel.setField("child", "blocked"), false);
   assert.equal(panel.fieldEditable("child"), false);
   assert.equal(panel.snapshot.state.values.child, "initial");
   assert.equal(panel.fieldEditable("enabled"), true);
 
-  panel.setField("enabled", true, "Unknown");
+  assert.equal(panel.setField("enabled", true, "Unknown"), false);
   assert.equal(panel.snapshot.state.values.enabled, false);
-  panel.setField("enabled", true, "Settings");
-  panel.setField("child", "updated");
+  assert.equal(panel.setField("enabled", true, "Settings"), true);
+  assert.equal(panel.setField("child", "updated"), true);
+  assert.equal(panel.setField("child", "updated"), true);
   assert.equal(panel.snapshot.state.values.child, "updated");
   assert.equal(editor.model.canUndo, false);
   assert.equal(updates, 3);

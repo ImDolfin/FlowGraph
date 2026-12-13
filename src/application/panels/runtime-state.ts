@@ -144,11 +144,17 @@ export class PanelLocalState {
     return Boolean(state?.visible && state.enabled && !state.groupDisabled);
   }
 
-  /** Publishes an explicit panel input and its direct dependent resets outside authored history. */
-  setField(id: string, value: JsonValue, toggleGroupId?: string): void {
+  /** Edits local input and its direct dependent resets.
+   * @param id Declared field ID.
+   * @param value Proposed local input.
+   * @param toggleGroupId Group whose eligible toggle header initiated the edit.
+   * @returns True for an applied or unchanged input, false for a rejected or unavailable edit.
+   * @throws {RangeError} If numeric input or declared numeric bounds are invalid.
+   */
+  setField(id: string, value: JsonValue, toggleGroupId?: string): boolean {
     const field = this.host.definition().fields.find((field) => field.id === id);
     if (!field || !this.fieldEditable(id, toggleGroupId)) {
-      return;
+      return false;
     }
 
     const numeric = field.control === FIELD_CONTROL.number || field.control === FIELD_CONTROL.range;
@@ -158,10 +164,10 @@ export class PanelLocalState {
 
     const next = numeric && typeof value === "number" ? normalizeNumber(field, value) : value;
     if (equalJson(readInspectorPath(this.state(), field.binding).value, next)) {
-      return;
+      return true;
     }
 
-    this.editInputs(field, next, false);
+    return this.editInputs(field, next, false);
   }
 
   /** Restores a cloned explicit default, or removes an input with no declared default. */
@@ -197,7 +203,8 @@ export class PanelLocalState {
     return list ? this.projectRows(list).rows : [];
   }
 
-  private editInputs(field: FieldSchema, value: JsonValue | undefined, remove: boolean): void {
+  private editInputs(field: FieldSchema, value: JsonValue | undefined, remove: boolean): boolean {
+    let applied = false;
     try {
       // Stage the edit and dependent resets before publishing any local values.
       const state = cloneJson(this.state());
@@ -221,11 +228,14 @@ export class PanelLocalState {
 
       this.values = state.values;
       this.error = undefined;
+      applied = true;
       this.host.changedInputs();
     } catch (failure) {
       this.error = message(failure);
       this.host.notify();
     }
+
+    return applied;
   }
 
   private projectRows(list: PanelList): { rows: PanelRow[]; error?: string } {

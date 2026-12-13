@@ -541,6 +541,39 @@ export async function verifyCustomPanelBrowser(parent, consumer) {
       assert.deepEqual(await current(page), await page.evaluate(() => customDocument));
     });
 
+    await scenario("retries a delayed panel input after its dependent binding becomes writable", async (page) => {
+      await page.evaluate(() => {
+        const fixture = customPanelFixture();
+        const form = fixture.schema.panels.find((panel) => panel.id === "form");
+        form.fields.find((field) => field.id === "note").metadata = [{ name: "DelayedProperty", values: {} }];
+        form.fields.push(
+          fixture.field("details", ["values", "details"], { control: "json", value: { type: "any" } }),
+          fixture.field("dependent", ["values", "details", "label"], { defaultValue: "Reset", dependsOn: ["note"] }),
+        );
+        form.initialValues.details = "Incompatible";
+        remountCustom(fixture);
+      });
+
+      const note = input(page, "note", "form");
+      await note.fill("Changed note");
+      await note.blur();
+      assert.equal(await page.evaluate(() => snapshot("form").state.values.note), "Keep");
+      assert.ok(await page.evaluate(() => snapshot("form").error));
+      await expect(note).toHaveValue("Changed note");
+
+      const details = input(page, "details", "form");
+      await details.fill('{"label":"Writable"}');
+      await details.blur();
+      await expect(note).toHaveValue("Changed note");
+      await note.press("Enter");
+      assert.deepEqual(await page.evaluate(() => snapshot("form").state.values), {
+        note: "Changed note",
+        enabled: true,
+        details: { label: "Reset" },
+      });
+      assert.equal(await page.evaluate(() => snapshot("form").error), undefined);
+    });
+
     await scenario("list rows reject malformed and duplicate typed identities without losing valid rows", async page => {
       await page.evaluate(() => { rows = [{ id: 1, name: "Valid numeric" }, { id: "1", name: "Valid text" }, { name: "Missing key" }, { id: true, name: "Boolean key" }, { id: 1, name: "Duplicate numeric" }]; });
       await panel(page).locator('[data-panel-refresh="search"]').click();

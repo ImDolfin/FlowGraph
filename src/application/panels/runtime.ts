@@ -208,12 +208,14 @@ export class CustomPanelRuntime {
 
   /**
    * Publishes an explicit input and its direct dependent resets. A group header can edit its eligible toggle field.
+   * @param id Declared field ID.
+   * @param value Proposed local input.
+   * @param toggleGroupId Group whose eligible toggle header initiated the edit.
+   * @returns True for an applied or unchanged input, false for a rejected or unavailable edit.
    * @throws RangeError for a nonfinite numeric input or invalid declared numeric bounds.
    */
-  setField(id: string, value: JsonValue, toggleGroupId?: string): void {
-    if (this.contextCurrent()) {
-      this.local.setField(id, value, toggleGroupId);
-    }
+  setField(id: string, value: JsonValue, toggleGroupId?: string): boolean {
+    return this.contextCurrent() && this.local.setField(id, value, toggleGroupId);
   }
 
   /** Restores the field default or clears its local input. */

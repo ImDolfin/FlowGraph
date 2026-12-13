@@ -77,12 +77,12 @@ export class CustomPanelController {
     this.view.render(this.runtime.snapshot, this.runtime.context, ++this.generation);
   }
 
-  private edit(id: string, value: JsonValue, generation: number, toggleGroupId?: string): void {
+  private edit(id: string, value: JsonValue, generation: number, toggleGroupId?: string): boolean {
     if (this.disposed || generation !== this.generation || !this.runtime.isVisible) {
-      return;
+      return false;
     }
 
-    this.runtime.setField(id, value, toggleGroupId);
+    return this.runtime.setField(id, value, toggleGroupId);
   }
 }
 export type { CustomPanelControllerOptions } from "./view-types.js";

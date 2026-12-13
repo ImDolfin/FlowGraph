@@ -25,7 +25,7 @@ export function createStringListControl(context: ControlContext): HTMLElement {
       // Only the edited row becomes a string. Other rows retain their authored types.
       const next = [...values];
       next[index] = input.value;
-      commit(next);
+      return commit(next);
     });
     row.append(
       input,
@@ -104,7 +104,7 @@ function createStringMapRow(
   bindCommit(text, field, () => {
     const next = copy();
     Object.defineProperty(next, key, { value: text.value, enumerable: true, configurable: true, writable: true });
-    commit(next);
+    return commit(next);
   });
   const remove = button("×", () => {
     const next = copy();
