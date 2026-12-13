@@ -1,6 +1,6 @@
 # FlowGraph
 
-Current version: **0.9.0**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+Current version: **0.9.1**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
 
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
@@ -44,10 +44,10 @@ See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph
 ## Compatibility and integration
 
 The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
-`artifacts/packages/flowgraph-editor-0.9.0.tgz`. Install that file in the consuming application:
+`artifacts/packages/flowgraph-editor-0.9.1.tgz`. Install that file in the consuming application:
 
 ```powershell
-npm.cmd install <path-to-package>/flowgraph-editor-0.9.0.tgz
+npm.cmd install <path-to-package>/flowgraph-editor-0.9.1.tgz
 ```
 
 Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
@@ -61,8 +61,6 @@ the package version and application-owned schema or persistence revisions.
 - The browser view has fixed zoom bounds of 0.45–1.8 and a finite set of grid sizes and list row counts.
   See [graph navigation](docs/graph.md#gestures-and-commands) and
   [workbench preferences](docs/workbench.md) for supported settings.
-
-See the [known issues](CHANGELOG.md#known-issues) for current editing limitations.
 
 ## Try the playground
 

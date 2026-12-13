@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.1 - 2026-12-13
+
+### Fixed
+
+- Require compatible effective rules for new and redirected connections of declared types after edit policy runs,
+  while preserving unchanged loaded and copied routes with unknown definitions or endpoint metadata.
+- Prevent array removals from shifting read-only field bindings.
+- Synchronize graph deletion marks when a reentrant subscriber replaces the model selection.
+- Keep instance-only slots available when a document is renamed before block creation or paste in one transaction.
+- Check the selected block's slot before standalone paste and return a rejected outcome for an unavailable destination.
+- Retain rejected delayed and JSON input for unchanged retries in inspectors and generated panels.
+
+### API
+
+- `CustomPanelRuntime.setField` returns `true` for applied or unchanged inputs and `false` for rejected or unavailable edits.
+  Callers that ignore the return value can continue doing so. Numeric input errors still throw.
+
 ## 0.9.0 - 2026-12-13
 
 This release consolidates the work previously carried under `0.8.2-navigation.0`.

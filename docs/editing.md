@@ -50,6 +50,8 @@ The root entry exposes headless editing. The `/contracts` entry exposes data and
 
 ## Fields and preservation
 
+Removing an array item cannot shift a read-only field binding. Such edits throw and leave state and history unchanged.
+
 `set(target, path, value)` and `unset(target, path)` address exact own-property paths relative to the complete entity. Document metadata or extension data uses the same mechanism. There is no casing fallback or dotted-key expansion. Container defaults are cloned; an absent default differs from an explicit null. Parent bindings receive defaults before deeper bindings; existing values take precedence. Creation distinguishes defaults from synthesized empty value containers and null positions; an explicitly supplied position takes precedence. `resetField(target, fieldId)` uses the declared binding and default. Loading does not apply defaults or normalize existing content.
 
 Creation looks up definitions in the schema and applies their explicit field defaults. Node ports and slots use document-scoped effective instance rules when present. New or redirected connections check directions, type restrictions, self-connections and maxima; new block attachments check slots, types and maxima. New connection-owned block attachments also require `BlockSchema.allowAsEffect: true`; omission defaults to false. Minimum counts describe completeness for validation and do not prevent incremental editing. Application-specific constraints belong in edit policy. Unknown definitions, fields, hidden values, slot contents and unfamiliar raw members survive unrelated edits and history. Loaded content and copied subgraphs retain invalid structure for validation rather than being silently repaired.
@@ -61,6 +63,8 @@ Connection nodule positions use `set({ kind: "connection", id }, ["position"], {
 Use `draft.renameDocument(id)` to change the document's persistence identity in an undoable transaction. A schema field bound to `["id"]` uses the same operation. Renaming trims surrounding whitespace, rejects an empty identity, preserves content and retargets document-scoped rules. Policy can reject the edit; unsolicited identity changes from action results or policy remain rejected. Renaming does not delete or move previously persisted data; the application owns saving under the new identity.
 
 ## Clipboard
+
+Document rename and creation or paste into an instance-only block slot can occur in either order within one transaction.
 
 `copy(selection?)` returns detached authored content for selected elements. Copying nodes includes their blocks and internal connections, including connection-owned blocks. An explicitly selected connection requires both endpoint nodes in the selection. Pasting creates fresh identities and remaps internal endpoints, preserving unknown content rather than recreating it from catalog fields. A position offset can place repeated copies. Standalone block copies require an explicit destination owner and slot when pasted. Operating-system clipboard access belongs to the consuming UI.
 

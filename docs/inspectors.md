@@ -4,6 +4,9 @@ A built-in `inspector` panel edits the primary selected node, block or connectio
 
 ## Fields and edits
 
+Delayed text, number and JSON controls retain rejected input for an unchanged retry. Accepted values commit once
+when Enter is followed by blur. External authored changes reset the retained control's comparison baseline.
+
 `FieldSchema.binding` addresses the complete entity using exact case-sensitive path segments. For example, `["values", "Asset.Name"]` addresses one literal property; `["label"]` addresses a node label. Field IDs identify conditions, actions and dependencies independently of storage names. Integrations translate their source conventions into these paths.
 
 Controls support text, multiline text, numbers, ranges, booleans, typed single/multiple selections, string lists, string maps and JSON. A `string-map` renders editable key/value rows with add/remove controls; changing one entry preserves every other authored value, including unsupported loaded JSON and reserved-looking property names. Duplicate keys are rejected. Static option values retain their JSON types: `1` and `"1"` are distinct. Missing or unfamiliar authored option values remain intact until explicitly edited. Rendering, option arrival and changing selection do not apply defaults or create history.

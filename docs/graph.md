@@ -58,6 +58,10 @@ Drag a named output to a compatible input to create a connection. The selected c
 
 Text controls keep native editing shortcuts. Clipboard duplication remaps declared identities and internal endpoints, clones opaque authored data and offsets repeated node pastes by 48 canvas pixels. Standalone block paste requires a compatible selected owner/slot.
 
+When a block is selected, `editor.graph.paste()` checks its owning slot before offering a standalone block paste.
+An unavailable destination returns a rejected edit outcome. Reentrant external model selection changes replace stale
+node marks before subsequent graph commands; deliberate local marked groups still control group operations.
+
 **Find node** filters visible titles, without adding implicit identity searches. **Jump** selects and centers its node. **Fit selection** includes the owning nodes of selected blocks/connections; **Fit all** also includes visible route labels, loops and connection-owned component cards. Back/Forward retains up to 30 selection/viewport navigation snapshots.
 
 ## Policy and feedback

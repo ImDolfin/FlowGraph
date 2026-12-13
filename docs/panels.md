@@ -21,6 +21,9 @@ Only bindings below `values` are editable. Result, list-selection and observatio
 
 Generated panels subscribe to their model context and use the same retained scalar field views and optional `metadataHints` registry as inspectors. Local input controls keep their identity across ordinary input and observation updates; responses and observations remain detached panel state.
 
+`CustomPanelRuntime.setField` returns `true` for an applied or unchanged input, and `false` for a rejected or unavailable edit.
+Invalid numeric inputs and bounds still throw. Rejected delayed input remains available for an unchanged retry.
+
 Without `layout`, fields use their metadata groups/tabs, followed by lists and unbound actions. With `layout`, ordered field/list/action/read references and nested groups determine placement. A `read` reference places that read's status and manual refresh/retry control; unreferenced reads retain their feedback above the layout. Definitions are declared once; unknown or repeated references show feedback. Field-bound actions appear beside their field unless explicitly placed in the panel layout. Unreferenced fields, lists and actions remain available to bindings but are not implicitly appended to an explicit layout.
 
 A layout group's optional `orientation: "horizontal"` places its fields/actions in a responsive compact row; the default is vertical. Untitled groups provide unboxed layout structure, while titled groups retain their visible section heading and boundary.
