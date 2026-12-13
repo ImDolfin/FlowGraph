@@ -2,12 +2,15 @@
 
 Declare a `CustomPanelSchema` in `EditorSchema.panels` to generate application fields, lists, groups and actions inside the normal workbench. Panel IDs share the docking, visibility and selection context of built-in panels. No browser component is required.
 
-Optional `tabGroup: { id, title }` places built-in and generated panels in one shared tabbed shell.
+Each generated panel has its own dockable window. Optional `tabGroup: { id, title }` defines its initial shared tabbed window.
+Drag headers together to merge windows, or drag a tab out to separate it. Runtime grouping is local to the workspace.
+Set `showInToolbar: true` to list the panel in the top bar. Other panels remain available in the Panels menu.
 Each member retains its state and public panel body. Inactive tabs retire pending reads.
 Reopening restores accepted local state and runs declared `open` reads.
 Selection-triggered reads also resume if hidden context changes or hiding interrupted their pending request.
 Unchanged accepted reads without an `open` trigger retain their results and row selections.
-Group tabs, visibility and geometry are detached workbench preferences, outside authored history.
+Group membership, active tabs, visibility and geometry are detached workbench preferences, outside authored history.
+They persist with configured UI storage. Panel input and result values remain integration-owned local state.
 
 ## Declarations and local state
 

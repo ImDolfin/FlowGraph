@@ -36,7 +36,7 @@ Register host commands with `commands.register({ id: "app.export", label: "Expor
 
 ## Panels and layout
 
-`schema.panels` registers panel identities, titles, initial visibility and initial docking. IDs are arbitrary exact strings; no application panel catalog is built in. Built-in roles and custom panels share the same visibility and layout system.
+`schema.panels` registers panel identities, titles, initial visibility and initial docking. IDs are arbitrary exact strings; no application panel catalog is built in. Built-in roles and custom panels share floating windows, docking and tab groups inside the editor.
 
 A single built-in `graph` declaration without `dock` fills the available canvas between docked panels, over the full-stage background. Explicit graph docking is respected. Other declarations without a dock initially float. `visible` defaults to true. Changes to the model's accepted schema are reconciled automatically; surviving panel IDs retain their UI state. A `navigation` panel hosts graph navigation controls; without one they stay with the canvas. A document panel's optional `fields` array selects ordered field IDs from the document schema.
 
@@ -44,18 +44,32 @@ A single built-in `graph` declaration without `dock` fills the available canvas 
 - At or below 860 pixels, the toolbar, central graph and other visible panels stack in one column. Toolbar controls wrap inside the container.
 - Compact panels default to 240px tall. A host can set `--fg-compact-panel-height` on the workbench root to give its fields or lists more room; the graph retains its own compact height. Overflowing panel bodies show a thin scrollbar so additional content remains discoverable.
 - Clicking a panel header preserves docking. Dragging starts after five pixels of pointer movement. Compass targets show live edge-placement previews; dropping on a panel half inserts before or after it.
+- Drop a window header on another window's header or tab strip to merge their tabs. Drag a tab out to give that panel its own floating window. Dragging the header moves the whole tabbed window. Escape cancels a held move and restores its previous layout.
 - Resizing a same-edge boundary changes only the adjacent pair. Resizing strip thickness updates all panels on that edge. Reordering preserves positional slot proportions.
 - Floating panels preserve manual geometry across hide/show. Container resizing keeps them within available bounds.
 
 `dockPanel(id, side, relativeTo?, placement?)` uses `left`, `right`, `top`, `bottom` or `floating`; optional relative placement is `before` or `after`. `resetLayout()` restores schema docking/order while retaining visibility and preferences. `panelBody(id)` exposes the owned content region for feature-renderer composition.
 
-Panels declaring the same `tabGroup: { id, title }` share a shell, geometry, visibility and inline toggle. Each member retains its public body and region identity; only the active member is displayed. `setPanelVisible(memberId, true)` reveals the group and activates that member. Tab changes use mouse or arrow/Home/End keys and do not alter authored data or history.
+Panels declaring the same `tabGroup: { id, title }` initially share a window, geometry and visibility. Runtime merging and tear-off override that initial grouping for the workspace. Each member retains its public body, region identity and local input state; only the active member is displayed. `setPanelVisible(memberId, true)` reveals the window and activates that member. Tab changes use mouse or arrow/Home/End keys and do not alter authored data or history. Closing a tabbed window hides its group; the Panels menu can reveal any member again.
+
+`mergePanels(sourceId, targetId)` moves the source window's tabs into the target window. `detachPanel(id)` separates one panel into a floating window. These operations reject unknown panel IDs and the central graph canvas before changing the layout. The central canvas remains separate from panel windows. `resetLayout()` restores schema grouping, geometry and ordering.
+
+The **Panels** menu lists all panels. Set `showInToolbar: true` on an individual panel declaration to add its shortcut to the top bar; omission or false leaves it in the menu. A shortcut selects its panel when another tab is active, and hides the window when that panel is already selected. Built-in and custom panels use the same boolean. Existing integrations that need their earlier shortcuts must opt in explicitly.
+
+```typescript
+const notesPanel = {
+  id: "notes", kind: "custom", title: "Notes", showInToolbar: true,
+  initialValues: { text: "" },
+  fields: [{ id: "text", label: "Note", control: "text", value: { type: "string" }, binding: ["values", "text"] }],
+  reads: [], lists: [], actions: []
+} as const;
+```
 
 Optional `panelRenderers` supplies ordered runtime factories `{ key, matches(definition), create(body, definition, context) }`. The first match takes precedence over built-ins. A view implements `update(context)`, `setVisible(visible)`, `layout()` and `dispose()`; it owns children of its supplied body. Context contains the model, schema panel definition, preferences and detached annotations/diagnostics. Surviving identities retain their views until role, factory or document-panel field configuration changes. Cleanup failures are isolated so other views and shell listeners can still retire. Schemas remain JSON-only; application renderers stay outside authored data.
 
 ## State and preferences
 
-`uiSnapshot` is detached UI state: theme ID, panel order, visibility/geometry, active group tabs, preferences, compact mode and toolbar collapse. Mutating a snapshot cannot change the workbench. The authored graph and editing history remain in `model`; see [local editing](editing.md). Optional `initialUi` accepts a detached initial state for application preference migration; valid persisted instance settings take precedence. Optional `viewport` restores canvas navigation separately from authored positions.
+`uiSnapshot` is detached UI state: theme ID, panel order, visibility/geometry, tab-group membership, active group tabs, preferences, compact mode and toolbar collapse. Each panel's `tabGroupId` identifies its current window group; explicit null separates it from schema grouping. Earlier snapshots without that property use the schema default. Mutating a snapshot cannot change the workbench. The authored graph and editing history remain in `model`; see [local editing](editing.md). Optional `initialUi` accepts a detached initial state for application preference migration; valid persisted instance settings take precedence. Optional `viewport` restores canvas navigation separately from authored positions.
 
 The **Workspace Options** menu controls snapping, grid size, connection style, list rows and reduced motion.
 Defaults are snapping off, grid size 28, curved connections, five list rows and reduced motion off.

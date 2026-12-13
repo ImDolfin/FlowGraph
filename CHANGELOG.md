@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0 - 2026-12-13
+
+### Added
+
+- Merge panel windows into tabs by dropping one header onto another. Drag an individual tab out to separate it.
+  Keep floating resize, edge docking, keyboard tab selection and Escape cancellation.
+- Save runtime tab membership alongside window geometry and active tabs in scoped UI storage.
+  Keep panel content, local inputs and authored history separate from window layout.
+- Expose `mergePanels(sourceId, targetId)` and `detachPanel(id)` on the mounted workbench.
+- Add a Panels menu for opening any declared panel, plus a schema `showInToolbar` boolean for individual shortcuts.
+
+### Compatibility
+
+- Toolbar shortcuts now require `showInToolbar: true`; omission or false leaves the panel in the Panels menu.
+  Existing examples explicitly enable their Inspector/Properties and Component library shortcuts.
+- Schema `tabGroup` is the initial layout. Saved `tabGroupId` overrides preserve user grouping, including explicit null
+  for separated tabs. Earlier UI snapshots continue to use schema grouping. The wire format remains `1.0`.
+
 ## 0.11.0 - 2026-12-13
 
 ### Added

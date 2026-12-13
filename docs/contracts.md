@@ -59,6 +59,10 @@ Static options store their JSON `value`, independently of the display label. Ope
 
 Built-in panels declare editor-owned roles. Custom panels declare fields, lists, reads, explicit actions and optional ordered layout references. Both use common presentation, docking and visibility declarations; floating geometry is instance UI state.
 
+`showInToolbar: true` adds an individual panel shortcut to the workbench's top bar; omission or false keeps it in the
+Panels menu. `tabGroup: { id, title }` defines initial tab grouping. User merging, tear-off and subsequent tab selection
+belong to workbench UI state and do not change the schema or authored document. See [panel windows](workbench.md#panels-and-layout).
+
 Definitions live once in the panel's fields/lists/actions/reads arrays; layout items reference their IDs. Field and list IDs are unique within their respective arrays. Read and action IDs are distinct within a panel because they share its results namespace. Layout groups may declare `collapsible` and initial `expanded` state. Lists show selection checkboxes unless `selectable` is false. Custom-panel fields show reset controls unless `showReset` is false. List row keys are stable string or number values, read through the declared row-relative path; column paths are also row-relative.
 
 Operations declare stable IDs, a `read` or `command` effect, and request/response `ValueShape` descriptions. IDs resolve through injected providers, never through URLs or handlers embedded in schema. The descriptions are not claims that this package performs request or response validation.

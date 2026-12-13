@@ -1,6 +1,6 @@
 # FlowGraph
 
-Current version: **0.11.0**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+Current version: **0.12.0**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
 
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
@@ -44,10 +44,10 @@ See [themes](docs/themes.md), [generated panels](docs/panels.md), [inspectors](d
 ## Compatibility and integration
 
 The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
-`artifacts/packages/flowgraph-editor-0.11.0.tgz`. Install that file in the consuming application:
+`artifacts/packages/flowgraph-editor-0.12.0.tgz`. Install that file in the consuming application:
 
 ```powershell
-npm.cmd install <path-to-package>/flowgraph-editor-0.11.0.tgz
+npm.cmd install <path-to-package>/flowgraph-editor-0.12.0.tgz
 ```
 
 Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
@@ -75,6 +75,8 @@ npm.cmd start
 Open http://127.0.0.1:5173. Explore lists Graph playground, Multiple workspaces and Control gallery, in that order.
 Edit sample workflows, compare independent workspaces, try controls, save browser drafts and import/export document JSON.
 Choose System, Light, Dark or Slate under **Workspace Options → Color theme**. Each workspace keeps its own choice.
+Drag panel windows together to merge their tabs, or drag a tab out to separate it. The **Panels** menu opens any panel;
+`showInToolbar: true` in its schema adds a top-bar shortcut. See [panel windows](docs/workbench.md#panels-and-layout).
 No backend is required. `npm.cmd run build:playground` builds a static site in `artifacts/playground/` for hosting.
 See [playground and embedding](docs/playground.md) for the walkthrough and a minimal library integration.
 
