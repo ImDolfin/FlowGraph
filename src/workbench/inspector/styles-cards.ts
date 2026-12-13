@@ -22,7 +22,6 @@ export const INSPECTOR_CARD_CSS = `
   margin: 0 0 0.6rem;
   font-size: calc(0.8rem * var(--fg-font-scale, 1));
 }
-.panel[data-panel-role="${PANEL_ROLE.inspector}"] > .${FIELD_CLASSES.root} > h3,
 .panel[data-panel-role="${PANEL_ROLE.document}"] > .${FIELD_CLASSES.root} > h3,
 .${FIELD_CLASSES.blockContent} > h3 {
   display: none;

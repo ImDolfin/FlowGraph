@@ -84,7 +84,7 @@ test("schema toolbar choices leave other panel windows discoverable and independ
   const menu = page.locator('details:has(summary[aria-label="Panels"])');
   await menu.getByRole("button", { name: "Summary", exact: true }).focus();
   await menu.getByRole("button", { name: "Summary", exact: true }).press("Enter");
-  await expect(page.locator('summary[aria-label="Panels"]')).toBeFocused();
+  await expect(panel(page, "gamma").getByRole("tab", { name: "Summary", exact: true })).toBeFocused();
   const input = panel(page, "gamma").getByRole("textbox", { name: "Summary text", exact: true });
   await input.fill("Retained summary");
   await input.blur();
@@ -137,7 +137,11 @@ test("dropping a window on another header creates tabs without replacing panel i
   const before = await page.evaluate(() => window.workspace.model.document);
 
   // Act: drop Notes onto Checklist's window header.
-  await drag(page, panel(page, "alpha").locator("header h2"), await center(panel(page, "beta").locator("header")));
+  await drag(
+    page,
+    panel(page, "alpha").getByRole("tab", { name: "Notes", exact: true }),
+    await center(panel(page, "beta").locator("header")),
+  );
 
   // Assert: the source is selected in the merged window and keyboard tabs retain both bodies.
   await expect(page.getByRole("tab", { name: "Notes", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -389,5 +393,65 @@ test("changing preferences during a tear-off saves the committed window layout",
   const state = await page.evaluate(() => window.workspace.uiSnapshot);
   assert.equal(state.panels.beta.tabGroupId, "__proto__");
   assert.equal(state.preferences.reduceMotion, true);
+  assert.equal(await page.evaluate(() => window.workspace.model.canUndo), false);
+});
+
+/** Protects schema-owned panel labels across selection changes, single tabs, tear-off and regrouping. */
+test("panel tabs keep their schema titles in grouped and standalone windows", async (t) => {
+  // Arrange: Inspector and Library start together with a separate group label.
+  const fixture = routingFixture();
+  const tabGroup = { id: "details", title: "Details" };
+  fixture.schema.panels.push(
+    { id: "inspector", kind: "builtin", role: "inspector", title: "Inspector", dock: "right", tabGroup },
+    { id: "library", kind: "builtin", role: "catalog", title: "Library", dock: "right", tabGroup },
+  );
+  const page = await workbenchPage(t, fixture);
+  const inspector = panel(page, "inspector");
+  await expect(inspector.getByRole("tab", { name: "Inspector", exact: true })).toBeVisible();
+  await expect(inspector.locator("header").getByRole("heading")).toHaveCount(0);
+
+  // Act: select one node, detach the Inspector, then select another node.
+  await page.evaluate(() => {
+    window.workspace.model.select({ targets: [{ kind: "node", id: "a" }], primary: { kind: "node", id: "a" } });
+    window.workspace.detachPanel("inspector");
+  });
+  await expect(inspector.getByRole("heading", { name: "Source", exact: true })).toBeVisible();
+  await page.evaluate(() =>
+    window.workspace.model.select({
+      targets: [{ kind: "node", id: "b" }],
+      primary: { kind: "node", id: "b" },
+    }),
+  );
+
+  // Assert: single-panel windows retain their tabs; selection changes only the Inspector's content heading.
+  await expect(inspector.getByRole("tab", { name: "Inspector", exact: true })).toBeVisible();
+  await expect(inspector.getByRole("heading", { name: "Destination", exact: true })).toBeVisible();
+  await expect(panel(page, "library").getByRole("tab", { name: "Library", exact: true })).toBeVisible();
+  await expect(page.locator("[data-panel-header]").getByRole("heading")).toHaveCount(0);
+
+  // Regrouping keeps the same labels and adds no authored edit.
+  await page.evaluate(() => window.workspace.mergePanels("inspector", "library"));
+  await expect(inspector.getByRole("tab", { name: "Inspector", exact: true })).toBeVisible();
+  await expect(inspector.getByRole("tab", { name: "Library", exact: true })).toBeVisible();
+
+  // The grip still moves the whole window when its header contains only tabs.
+  const canvas = await page.locator("[data-graph-surface]").boundingBox();
+  await drag(page, inspector.locator("[data-panel-drag-handle]"), { x: canvas.x + 120, y: canvas.y + 100 });
+  const states = await page.evaluate(() => window.workspace.uiSnapshot.panels);
+  assert.ok(states.inspector.tabGroupId);
+  assert.equal(states.inspector.tabGroupId, states.library.tabGroupId);
+  assert.equal(states.inspector.layout.dockTo, null);
+
+  // A graph moved out of central placement also uses its schema-titled tab.
+  await page.evaluate(() => window.workspace.dockPanel("canvas", "left"));
+  await expect(panel(page, "canvas").getByRole("tab", { name: "Graph", exact: true })).toBeVisible();
+  await expect(panel(page, "canvas").locator("header").getByRole("heading")).toHaveCount(0);
+
+  // Compact windows keep their tabs and omit the desktop-only window drag grip.
+  await page.locator("#editor").evaluate((element) => {
+    element.style.width = "600px";
+  });
+  await expect(page.locator("[data-panel-drag-handle]:visible")).toHaveCount(0);
+  await expect(inspector.getByRole("tab", { name: "Inspector", exact: true })).toBeVisible();
   assert.equal(await page.evaluate(() => window.workspace.model.canUndo), false);
 });

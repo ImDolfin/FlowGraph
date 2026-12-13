@@ -1,7 +1,5 @@
-import { PANEL_KIND, PANEL_ROLE } from "../contracts/index.js";
 import type { CustomPanelSnapshot, EditorSession } from "../application/index.js";
 import type { GraphViewSnapshot } from "./graph/types.js";
-import { HTML_TAG } from "./ui/runtime-values.js";
 import { PanelContentRegistry } from "./panel-content.js";
 import { BuiltinPanelFactories, type BuiltinPanelCallbacks } from "./panel-factories.js";
 import type { WorkbenchPanelShells } from "./panel-shells.js";
@@ -73,7 +71,7 @@ export class WorkbenchContent {
     return this.builtins.snapshot(id);
   }
 
-  /** Updates mounted renderer contexts and inspector titles in shell order. */
+  /** Updates mounted renderer contexts in shell order. */
   sync(panels: WorkbenchPanelShells, ui: MutableUiState, committedVisibility: (id: string) => boolean | undefined): void {
     this.content.sync(
       [...panels.values()],
@@ -86,14 +84,6 @@ export class WorkbenchContent {
       }),
       (id) => committedVisibility(id) ?? (ui.panels.get(id)!.visible && panels.activePanel(id) === id),
     );
-
-    // Use the inspector's rendered title when its selected entity supplies one.
-    for (const panel of panels.values()) {
-      if (panel.definition.kind === PANEL_KIND.builtin && panel.definition.role === PANEL_ROLE.inspector) {
-        panel.header.querySelector(HTML_TAG.h2)!.textContent =
-          panel.body.querySelector(HTML_TAG.h3)?.textContent ?? panel.definition.title;
-      }
-    }
   }
 
   /** Lets the mounted views respond to their new shell geometry. */

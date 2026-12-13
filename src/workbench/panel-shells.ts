@@ -78,6 +78,7 @@ export class WorkbenchPanelShells {
       elements.header
         .querySelector(`[${WORKBENCH_ATTRIBUTE.action}=${WORKBENCH_ACTION.hidePanel}]`)!
         .setAttribute(ARIA_ATTRIBUTE.label, `Hide ${definition.title}`);
+      elements.header.querySelector(HTML_TAG.h2)!.textContent = definition.title;
       const role = definition.kind === PANEL_KIND.builtin ? definition.role : PANEL_KIND.custom;
       elements.element.setAttribute(WORKBENCH_ATTRIBUTE.panelRole, role);
       elements.element.setAttribute(ARIA_ATTRIBUTE.label, definition.title);
@@ -262,29 +263,17 @@ export class WorkbenchPanelShells {
     const group = this.ui.panels.get(id)!.tabGroupId;
     const members = this.groupIds(id).map((member) => this.panel(member));
     const active = this.activePanel(id);
-    const activePanel = this.panel(active);
-    const declared =
-      members.length > 1
-        ? members.find((member) => member.definition.tabGroup?.id === group)?.definition.tabGroup?.title
-        : undefined;
-    const inspectorTitle =
-      (group === null || members.length < 2) &&
-      activePanel.definition.kind === PANEL_KIND.builtin &&
-      activePanel.definition.role === PANEL_ROLE.inspector
-        ? activePanel.body.querySelector(HTML_TAG.h3)?.textContent
-        : undefined;
-    const title = declared ?? inspectorTitle ?? activePanel.definition.title;
     const heading = panel.header.querySelector(HTML_TAG.h2)!;
-    if (heading.textContent !== title) {
-      heading.textContent = title;
-    }
-    if (group === null || members.length < 2) {
+    const central = this.isCentral(id);
+    heading.hidden = !central;
+    if (central) {
       panel.header.querySelector(`.${WORKBENCH_CLASS.panelTabs}`)?.remove();
       return;
     }
 
     const tabs = this.ensureGroupTabs(panel, members);
-    tabs.setAttribute(ARIA_ATTRIBUTE.label, title);
+    const groupTitle = members.find((member) => member.definition.tabGroup?.id === group)?.definition.tabGroup?.title;
+    tabs.setAttribute(ARIA_ATTRIBUTE.label, groupTitle ?? "Panel tabs");
     for (const tab of tabs.querySelectorAll<HTMLButtonElement>(HTML_TAG.button)) {
       const selected = tab.getAttribute(WORKBENCH_ATTRIBUTE.panelTab) === active;
       tab.setAttribute(ARIA_ATTRIBUTE.selected, String(selected));
@@ -330,11 +319,11 @@ export class WorkbenchPanelShells {
           ? members.length - 1
           : (index + (event.key === KEYBOARD_KEY.arrowLeft ? -1 : 1) + members.length) % members.length;
 
-    this.activate(members[next]!.definition.id);
+    const target = members[next]!;
+    this.panel(target.definition.id);
+    this.activate(target.definition.id);
     // Activation can reveal another member's shell. Focus its corresponding button after the switch.
-    this.panel(members[next]!.definition.id)
-      .header.querySelector<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelTab}="${CSS.escape(members[next]!.definition.id)}"]`)
-      ?.focus();
+    target.header.querySelector<HTMLElement>(`[${WORKBENCH_ATTRIBUTE.panelTab}="${CSS.escape(target.definition.id)}"]`)?.focus();
   }
 
   /** Returns the mounted shell for a known panel ID. */

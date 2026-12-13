@@ -48,6 +48,7 @@ export const WORKBENCH_ATTRIBUTE = Object.freeze({
   dock: "data-dock",
   panelId: "data-panel-id",
   panelHeader: "data-panel-header",
+  panelDragHandle: "data-panel-drag-handle",
   panelTab: "data-panel-tab",
   panelToggle: "data-panel-toggle",
   preference: "data-preference",

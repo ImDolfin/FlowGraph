@@ -193,19 +193,24 @@ ${CONSOLE_LINE}[data-tone="${FEEDBACK_TONE.error}"] {
 }
 .${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
-.${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) > h2 {
-  grid-column: 1;
+.${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.panelDragHandle}] {
+  display: grid;
+  place-items: center;
+  grid-column: 2;
   grid-row: 1;
+  width: 24px;
+  min-height: 28px;
+  color: var(--muted);
 }
 .${WORKBENCH_CLASS.panelHeader}:has(.${WORKBENCH_CLASS.panelTabs}) > button {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
 }
 .${WORKBENCH_CLASS.panelHeader} > .${WORKBENCH_CLASS.panelTabs} {
-  grid-column: 1 / -1;
-  grid-row: 2;
+  grid-column: 1;
+  grid-row: 1;
 }
 .${WORKBENCH_CLASS.panelTabs} button {
   flex: 0 0 auto;

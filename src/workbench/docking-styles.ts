@@ -142,6 +142,7 @@ export const DOCKING_CSS = `.${WORKBENCH_CLASS.panelResize} {
 .${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelTabs} button {
   cursor: pointer;
 }
+.${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.panelDragHandle}],
 .${WORKBENCH_CLASS.compact} .${WORKBENCH_CLASS.panelResize} {
   display: none;
 }
@@ -238,6 +239,7 @@ ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.graphPanel} > .${WORKBENCH_CLASS.pan
   height: 100%;
 }
 ${GALLERY_COLUMNS_SCOPE} .${GRAPH_DOM_CLASSES.controls},
+${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.panelDragHandle}],
 ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.hidePanel}"],
 ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelResize} {
   display: none;
