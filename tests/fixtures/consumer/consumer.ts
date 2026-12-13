@@ -21,12 +21,31 @@ import {
   type OperationBinding,
   type PanelState,
 } from "@flowgraph/editor";
-import { mountWorkbench, type Workbench, type GraphViewSnapshot, type GraphConnectionStyle } from "@flowgraph/editor/workbench";
+import {
+  mountWorkbench,
+  parseGraphViewport,
+  type Workbench,
+  type GraphViewSnapshot,
+  type GraphConnectionStyle,
+  type GraphNavigationOptions,
+  type WorkbenchPreferencePresets,
+} from "@flowgraph/editor/workbench";
 import { schema, document } from "./workspace.mjs";
 
 const schemaContract: EditorSchema = schema;
 const documentContract: EditorDocument = document;
 const connectionStyle: GraphConnectionStyle = "orthogonal";
+const navigation: GraphNavigationOptions = {
+  minimumScale: 0.2,
+  maximumScale: 4,
+  fitPadding: 24,
+  fitSelectionPadding: 32,
+  historyLimit: 5,
+  recentDefinitionLimit: 0,
+};
+const presets: WorkbenchPreferencePresets = { graphGridSizes: [10, 20], listVisibleRows: [4, 6] };
+const fittedViewport = parseGraphViewport({ x: 0, y: 0, scale: 0.02 });
+void fittedViewport;
 const positionedConnection: ConnectionDocument = { ...documentContract.connections[0]!, position: { x: 120, y: 80 } };
 const automaticConnection: ConnectionDocument = { ...positionedConnection, position: null };
 // These invalid examples are compiled to keep the package's type boundaries covered.
@@ -93,7 +112,9 @@ function createShell(container: HTMLElement): Workbench {
     schema: schemaContract,
     document: documentContract,
     documentOptions: { policy },
-    preferences: { reduceMotion: true },
+    preferences: { reduceMotion: true, graphGridSize: 20, listVisibleRows: 6 },
+    graphNavigation: navigation,
+    preferencePresets: presets,
     dataOptions: options,
     actions,
     operations,

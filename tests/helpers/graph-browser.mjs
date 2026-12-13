@@ -38,6 +38,46 @@ async function center(locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+async function wheelCanvas(page, deltaY, count = 1, point) {
+  await page.evaluate(
+    async ({ deltaY, count, point }) => {
+      const surface = first.root.shadowRoot.querySelector("[data-graph-surface]");
+      const rect = surface.getBoundingClientRect();
+      const clientX = point?.x ?? rect.left + rect.width / 2;
+      const clientY = point?.y ?? rect.top + rect.height / 2;
+      for (let index = 0; index < count; index++) {
+        surface.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX, clientY, cancelable: true }));
+      }
+
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    },
+    { deltaY, count, point },
+  );
+}
+
+async function mountNavigationGraph(page, options, positions) {
+  await page.evaluate(
+    async ({ options, positions }) => {
+      const graph = structuredClone(graphDocument);
+      if (positions) {
+        graph.nodes = positions.map((position, index) => ({
+          id: `isolated-${index}`,
+          type: "isolated",
+          position,
+          values: {},
+          blocks: {},
+        }));
+        graph.connections = [];
+      }
+
+      first.dispose();
+      window.first = mountWorkbench(document.getElementById("one"), { schema: graphSchema, document: graph, ...options });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    },
+    { options, positions },
+  );
+}
+
 // The marker is visual; its underlying wide route target receives the physical click.
 async function clickEdgeMarker(page, id, options = {}) {
   const point = await center(edge(page, id).locator(".fg-connection-ring"));
@@ -433,6 +473,288 @@ export async function verifyGraphBrowser(parent, consumer) {
       await action(page, "forward").click();
       assert.equal(await page.evaluate(() => first.model.snapshot.selection.primary.id), "c");
       assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    });
+
+    await scenario("large graph fits on every edge and remains reachable after wheel zoom", async (page) => {
+      await mountNavigationGraph(page, {}, [
+        { x: -5000, y: -5000 },
+        { x: 5000, y: 5000 },
+      ]);
+      await page.evaluate(() => first.fitGraph());
+      const fitted = await camera(page);
+      assert.ok(fitted.scale < 0.45);
+      const gaps = await page.evaluate(() => {
+        const shadow = first.root.shadowRoot;
+        const { left, top, right, bottom } = shadow.querySelector("[data-graph-surface]").getBoundingClientRect();
+        return [...shadow.querySelectorAll("[data-graph-node]")]
+          .map((node) => {
+            const card = node.getBoundingClientRect();
+            return [card.left - left, card.top - top, right - card.right, bottom - card.bottom];
+          })
+          .flat();
+      });
+      assert.ok(
+        gaps.every((gap) => gap >= 27),
+        `fit respects all four padded edges: ${gaps}`,
+      );
+      assert.ok(
+        gaps.some((gap) => gap < 29),
+        "fit uses the available space on its limiting axis",
+      );
+      await wheelCanvas(page, -1, 4);
+      assert.ok((await camera(page)).scale > fitted.scale);
+      await wheelCanvas(page, 1, 20);
+      assert.equal((await camera(page)).scale, fitted.scale);
+      await page.evaluate(() => first.setGraphViewport({ x: 31, y: -19, scale: first.graphSnapshot.viewport.scale }));
+      assert.deepEqual(await camera(page), { x: 31, y: -19, scale: fitted.scale });
+      assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    });
+
+    await scenario("custom fit padding applies to the whole graph and selected bounds", async (page) => {
+      const graphNavigation = { fitPadding: 42, fitSelectionPadding: 68 };
+      await mountNavigationGraph(page, { graphNavigation }, [
+        { x: 0, y: 0 },
+        { x: 2000, y: 2000 },
+      ]);
+      const fitted = await page.evaluate(() => {
+        first.fitGraph();
+        const whole = first.graphSnapshot.viewport;
+        const targets = first.model.document.nodes.map((node) => ({ kind: "node", id: node.id }));
+        first.model.select({ targets });
+        first.refresh();
+        first.fitGraph(true);
+        const selection = first.graphSnapshot.viewport;
+        const shadow = first.root.shadowRoot;
+        const surface = shadow.querySelector("[data-graph-surface]");
+        const cards = [...shadow.querySelectorAll("[data-graph-node]")].map((card) => card.getBoundingClientRect());
+        const height = Math.max(...cards.map((card) => card.bottom)) - Math.min(...cards.map((card) => card.top));
+        const width = Math.max(...cards.map((card) => card.right)) - Math.min(...cards.map((card) => card.left));
+        const inset = Math.min(surface.clientWidth - width, surface.clientHeight - height) / 2;
+        return { whole, selection, inset };
+      });
+      assert.ok(fitted.selection.scale < fitted.whole.scale);
+      assert.ok(Math.abs(fitted.inset - graphNavigation.fitSelectionPadding) < 1);
+      await wheelCanvas(page, -1, 3);
+      await wheelCanvas(page, 1, 20);
+      assert.ok(Math.abs((await camera(page)).scale - fitted.selection.scale) < 0.000001);
+    });
+
+    await scenario("fit skips a surface hidden before its resize notification", async (page) => {
+      await mountNavigationGraph(page, {}, [
+        { x: 0, y: 0 },
+        { x: 2000, y: 2000 },
+      ]);
+      const { before, hidden } = await page.evaluate(() => {
+        first.setGraphViewport({ x: 13, y: -7, scale: 0.8 });
+        const before = first.graphSnapshot;
+        const host = document.getElementById("one");
+        host.style.display = "none";
+        first.fitGraph();
+        const hidden = first.graphSnapshot;
+        host.style.display = "";
+        return { before, hidden };
+      });
+      assert.deepEqual(hidden, before);
+    });
+
+    await scenario("hovered connection captions are included in zoom and fit bounds", async (page) => {
+      await page.evaluate(async () => {
+        const schema = structuredClone(graphSchema);
+        const graph = structuredClone(graphDocument);
+        graph.nodes = [graph.nodes[0], graph.nodes[2]];
+        graph.nodes[0].position = { x: 140, y: 250 };
+        graph.nodes[1].position = { x: 490, y: 250 };
+        graph.connections = [
+          {
+            ...graph.connections[0],
+            target: { nodeId: "c", portId: "in" },
+            position: { x: 370, y: -3500 },
+          },
+        ];
+        schema.connections[0].label = "Route with a long caption revealed when the pointer rests on its marker";
+        first.dispose();
+        window.first = mountWorkbench(document.getElementById("one"), {
+          schema,
+          document: graph,
+          preferences: { connectionStyle: "orthogonal" },
+        });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        first.fitGraph();
+      });
+
+      const caption = edge(page, "edge-1").locator("[data-connection-caption]");
+      await expect(caption).toHaveCSS("visibility", "hidden");
+      await wheelCanvas(page, 1);
+      const unhovered = await camera(page);
+      const marker = await center(edge(page, "edge-1").locator(".fg-connection-ring"));
+      await page.mouse.move(marker.x, marker.y);
+      await expect(caption).toHaveCSS("visibility", "visible");
+      await wheelCanvas(page, 1, 1, marker);
+      assert.ok((await camera(page)).scale < unhovered.scale, "wheel zoom uses the hovered caption's bounds");
+      await page.evaluate(() => first.fitGraph());
+      const topPadding = await caption.evaluate((element) => {
+        const surface = element.getRootNode().querySelector("[data-graph-surface]");
+        return element.getBoundingClientRect().top - surface.getBoundingClientRect().top;
+      });
+      assert.ok(topPadding >= 27.5, `fit gives the hovered caption its top padding: ${topPadding}px`);
+
+      await page.mouse.move(2, 2);
+      const selectedFit = await page.evaluate(() => {
+        const target = { kind: "connection", id: "edge-1" };
+        first.model.select({ targets: [target], primary: target });
+        first.refresh();
+        first.fitGraph();
+        return first.graphSnapshot.viewport;
+      });
+      assert.ok(selectedFit.scale < unhovered.scale);
+      await page.locator('#one select[aria-label="Graph node"]').selectOption("a");
+      await action(page, "jump").click();
+      await expect(caption).toHaveCSS("visibility", "hidden");
+      await action(page, "back").click();
+      assert.deepEqual(await camera(page), selectedFit);
+      assert.deepEqual(await page.evaluate(() => first.model.selection.primary), { kind: "connection", id: "edge-1" });
+      await expect(caption).toHaveCSS("visibility", "visible");
+    });
+
+    await scenario("custom zoom and navigation history limits apply to installed workbenches", async (page) => {
+      const graphNavigation = { minimumScale: 0.7, maximumScale: 1.2, historyLimit: 2 };
+      await mountNavigationGraph(page, { graphNavigation, viewport: { x: 0, y: 0, scale: 2 } }, [{ x: 100, y: 100 }]);
+      assert.equal((await camera(page)).scale, 1.2);
+      await wheelCanvas(page, 1, 30);
+      assert.equal((await camera(page)).scale, 0.7);
+      await wheelCanvas(page, -1, 30);
+      assert.equal((await camera(page)).scale, 1.2);
+      await page.evaluate(() => {
+        for (const x of [10, 20, 30]) {
+          first.setGraphViewport({ x, y: 0, scale: 1 });
+          first.fitGraph();
+        }
+      });
+      await action(page, "back").click();
+      assert.deepEqual(await camera(page), { x: 30, y: 0, scale: 1 });
+      await action(page, "back").click();
+      assert.deepEqual(await camera(page), { x: 20, y: 0, scale: 1 });
+      await expect(action(page, "back")).toBeDisabled();
+      await action(page, "forward").click();
+      assert.deepEqual(await camera(page), { x: 30, y: 0, scale: 1 });
+
+      await mountNavigationGraph(page, { graphNavigation: { historyLimit: 0 } }, [{ x: 100, y: 100 }]);
+      await page.evaluate(() => first.fitGraph());
+      await expect(action(page, "back")).toBeDisabled();
+      await expect(action(page, "forward")).toBeDisabled();
+    });
+
+    await scenario("unrepresentable transforms leave the current viewport usable", async (page) => {
+      await mountNavigationGraph(page, { graphNavigation: { maximumScale: Number.MAX_VALUE } }, [{ x: 100, y: 100 }]);
+      const before = await camera(page);
+      await page.evaluate(() => first.setGraphViewport({ x: 0, y: 0, scale: Number.MAX_VALUE }));
+      assert.deepEqual(await camera(page), before);
+      await page.locator('#one select[aria-label="Graph node"]').selectOption("isolated-0");
+      await action(page, "jump").click();
+      assert.notDeepEqual(await camera(page), before);
+      await page.evaluate(() => first.setGraphViewport({ x: 0, y: 0, scale: 1e10 }));
+      assert.equal((await camera(page)).scale, 1e10);
+
+      const invalid = await page.evaluate(() => {
+        const host = document.createElement("div");
+        host.hidden = true;
+        document.body.append(host);
+        try {
+          mountWorkbench(host, {
+            schema: graphSchema,
+            document: graphDocument,
+            graphNavigation: { minimumScale: 1e-306, maximumScale: 1e-306 },
+          });
+          return { error: null, children: host.children.length };
+        } catch (error) {
+          return { error: error.name, children: host.children.length };
+        } finally {
+          host.remove();
+        }
+      });
+      assert.deepEqual(invalid, { error: "RangeError", children: 0 });
+    });
+
+    await scenario("a resize repairs an active viewport that can no longer project the canvas", async (page) => {
+      await mountNavigationGraph(page, { graphNavigation: { minimumScale: Number.MIN_VALUE } }, [{ x: 0, y: 0 }]);
+      const scale = 200 / Number.MAX_VALUE;
+      const before = await page.evaluate((scale) => {
+        const surface = first.root.shadowRoot.querySelector("[data-graph-surface]");
+        surface.style.width = "100px";
+        surface.style.height = "100px";
+        first.setGraphViewport({ x: 0, y: 0, scale });
+        const before = first.graphSnapshot.viewport;
+        surface.style.width = "800px";
+        return before;
+      }, scale);
+      assert.equal(before.scale, scale);
+      await expect.poll(() => camera(page)).toEqual({ x: 0, y: 0, scale: 1 });
+      const mask = page.locator("#one [data-graph-surface] mask").first();
+      await expect(mask).toHaveAttribute("width", "800");
+      await expect(mask).toHaveAttribute("height", "100");
+    });
+
+    await scenario("an unrepresentable Back transform leaves the history cursor in place", async (page) => {
+      await mountNavigationGraph(page, { graphNavigation: { minimumScale: Number.MIN_VALUE } }, [{ x: 0, y: 0 }]);
+      const state = await page.evaluate(() => {
+        const surface = first.root.shadowRoot.querySelector("[data-graph-surface]");
+        surface.style.width = "100px";
+        surface.style.height = "100px";
+        const scale = 200 / Number.MAX_VALUE;
+        first.setGraphViewport({ x: 0, y: 0, scale });
+        const saved = first.graphSnapshot.viewport;
+        first.fitGraph();
+        surface.style.width = "600px";
+        surface.style.height = "400px";
+        return { saved, current: first.graphSnapshot.viewport };
+      });
+      assert.equal(state.saved.scale, 200 / Number.MAX_VALUE);
+      assert.notDeepEqual(state.current, state.saved);
+      await action(page, "back").click();
+      assert.deepEqual(await camera(page), state.current);
+      await expect(action(page, "back")).toBeEnabled();
+      await expect(action(page, "forward")).toBeDisabled();
+    });
+
+    await scenario("custom recent limits trim restored definitions and zero disables retention", async (page) => {
+      const key = "navigation-limit";
+      await page.evaluate(
+        ({ key }) => {
+          const saved = { nodes: ["station", "sink", "isolated"], blocks: [] };
+          localStorage.setItem(`flowgraph.graph.v1:${key}`, JSON.stringify(saved));
+          window.mountWithRecents = (limit) => {
+            first.dispose();
+            window.first = mountWorkbench(document.getElementById("one"), {
+              schema: graphSchema,
+              document: graphDocument,
+              graphNavigation: { recentDefinitionLimit: limit },
+              storage: localStorage,
+              storageKey: key,
+            });
+          };
+          mountWithRecents(2);
+        },
+        { key },
+      );
+      const openRecents = async () => {
+        const { x, y } = await pointInBackground(page);
+        await page.mouse.click(x, y, { button: "right" });
+        return menu(page)
+          .locator('[data-definition-kind="node"]')
+          .evaluateAll((buttons) => buttons.map((button) => button.dataset.definitionType));
+      };
+      assert.deepEqual(await openRecents(), ["station", "sink"]);
+      await page.keyboard.press("Escape");
+      await action(page, "add-node").click();
+      await chooseDefinition(page, "isolated");
+      assert.deepEqual(await openRecents(), ["isolated", "station"]);
+
+      await page.evaluate(() => mountWithRecents(0));
+      assert.deepEqual(await openRecents(), []);
+      await page.keyboard.press("Escape");
+      await action(page, "add-node").click();
+      await chooseDefinition(page, "sink");
+      assert.deepEqual(await openRecents(), []);
     });
 
     await scenario("detached targeted annotations and diagnostics style identities without entering history", async page => {

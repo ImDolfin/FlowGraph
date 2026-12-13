@@ -7,12 +7,19 @@ import { registerGraphCommands } from "./interactions/command-bindings.js";
 import { GraphDocumentActions } from "./interactions/document-actions.js";
 import { GraphInputBindings } from "./interactions/input-bindings.js";
 import { GraphLinkActions } from "./interactions/link-actions.js";
+import { resolveGraphNavigation } from "./interactions/navigation-options.js";
 import { GraphPointerInteraction } from "./interactions/pointer-interaction.js";
 import { RecentDefinitions } from "./interactions/recent-definitions.js";
 import { checkedViewport, GraphInteractionView } from "./interactions/view.js";
 import { GraphWorkspace } from "./interactions/workspace.js";
 import { GraphRenderer } from "./rendering/graph-renderer.js";
-import { INITIAL_GRAPH_VIEWPORT, type GraphConnectionStyle, type GraphViewport, type GraphViewSnapshot } from "./types.js";
+import {
+  INITIAL_GRAPH_VIEWPORT,
+  type GraphConnectionStyle,
+  type GraphNavigationOptions,
+  type GraphViewport,
+  type GraphViewSnapshot,
+} from "./types.js";
 
 /** Graph display preferences, independent of workbench composition. */
 export interface GraphViewOptions {
@@ -34,6 +41,8 @@ export interface GraphControllerOptions {
   readonly toolbar?: HTMLElement;
   /** Initial canvas transform; mounting never fits or moves an existing document. */
   readonly viewport?: GraphViewport;
+  /** Canvas scale, fitting and retention overrides for this instance. */
+  readonly navigation?: GraphNavigationOptions;
   /** Receives detached transforms only when navigation changes the owned viewport. */
   readonly onViewportChange?: (viewport: GraphViewport) => void;
 }
@@ -65,17 +74,18 @@ export class GraphController {
     const window = document.defaultView;
     this.listeners = new window.AbortController();
     const viewport = options.viewport ? checkedViewport(options.viewport) : { ...INITIAL_GRAPH_VIEWPORT };
-    const recentStore = new RecentDefinitions(options.storage, options.storageKey);
+    const navigation = resolveGraphNavigation(options.navigation);
+    const recentStore = new RecentDefinitions(navigation.recentDefinitionLimit, options.storage, options.storageKey);
     this.workspace = new GraphWorkspace(container, document, window, options.toolbar);
 
     let renderer: GraphRenderer | undefined;
     try {
-      renderer = new GraphRenderer(this.workspace.host);
+      renderer = new GraphRenderer(this.workspace.host, () => this.view.resize());
       this.renderer = renderer;
       this.workspace.attach(renderer.surface);
 
       this.edits = this.createEdits(options, () => links.retireReconnect());
-      this.view = this.createView(renderer, viewport, options);
+      this.view = this.createView(renderer, viewport, navigation, options);
       const links = new GraphLinkActions(model, renderer, this.workspace.status, this.edits);
       this.catalog = new GraphCatalogMenus(model, this.workspace, this.edits, links, recentStore, {
         viewport: () => this.view.viewport,
@@ -119,9 +129,10 @@ export class GraphController {
   private createView(
     renderer: GraphRenderer,
     viewport: GraphViewport,
+    navigation: Readonly<Required<GraphNavigationOptions>>,
     options: GraphControllerOptions,
   ): GraphInteractionView {
-    return new GraphInteractionView(this.model, renderer, this.edits, viewport, {
+    return new GraphInteractionView(this.model, renderer, this.edits, viewport, navigation, {
       connectionStyle: () => options.getPreferences().connectionStyle,
       projection: () => this.pointer.projection,
       cancelGesture: () => this.pointer.cancelGesture(),
@@ -178,7 +189,7 @@ export class GraphController {
     this.view.render();
   }
 
-  /** Recomputes measured anchors without changing the canvas transform. */
+  /** Recomputes measured anchors and applies any deferred viewport restoration. */
   resize(): void {
     this.view.resize();
   }

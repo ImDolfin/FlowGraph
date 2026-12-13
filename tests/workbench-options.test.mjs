@@ -1,22 +1,92 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWorkbenchPreferences, restoreWorkbenchPreferences } from "../dist/workbench/preferences.js";
+import {
+  createWorkbenchPreferences,
+  resolvePreferencePresets,
+  restoreWorkbenchPreferences,
+} from "../dist/workbench/preferences.js";
 import { createKeyboardShortcutHandler, isTextEditingTarget } from "../dist/workbench/keyboard-shortcuts.js";
 
-test("preference defaults are detached and restoration retains only supported own values", () => {
+test("preference defaults are detached and restoration accepts valid values outside the default menus", () => {
   const first = createWorkbenchPreferences();
+  const defaults = createWorkbenchPreferences();
   first.reduceMotion = true;
-  assert.deepEqual(createWorkbenchPreferences(), { snapNodesToGrid: false, graphGridSize: 28, connectionStyle: "curved", reduceMotion: false, listVisibleRows: 5, executionTimelineRows: 5 });
-  assert.deepEqual(restoreWorkbenchPreferences({ snapNodesToGrid: true, graphGridSize: 40, reduceMotion: true }), {
-    snapNodesToGrid: true, graphGridSize: 40, connectionStyle: "curved", reduceMotion: true, listVisibleRows: 5, executionTimelineRows: 5
+  assert.deepEqual(defaults, {
+    snapNodesToGrid: false,
+    graphGridSize: 28,
+    connectionStyle: "curved",
+    reduceMotion: false,
+    listVisibleRows: 5,
+    executionTimelineRows: 5,
   });
-  for (const input of [null, [], "invalid", { graphGridSize: 17, snapNodesToGrid: "true", reduceMotion: 1 }, Object.create({ reduceMotion: true })]) {
-    assert.deepEqual(restoreWorkbenchPreferences(input), createWorkbenchPreferences());
+  for (const graphGridSize of [20, 0.5, Number.MAX_VALUE]) {
+    assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize, listVisibleRows: 6, snapNodesToGrid: true }), {
+      ...defaults,
+      graphGridSize,
+      listVisibleRows: 6,
+      executionTimelineRows: 6,
+      snapNodesToGrid: true,
+    });
   }
-  const fallback = { snapNodesToGrid: true, graphGridSize: 32, connectionStyle: "orthogonal", reduceMotion: true, listVisibleRows: 8, executionTimelineRows: 8 };
-  assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize: NaN }, fallback), fallback);
-  for (const rows of [3, 5, 8, 12]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }).executionTimelineRows, rows);
-  for (const rows of [4, 0, "8", NaN]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: rows }, fallback).executionTimelineRows, 8);
+  const largest = Number.MAX_SAFE_INTEGER;
+  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: largest }).listVisibleRows, largest);
+});
+
+test("preference restoration ignores invalid and inherited values", () => {
+  const fallback = restoreWorkbenchPreferences({ graphGridSize: 20, listVisibleRows: 6 });
+  for (const input of [
+    null,
+    [],
+    "invalid",
+    { snapNodesToGrid: "true", reduceMotion: 1 },
+    Object.create({ graphGridSize: 40, listVisibleRows: 8, executionTimelineRows: 12, reduceMotion: true }),
+  ]) {
+    assert.deepEqual(restoreWorkbenchPreferences(input, fallback), fallback);
+  }
+  for (const invalid of [0, -1, "8", null, NaN, Infinity, -Infinity]) {
+    assert.deepEqual(restoreWorkbenchPreferences({ graphGridSize: invalid, listVisibleRows: invalid }, fallback), fallback);
+  }
+  for (const invalid of [0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.deepEqual(restoreWorkbenchPreferences({ executionTimelineRows: invalid }, fallback), fallback);
+  }
+});
+
+test("menu presets preserve order, accept empty lists and own their copies", () => {
+  assert.deepEqual(resolvePreferencePresets(undefined), {
+    graphGridSizes: [16, 24, 28, 32, 40],
+    listVisibleRows: [3, 5, 8, 12],
+  });
+  const graphGridSizes = [24, 0.5, 24, 20];
+  const listVisibleRows = [6, 3, 6, Number.MAX_SAFE_INTEGER];
+  const presets = resolvePreferencePresets({ graphGridSizes, listVisibleRows });
+  graphGridSizes.reverse();
+  listVisibleRows.push(8);
+  assert.deepEqual(presets, { graphGridSizes: [24, 0.5, 20], listVisibleRows: [6, 3, Number.MAX_SAFE_INTEGER] });
+  assert.ok([presets, presets.graphGridSizes, presets.listVisibleRows].every(Object.isFrozen));
+  assert.deepEqual(resolvePreferencePresets({ graphGridSizes: [] }), {
+    graphGridSizes: [],
+    listVisibleRows: [3, 5, 8, 12],
+  });
+  assert.deepEqual(resolvePreferencePresets({ listVisibleRows: [] }), {
+    graphGridSizes: [16, 24, 28, 32, 40],
+    listVisibleRows: [],
+  });
+});
+
+test("menu presets reject invalid configuration, lists and values", () => {
+  for (const presets of [null, [], 3, "invalid", false]) {
+    assert.throws(() => resolvePreferencePresets(presets), { name: "RangeError", message: /preferencePresets/ });
+  }
+
+  const gridError = { name: "RangeError", message: /graphGridSizes/ };
+  const rowsError = { name: "RangeError", message: /listVisibleRows/ };
+  for (const value of [0, -1, "8", NaN, Infinity, undefined]) {
+    assert.throws(() => resolvePreferencePresets({ graphGridSizes: [value] }), gridError);
+    assert.throws(() => resolvePreferencePresets({ listVisibleRows: [value] }), rowsError);
+  }
+  for (const listVisibleRows of [null, "8", [0.5], [Number.MAX_SAFE_INTEGER + 1]]) {
+    assert.throws(() => resolvePreferencePresets({ listVisibleRows }), rowsError);
+  }
 });
 
 test("connection styles restore independently and reject unsupported or inherited values", () => {
@@ -53,8 +123,10 @@ test("shortcuts match exact modifier combinations and suppress text input via co
 });
 
 test("generic list rows migrate timeline preferences and take precedence over the alias", () => {
-  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 12, executionTimelineRows: 3 }).listVisibleRows, 12);
-  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 12 }).executionTimelineRows, 12);
-  assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: 8 }).listVisibleRows, 8);
-  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 9, executionTimelineRows: 8 }).listVisibleRows, 5);
+  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 6, executionTimelineRows: 3 }).listVisibleRows, 6);
+  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 6 }).executionTimelineRows, 6);
+  assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: 9 }).listVisibleRows, 9);
+  assert.equal(restoreWorkbenchPreferences({ listVisibleRows: 0, executionTimelineRows: 8 }).listVisibleRows, 5);
+  const inherited = Object.assign(Object.create({ listVisibleRows: 12 }), { executionTimelineRows: 7 });
+  assert.equal(restoreWorkbenchPreferences(inherited).listVisibleRows, 7);
 });

@@ -7,22 +7,22 @@ export interface RecentTypes {
   [RECENT_DEFINITION_KIND.blocks]: string[];
 }
 
-/** One bounded instance-local list uses exact, case-sensitive schema type keys. */
-export const RECENT_TYPE_LIMIT = 8;
-
 /** Minimum gap between a menu and the far edges of the graph surface. */
 export const GRAPH_MENU_GUTTER = 8;
 
-/** Restores bounded own lists without case folding or changing authored type identities. */
-export function restoreRecents(value: unknown): RecentTypes {
+/**
+ * Restores bounded own lists of exact definition keys.
+ * @param value Candidate persisted recents.
+ * @param limit Maximum retained keys per list.
+ * @returns The restored lists in most-recent order.
+ */
+export function restoreRecents(value: unknown, limit: number): RecentTypes {
   const source = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const list = (key: keyof RecentTypes): string[] =>
-    Object.hasOwn(source, key) && Array.isArray(source[key])
+    limit > 0 && Object.hasOwn(source, key) && Array.isArray(source[key])
       ? [
-          ...new Set(
-            (source[key] as unknown[]).filter((item): item is string => typeof item === "string" && item.length > 0),
-          ),
-        ].slice(0, RECENT_TYPE_LIMIT)
+          ...new Set((source[key] as unknown[]).filter((item): item is string => typeof item === "string" && item.length > 0)),
+        ].slice(0, limit)
       : [];
 
   return {
@@ -31,13 +31,19 @@ export function restoreRecents(value: unknown): RecentTypes {
   };
 }
 
-/** Records successful creation without merging distinct schema identities. */
-export function recordRecent(recents: RecentTypes, kind: keyof RecentTypes, type: string): void {
+/**
+ * Records successful creation by exact definition key.
+ * @param recents Owned recent lists.
+ * @param kind List to update.
+ * @param type Created definition's type key.
+ * @param limit Maximum retained keys per list.
+ */
+export function recordRecent(recents: RecentTypes, kind: keyof RecentTypes, type: string, limit: number): void {
   if (!type) {
     return;
   }
 
-  recents[kind] = [type, ...recents[kind].filter((item) => item !== type)].slice(0, RECENT_TYPE_LIMIT);
+  recents[kind] = [type, ...recents[kind].filter((item) => item !== type)].slice(0, limit);
 }
 
 /** Resolves only available compatible definitions in most-recent order. */

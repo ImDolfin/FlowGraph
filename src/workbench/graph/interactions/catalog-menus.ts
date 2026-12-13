@@ -147,7 +147,7 @@ export class GraphCatalogMenus {
         y: point.y + surfaceRect.top - this.workspace.root.getBoundingClientRect().top,
       },
       groups,
-      "No recent nodes. Add a node from Add node first.",
+      this.recentMenuMessage(recent, "No recent nodes. Add a node from Add node first."),
     );
   }
 
@@ -187,7 +187,12 @@ export class GraphCatalogMenus {
       });
     }
 
-    this.showMenu(point, groups, recent ? "No compatible recent blocks." : "No compatible block definitions.");
+    const emptyMessage = recent ? "No compatible recent blocks." : "No compatible block definitions.";
+    this.showMenu(point, groups, this.recentMenuMessage(recent, emptyMessage));
+  }
+
+  private recentMenuMessage(recent: boolean, fallback: string): string {
+    return recent && !this.recentStore.enabled ? "Recent additions are disabled." : fallback;
   }
 
   /** Opens node choices that accept a link from the given output. */

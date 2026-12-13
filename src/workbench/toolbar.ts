@@ -1,7 +1,8 @@
 import { HTML_TAG, ARIA_ATTRIBUTE, ARIA_ROLE, INPUT_TYPE } from "./ui/runtime-values.js";
 import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 import { element as createElement } from "./ui/dom.js";
-import { GRAPH_GRID_SIZE_OPTIONS, LIST_VISIBLE_ROW_OPTIONS } from "./preferences.js";
+import { resolvePreferencePresets } from "./preferences.js";
+import type { WorkbenchPreferencePresets } from "./types.js";
 import {
   PREFERENCE_CONTROL,
   TOOLBAR_COLLAPSE_LABEL,
@@ -15,13 +16,22 @@ import {
 
 const WORKSPACE_OPTIONS_TITLE = "Workspace Options";
 
-/** Builds owned toolbar controls; dispatch belongs to the command registry. */
-export function createWorkbenchToolbar(document: Document) {
-  return new WorkbenchToolbarBuilder(document).create();
+/**
+ * Builds the workspace toolbar and its addressable controls.
+ * @param document Document that owns the toolbar.
+ * @param preferencePresets Optional numeric menu presets.
+ * @returns The toolbar and its controls.
+ * @throws {RangeError} The supplied configuration, preset list or preset value is invalid.
+ */
+export function createWorkbenchToolbar(document: Document, preferencePresets?: WorkbenchPreferencePresets) {
+  return new WorkbenchToolbarBuilder(document, resolvePreferencePresets(preferencePresets)).create();
 }
 
 class WorkbenchToolbarBuilder {
-  constructor(private readonly document: Document) {}
+  constructor(
+    private readonly document: Document,
+    private readonly preferencePresets: Required<WorkbenchPreferencePresets>,
+  ) {}
 
   /** Creates the toolbar and its independently addressable controls. */
   create() {
@@ -91,31 +101,70 @@ class WorkbenchToolbarBuilder {
 
   private graphPreferences(parent: HTMLElement) {
     const snap = this.checkbox("Snap dragged nodes", parent, PREFERENCE_CONTROL.snapGrid);
-    const grid = this.select(
+    const grid = this.numberSelect(
       parent,
       "Grid size",
       PREFERENCE_CONTROL.gridSize,
-      GRAPH_GRID_SIZE_OPTIONS.map((size) => [String(size), String(size)]),
+      this.preferencePresets.graphGridSizes,
+      (value) => value,
     );
     const connectionStyle = this.select(parent, "Connection style", PREFERENCE_CONTROL.connectionStyle, [
       [GRAPH_CONNECTION_STYLE.curved, "Curved"],
       [GRAPH_CONNECTION_STYLE.orthogonal, "Orthogonal"],
     ]);
-    return { snap, grid, connectionStyle };
+    return { snap, grid: grid.control, setGridSize: grid.setValue, connectionStyle };
   }
 
   private interfacePreferences(parent: HTMLElement) {
-    const timelineRows = this.select(
+    const timelineRows = this.numberSelect(
       parent,
       "List rows visible",
       PREFERENCE_CONTROL.listRows,
-      LIST_VISIBLE_ROW_OPTIONS.map((size) => [String(size), size + " rows"]),
+      this.preferencePresets.listVisibleRows,
+      (value) => `${value} rows`,
     );
     const motion = this.checkbox("Reduce motion", parent, PREFERENCE_CONTROL.reduceMotion);
-    return { timelineRows, motion };
+    return { timelineRows: timelineRows.control, setListVisibleRows: timelineRows.setValue, motion };
   }
 
-  private select(parent: HTMLElement, title: string, preference: PreferenceControl, entries: readonly (readonly string[])[]) {
+  private numberSelect(
+    parent: HTMLElement,
+    title: string,
+    preference: PreferenceControl,
+    presets: readonly number[],
+    display: (value: string) => string,
+  ) {
+    const control = this.select(
+      parent,
+      title,
+      preference,
+      presets.map((preset) => [String(preset), display(String(preset))]),
+    );
+
+    return {
+      control,
+      setValue: (value: number) => {
+        const text = String(value);
+        const custom = control.options.item(presets.length);
+        if (custom && custom.value !== text) {
+          custom.remove();
+        }
+
+        control.value = text;
+        if (control.selectedIndex === -1) {
+          control.append(this.option(text, display(text)));
+          control.value = text;
+        }
+      },
+    };
+  }
+
+  private select(
+    parent: HTMLElement,
+    title: string,
+    preference: PreferenceControl,
+    entries: readonly (readonly [string, string])[],
+  ) {
     const label = this.element(HTML_TAG.label);
     label.textContent = title;
     const select = this.element(HTML_TAG.select);
@@ -123,15 +172,19 @@ class WorkbenchToolbarBuilder {
     select.setAttribute(WORKBENCH_ATTRIBUTE.preference, preference);
 
     for (const [value, text] of entries) {
-      const option = this.element(HTML_TAG.option);
-      option.value = value!;
-      option.textContent = text!;
-      select.append(option);
+      select.append(this.option(value, text));
     }
 
     label.append(select);
     parent.append(label);
     return select;
+  }
+
+  private option(value: string, text: string): HTMLOptionElement {
+    const option = this.element(HTML_TAG.option);
+    option.value = value;
+    option.textContent = text;
+    return option;
   }
 
   private fieldset(title: string): HTMLFieldSetElement {

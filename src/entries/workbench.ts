@@ -2,6 +2,7 @@
 export {
   mountWorkbench,
   type WorkbenchPreferences,
+  type WorkbenchPreferencePresets,
   type WorkbenchStorage,
   type WorkbenchOptions,
   type PanelContext,
@@ -15,6 +16,7 @@ export {
   type Workbench,
   GRAPH_CONNECTION_STYLE,
   type GraphConnectionStyle,
+  type GraphNavigationOptions,
   type GraphViewport,
   type INITIAL_GRAPH_VIEWPORT,
   type GraphViewSnapshot,

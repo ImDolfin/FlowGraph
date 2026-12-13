@@ -1,13 +1,8 @@
-import type {
-  DockSide,
-  PanelSchema,
-  Annotation,
-  Diagnostic,
-} from "../contracts/index.js";
+import type { DockSide, PanelSchema, Annotation, Diagnostic } from "../contracts/index.js";
 import type { DockPlacement } from "./layout/types.js";
 import type { DocumentModel, EditorOptions, ModelChange, CustomPanelSnapshot } from "../application/index.js";
 import type { PanelLayoutState } from "./layout/types.js";
-import type { GraphConnectionStyle, GraphViewSnapshot, GraphViewport } from "./graph/types.js";
+import type { GraphConnectionStyle, GraphNavigationOptions, GraphViewSnapshot, GraphViewport } from "./graph/types.js";
 import type { MetadataHintRegistry } from "./fields/metadata-registry.js";
 import type { KeyValueStorage } from "./ui/dom.js";
 import type { CommandRegistry } from "./ui/commands.js";
@@ -15,11 +10,12 @@ import type { CommandRegistry } from "./ui/commands.js";
 /** Editor preferences kept outside authored graph data. */
 export interface WorkbenchPreferences {
   readonly snapNodesToGrid: boolean;
+  /** Positive finite distance between grid lines and snap points. */
   readonly graphGridSize: number;
   /** Connection shape for this view; omitted values use curved connections. */
   readonly connectionStyle?: GraphConnectionStyle;
   readonly reduceMotion: boolean;
-  /** Maximum visible rows in generated panel lists. */
+  /** Positive safe-integer count of visible rows in generated panel lists. */
   readonly listVisibleRows: number;
   /** @deprecated Use listVisibleRows. Accepted when restoring earlier preferences. */
   readonly executionTimelineRows: number;
@@ -29,6 +25,14 @@ export interface WorkbenchPreferences {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- Preserve this augmentable public interface.
 export interface WorkbenchStorage extends KeyValueStorage {}
 
+/** Menu choices independent of valid programmatic and persisted preference values. */
+export interface WorkbenchPreferencePresets {
+  /** Positive finite grid distances in menu order; an empty list leaves only the current value. */
+  readonly graphGridSizes?: readonly number[];
+  /** Positive safe-integer row counts in menu order; an empty list leaves only the current value. */
+  readonly listVisibleRows?: readonly number[];
+}
+
 /** Inputs to one independently owned editor shell. */
 export interface WorkbenchOptions extends EditorOptions {
   /** Application renderers take precedence over the built-in panel factories. */
@@ -36,12 +40,16 @@ export interface WorkbenchOptions extends EditorOptions {
   /** Optional per-mount metadata presentation vocabulary. */
   readonly metadataHints?: MetadataHintRegistry;
   readonly preferences?: Partial<WorkbenchPreferences>;
+  /** Per-mount menu choices; omitted lists use the standard presets. */
+  readonly preferencePresets?: WorkbenchPreferencePresets;
+  /** Per-mount zoom, fitting and retention settings; omitted values use the standard defaults. */
+  readonly graphNavigation?: GraphNavigationOptions;
   /** Persistence is enabled only with an explicit storage object and storage key. */
   readonly storage?: WorkbenchStorage;
   readonly storageKey?: string;
   /** Moves this instance-owned host control element into the leading toolbar slot. */
   readonly toolbarStart?: HTMLElement;
-  /** Initial canvas navigation; valid matching persisted navigation takes precedence. */
+  /** Initial finite canvas navigation; matching persisted state takes precedence and measured bounds constrain scale. */
   readonly viewport?: GraphViewport;
   /** Initial detached UI state; persisted instance state takes precedence. */
   readonly initialUi?: Partial<WorkbenchUiSnapshot>;
@@ -165,7 +173,10 @@ export interface Workbench {
   layoutGraph(): void;
   /** Clears this instance's recent-definition list. */
   clearRecentAdditions(): void;
-  /** Restores a validated canvas transform without changing authored positions. */
+  /** Restores a finite canvas transform within the measured navigation range.
+   * @param viewport Finite coordinates and a positive finite scale; clamping preserves the canvas center.
+   * @throws {TypeError} If the transform has invalid coordinates or scale.
+   */
   setGraphViewport(viewport: GraphViewport): void;
   /** Releases listeners, observers, queued layout work and the owned root; safe to repeat. */
   dispose(): void;

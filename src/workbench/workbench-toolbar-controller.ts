@@ -1,13 +1,5 @@
 import { clamp, element } from "./ui/dom.js";
-import {
-  ARIA_ATTRIBUTE,
-  CSS_VALUE,
-  DOM_EVENT,
-  HTML_TAG,
-  HTML_TAG_NAME,
-  INPUT_TYPE,
-  KEYBOARD_KEY,
-} from "./ui/runtime-values.js";
+import { ARIA_ATTRIBUTE, CSS_VALUE, DOM_EVENT, HTML_TAG, HTML_TAG_NAME, INPUT_TYPE, KEYBOARD_KEY } from "./ui/runtime-values.js";
 import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 import type { PanelSchema } from "../contracts/index.js";
 import type { CommandRegistry } from "./ui/commands.js";
@@ -263,11 +255,11 @@ export class WorkbenchToolbarController {
     this.toolbar.querySelector<HTMLElement>(`.${WORKBENCH_CLASS.toolbarStart}`)!.hidden = this.ui.toolbarCollapsed;
 
     this.controls.snap.checked = this.ui.preferences.snapNodesToGrid;
-    this.controls.grid.value = String(this.ui.preferences.graphGridSize);
+    this.controls.setGridSize(this.ui.preferences.graphGridSize);
     this.controls.grid.disabled = !this.controls.snap.checked;
     this.controls.connectionStyle.value = this.ui.preferences.connectionStyle ?? GRAPH_CONNECTION_STYLE.curved;
     this.controls.motion.checked = this.ui.preferences.reduceMotion;
-    this.controls.timelineRows.value = String(this.ui.preferences.executionTimelineRows);
+    this.controls.setListVisibleRows(this.ui.preferences.listVisibleRows);
 
     for (const button of this.toolbar.querySelectorAll<HTMLButtonElement>(`button[${WORKBENCH_ATTRIBUTE.action}]`)) {
       const id = TOOLBAR_COMMANDS[button.getAttribute(WORKBENCH_ATTRIBUTE.action)!];

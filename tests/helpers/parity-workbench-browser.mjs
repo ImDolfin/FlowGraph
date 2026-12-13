@@ -163,3 +163,155 @@ export async function verifyViewportPersistenceBrowser() {
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await server.close(); }
 }
+
+/** Verifies fitted navigation restoration and detached host configuration through the public entry. */
+export async function verifyConfiguredViewportPersistenceBrowser() {
+  const server = await serveConsumer(fileURLToPath(new URL("../../", import.meta.url)));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(new URL("package.json", server.url).href);
+    const origin = new URL(server.url).origin;
+    const original = await mountConfiguredGraph(page, origin);
+    await page.evaluate(() => {
+      inputNavigation.minimumScale = 0.8;
+      inputNavigation.maximumScale = 0.9;
+      first.setGraphViewport({ x: 10, y: -20, scale: 3.5 });
+    });
+    assert.equal(await page.evaluate(() => first.graphSnapshot.viewport.scale), 3.5);
+    await page.evaluate(() => first.fitGraph());
+    await expect.poll(() => page.evaluate(() => first.graphSnapshot.viewport.scale)).toBeLessThan(0.3);
+    const fitted = await page.evaluate(() => first.graphSnapshot.viewport);
+    await page.reload();
+    const restored = await mountConfiguredGraph(page, origin);
+    assert.deepEqual(restored.viewport, fitted);
+    assert.deepEqual(restored.document, original.document);
+    await page.evaluate(() => first.setGraphViewport({ x: 10, y: -20, scale: 100 }));
+    assert.equal(await page.evaluate(() => first.graphSnapshot.viewport.scale), 4);
+    assert.equal(await page.evaluate(() => first.model.canUndo), false);
+    const stored = await page.evaluate(() => localStorage.getItem("flowgraph.viewport.v1:configured"));
+    assert.equal(stored.includes("authoredOnly"), false);
+    await assertInvalidNavigationMounts(page, origin);
+    await assertMalformedViewportPreserved(page, origin);
+    await assertHiddenRenamePreservesViewport(page, origin);
+    await page.evaluate(() => first.dispose());
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+async function mountConfiguredGraph(page, origin) {
+  return page.evaluate(async origin => {
+    window.first?.dispose();
+    document.body.innerHTML = '<div id="configured" style="width:1000px;height:700px"></div>';
+    const { mountWorkbench } = await import(origin + "/dist/workbench.js");
+    const schema = {
+      kind: "schema", formatVersion: "1.0", id: "configured-schema", fields: [], blocks: [], connections: [], operations: [],
+      nodes: [{ type: "task", label: "Task", fields: [], rules: { ports: [], blockSlots: [] } }],
+      panels: [{ id: "canvas", kind: "builtin", role: "graph", title: "Graph" }],
+    };
+    const source = {
+      kind: "document", formatVersion: "1.0", id: "configured-document", schemaId: schema.id,
+      values: { authoredOnly: true }, connections: [],
+      nodes: [
+        { id: "a", type: "task", position: { x: 100, y: 100 }, values: {}, blocks: {} },
+        { id: "b", type: "task", position: { x: 10100, y: 10100 }, values: {}, blocks: {} },
+      ],
+    };
+    window.inputNavigation = {
+      minimumScale: 0.3, maximumScale: 4, fitPadding: 40, fitSelectionPadding: 60,
+      historyLimit: 2, recentDefinitionLimit: 0,
+    };
+    window.first = mountWorkbench(document.querySelector("#configured"), {
+      schema, document: source, graphNavigation: inputNavigation, storage: localStorage, storageKey: "configured",
+    });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return { viewport: first.graphSnapshot.viewport, document: first.model.document };
+  }, origin);
+}
+
+async function assertInvalidNavigationMounts(page, origin) {
+  const results = await page.evaluate(async origin => {
+    const { mountWorkbench } = await import(origin + "/dist/workbench.js");
+    const host = document.createElement("div");
+    host.innerHTML = "<span>Keep</span>";
+    document.body.append(host);
+    const { schema, document: source } = first.model.snapshot;
+    const results = [];
+    for (const configuration of [
+      { graphNavigation: { minimumScale: 0 } },
+      { graphNavigation: { minimumScale: 2, maximumScale: 1 } },
+      { graphNavigation: { historyLimit: -1 } },
+      { preferencePresets: { listVisibleRows: [0] } },
+    ]) {
+      let rejected = false;
+      try {
+        mountWorkbench(host, { schema, document: source, ...configuration });
+      } catch (error) {
+        rejected = error instanceof RangeError;
+      }
+      results.push({ rejected, preserved: host.innerHTML === "<span>Keep</span>" });
+    }
+    host.remove();
+    return results;
+  }, origin);
+  assert.ok(results.every(result => result.rejected && result.preserved));
+}
+
+async function assertMalformedViewportPreserved(page, origin) {
+  const result = await page.evaluate(async origin => {
+    const { mountWorkbench } = await import(origin + "/dist/workbench.js");
+    const host = document.createElement("div");
+    host.style.cssText = "width:1000px;height:700px";
+    document.body.append(host);
+    const entries = new Map([["flowgraph.viewport.v1:malformed", "{broken"]]);
+    const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) };
+    const { schema, document: source } = first.model.snapshot;
+    const mounted = mountWorkbench(host, {
+      schema, document: source, storage, storageKey: "malformed", graphNavigation: { maximumScale: 0.8 },
+    });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const preserved = entries.get("flowgraph.viewport.v1:malformed") === "{broken";
+    mounted.setGraphViewport({ x: 0, y: 0, scale: 0.6 });
+    const saved = JSON.parse(entries.get("flowgraph.viewport.v1:malformed"));
+    mounted.dispose();
+    host.remove();
+    return { preserved, scale: saved.viewport.scale };
+  }, origin);
+  assert.deepEqual(result, { preserved: true, scale: 0.6 });
+}
+
+async function assertHiddenRenamePreservesViewport(page, origin) {
+  const result = await page.evaluate(async origin => {
+    const { mountWorkbench } = await import(origin + "/dist/workbench.js");
+    const host = document.createElement("div");
+    host.style.cssText = "width:1000px;height:700px;display:none";
+    document.body.append(host);
+    const { schema, document: source } = first.model.snapshot;
+    const viewport = { x: 30, y: 20, scale: 0.8 };
+    const key = "flowgraph.viewport.v1:hidden-rename";
+    const entries = new Map([[key, JSON.stringify({ documentId: source.id, viewport })]]);
+    const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) };
+    const mounted = mountWorkbench(host, { schema, document: source, storage, storageKey: "hidden-rename" });
+    const initial = mounted.graphSnapshot.viewport;
+    mounted.model.transact("Rename hidden graph", draft => draft.renameDocument("hidden-renamed"));
+    mounted.refresh();
+    const renamed = JSON.parse(entries.get(key));
+    host.style.display = "";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const restored = mounted.graphSnapshot.viewport;
+    mounted.dispose();
+    host.remove();
+    return { initial, renamed, restored };
+  }, origin);
+  const viewport = { x: 30, y: 20, scale: 0.8 };
+  assert.deepEqual(result, {
+    initial: viewport,
+    renamed: { documentId: "hidden-renamed", viewport },
+    restored: viewport,
+  });
+}

@@ -6,28 +6,52 @@ const RECENT_DEFINITIONS_STORAGE_PREFIX = "flowgraph.graph.v1:";
 
 /** Owns bounded recent definition keys and their optional instance storage. */
 export class RecentDefinitions {
+  /** Current recent lists, emptied when the limit is zero. */
   readonly value: RecentTypes;
+
+  /** Whether this instance retains recent definitions. */
+  get enabled(): boolean {
+    return this.limit > 0;
+  }
+
+  /**
+   * Restores the bounded recent lists for an instance.
+   * @param limit Maximum retained keys per list.
+   * @param storage Optional UI storage.
+   * @param key Explicit instance storage scope.
+   */
   constructor(
+    private readonly limit: number,
     private readonly storage?: KeyValueStorage,
     private readonly key?: string,
   ) {
     let restored: unknown;
     try {
-      if (storage && key) {
+      if (limit && storage && key) {
         restored = JSON.parse(storage.getItem(`${RECENT_DEFINITIONS_STORAGE_PREFIX}${key}`) ?? "null");
       }
     } catch {
       /* Optional storage may be unavailable. */
     }
 
-    this.value = restoreRecents(restored);
+    this.value = restoreRecents(restored, limit);
   }
 
+  /**
+   * Records a created definition in its recent list.
+   * @param kind List to update.
+   * @param type Created definition's exact type key.
+   */
   record(kind: keyof RecentTypes, type: string): void {
-    recordRecent(this.value, kind, type);
+    if (!this.enabled) {
+      return;
+    }
+
+    recordRecent(this.value, kind, type, this.limit);
     this.save();
   }
 
+  /** Clears both lists and saves the empty state. */
   clear(): void {
     this.value.nodes.length = 0;
     this.value.blocks.length = 0;

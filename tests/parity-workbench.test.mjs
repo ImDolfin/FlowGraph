@@ -3,12 +3,20 @@ import test from "node:test";
 import { createWorkbenchPreferences, restoreWorkbenchPreferences } from "../dist/workbench/preferences.js";
 import { initialUi, restoreUi } from "../dist/workbench/storage.js";
 import { restoreViewport, saveViewport } from "../dist/workbench/viewport-storage.js";
-import { verifyParityWorkbenchBrowser, verifyViewportPersistenceBrowser } from "./helpers/parity-workbench-browser.mjs";
+import {
+  verifyParityWorkbenchBrowser,
+  verifyViewportPersistenceBrowser,
+  verifyConfiguredViewportPersistenceBrowser,
+} from "./helpers/parity-workbench-browser.mjs";
 
-test("timeline preferences retain supported visible row counts and reject inherited values", () => {
+test("timeline preferences retain positive integer row counts and reject inherited values", () => {
   assert.equal(createWorkbenchPreferences().executionTimelineRows, 5);
-  for (const count of [3, 5, 8, 12]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: count }).executionTimelineRows, count);
-  for (const value of [0, 4, 50, "8", NaN]) assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: value }).executionTimelineRows, 5);
+  for (const count of [1, 3, 4, 5, 8, 12, 50]) {
+    assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: count }).executionTimelineRows, count);
+  }
+  for (const value of [0, -1, 4.5, "8", NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(restoreWorkbenchPreferences({ executionTimelineRows: value }).executionTimelineRows, 5);
+  }
   assert.equal(restoreWorkbenchPreferences(Object.create({ executionTimelineRows: 8 })).executionTimelineRows, 5);
 });
 
@@ -43,7 +51,7 @@ test("viewport storage is bounded, detached, instance-scoped and document-scoped
   entries.set("flowgraph.viewport.v1:one", "{broken");
   assert.equal(restoreViewport(options, "other"), null);
   assert.equal(entries.get("flowgraph.viewport.v1:one"), "{broken");
-  for (const raw of [null, {}, { documentId: "other", viewport: { x: 0, y: 0, scale: 100 } }]) {
+  for (const raw of [null, {}, { documentId: "other", viewport: { x: 0, y: 0, scale: 0 } }]) {
     entries.set("flowgraph.viewport.v1:one", JSON.stringify(raw));
     assert.equal(restoreViewport(options, "other"), null);
   }
@@ -51,5 +59,23 @@ test("viewport storage is bounded, detached, instance-scoped and document-scoped
   assert.equal(restoreViewport(unavailable, "other"), null);
   assert.doesNotThrow(() => saveViewport(unavailable, "other", { x: 0, y: 0, scale: 1 }));
 });
+
+test("viewport storage preserves positive fitted scales for the measured view to constrain", () => {
+  const entries = new Map();
+  const options = {
+    storageKey: "fitted",
+    storage: { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) },
+  };
+  for (const scale of [0.02, 4]) {
+    const viewport = { x: 22, y: -36, scale };
+    saveViewport(options, "graph", viewport);
+    assert.deepEqual(restoreViewport(options, "graph"), viewport);
+  }
+});
+
+test(
+  "configured navigation survives fitted reload and keeps host configuration detached",
+  verifyConfiguredViewportPersistenceBrowser,
+);
 
 test("navigation survives reload and stays isolated from other documents and authored history", verifyViewportPersistenceBrowser);

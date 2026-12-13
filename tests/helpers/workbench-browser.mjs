@@ -304,6 +304,62 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
       assert.ok(result.every(item => item.graphGridSize === 28 && item.reduceMotion));
     });
 
+    await scenario("custom preference values survive menu updates and a scoped reload", async (page) => {
+      const mount = () => {
+        const host = document.createElement("div");
+        host.id = "custom-preferences";
+        host.style.height = "600px";
+        document.body.prepend(host);
+        const graphGridSizes = [32, 24, 32];
+        const listVisibleRows = [];
+        window.customInstance = mountWorkbench(host, {
+          schema: shellSchema,
+          document: shellDocument,
+          storage: localStorage,
+          storageKey: "custom-preferences",
+          preferences: { snapNodesToGrid: true, graphGridSize: 20, listVisibleRows: 7 },
+          preferencePresets: { graphGridSizes, listVisibleRows },
+        });
+        graphGridSizes.push(40);
+        listVisibleRows.push(8);
+      };
+      const host = page.locator("#custom-preferences");
+      const options = host.locator('summary[aria-label="Workspace Options"]');
+      const grid = host.getByLabel("Grid size", { exact: true });
+      const rows = host.getByLabel("List rows visible", { exact: true });
+      const values = (select) => select.locator("option").evaluateAll((options) => options.map((option) => option.value));
+
+      await page.evaluate(mount);
+      await options.click();
+      await expect(grid).toHaveValue("20");
+      await expect(rows).toHaveValue("7");
+      assert.deepEqual(await values(grid), ["32", "24", "20"]);
+      assert.deepEqual(await values(rows), ["7"]);
+
+      await grid.selectOption("32");
+      await expect.poll(() => values(grid)).toEqual(["32", "24"]);
+      await page.evaluate(() => customInstance.setPreferences({ graphGridSize: 0.5, listVisibleRows: 6 }));
+      await expect(grid).toHaveValue("0.5");
+      await expect(rows).toHaveValue("6");
+      assert.deepEqual(await values(grid), ["32", "24", "0.5"]);
+      assert.deepEqual(await values(rows), ["6"]);
+
+      await page.reload();
+      await page.waitForFunction(() => window.workbenchReady);
+      await page.evaluate(mount);
+      await options.click();
+      await expect(grid).toHaveValue("0.5");
+      await expect(rows).toHaveValue("6");
+      const restored = await page.evaluate(() => ({
+        css: ["--grid-size", "--fg-list-rows", "--execution-timeline-rows"].map((name) =>
+          getComputedStyle(customInstance.root).getPropertyValue(name).trim(),
+        ),
+        siblingGrid: first.uiSnapshot.preferences.graphGridSize,
+        siblingRows: second.uiSnapshot.preferences.listVisibleRows,
+      }));
+      assert.deepEqual(restored, { css: ["0.5px", "6", "6"], siblingGrid: 28, siblingRows: 5 });
+    });
+
     await scenario("toolbar menus, preferences, collapse and normal Tab navigation remain scoped and in bounds", async page => {
       await page.evaluate(() => { document.getElementById("one").style.width = "320px"; });
       await page.waitForFunction(() => first.uiSnapshot.compact);
@@ -416,13 +472,24 @@ export async function verifyWorkbenchBrowser(parent, consumer) {
         const mounted = mountWorkbench(host, { schema: candidate, document: shellDocument });
         const dock = mounted.uiSnapshot.panels.canvas.layout.dockTo;
         mounted.dispose();
-        let rejected = false;
+      let rejected = false;
         candidate.panels.push({ ...candidate.panels[0] });
         try { mountWorkbench(host, { schema: candidate, document: shellDocument }); } catch { rejected = true; }
-        const value = { dock, rejected, hostPreserved: host.children.length === 1 && sentinel.isConnected };
+      let invalidPresetRejected = false;
+      try {
+        mountWorkbench(host, {
+          schema: shellSchema,
+          document: shellDocument,
+          preferencePresets: { graphGridSizes: [0] },
+          toolbarStart: sentinel,
+        });
+      } catch (error) {
+        invalidPresetRejected = error instanceof RangeError;
+      }
+      const value = { dock, rejected, invalidPresetRejected, hostPreserved: host.children.length === 1 && sentinel.isConnected };
         host.remove(); return value;
       });
-      assert.deepEqual(result, { dock: "right", rejected: true, hostPreserved: true });
+      assert.deepEqual(result, { dock: "right", rejected: true, invalidPresetRejected: true, hostPreserved: true });
     });
 
     await scenario("keyboard shortcuts stay within the focused mount and preserve text editing", async page => {

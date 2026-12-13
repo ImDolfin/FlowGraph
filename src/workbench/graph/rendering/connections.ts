@@ -22,13 +22,20 @@ export class GraphConnections {
   private readonly painter: ConnectionPainter;
   private pendingGeometry: RouteGeometry | undefined;
 
-  /** Connects measured endpoints and route planning to the graph scene. */
+  /**
+   * Connects measured endpoints and route planning to the graph scene.
+   * @param scene Owning graph scene.
+   * @param nodes Provider of measured node and port geometry.
+   * @param routes Connection route planner.
+   * @param invalidateContentBounds Retires bounds when hover changes caption visibility.
+   */
   constructor(
     private readonly scene: GraphScene,
     private readonly nodes: GraphNodes,
     private readonly routes: GraphRoutes,
+    invalidateContentBounds: () => void,
   ) {
-    this.painter = new ConnectionPainter(scene);
+    this.painter = new ConnectionPainter(scene, invalidateContentBounds);
   }
 
   /** Updates only connections affected by a moved card or marker. */

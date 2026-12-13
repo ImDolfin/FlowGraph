@@ -6,7 +6,6 @@ import { GRAPH_BLOCK_ACTIONS } from "../commands.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
 import type { GraphCatalogMenus } from "./catalog-menus.js";
 import type { GraphDocumentActions } from "./document-actions.js";
-import { zoomAt } from "./geometry.js";
 import type { GraphLinkActions } from "./link-actions.js";
 import type { GraphPointerInteraction } from "./pointer-interaction.js";
 import type { GraphInteractionView } from "./view.js";
@@ -108,6 +107,10 @@ export class GraphInputBindings {
   }
 
   private wheel(event: WheelEvent): void {
+    if (event.deltaY === 0) {
+      return;
+    }
+
     // Leave the wheel event to a scrollable block list before applying canvas zoom.
     const scrollingBlocks = event
       .composedPath()
@@ -122,9 +125,9 @@ export class GraphInputBindings {
     }
 
     event.preventDefault();
-    this.pointer.cancelGesture();
     this.catalog.hideMenu();
-    this.view.viewport = zoomAt(this.view.viewport, this.workspace.surfacePoint(event.clientX, event.clientY), event.deltaY);
+    const point = this.workspace.surfacePoint(event.clientX, event.clientY);
+    this.view.zoom(point, event.deltaY);
     this.pointer.scheduleProjection();
   }
 

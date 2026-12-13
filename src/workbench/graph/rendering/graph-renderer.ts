@@ -27,22 +27,43 @@ export class GraphRenderer {
   private feedbackAnnotations: GraphRenderView["annotations"];
   private feedbackDiagnostics: GraphRenderView["diagnostics"];
   private feedback = indexFeedback();
+  private wholeBounds: GraphRect | null | undefined;
+  private lastMarkerPreview = false;
+  private measuredCanvasSize: { readonly width: number; readonly height: number } | undefined;
 
-  /** Mounts the retained layers and begins observing card and surface geometry. */
-  constructor(container: HTMLElement) {
+  /**
+   * Mounts the retained layers and begins observing card and surface geometry.
+   * @param container Graph host for the retained layers.
+   * @param onSurfaceResize Requests a render with navigation adapted to the new canvas size.
+   */
+  constructor(container: HTMLElement, onSurfaceResize: () => void) {
     this.scene = new GraphScene(container);
     this.surface = this.scene.surface;
-    this.nodes = new GraphNodes(this.scene, () => {
-      if (this.lastSnapshot && this.lastView) {
-        this.render(this.lastSnapshot, this.lastView);
-      }
-    });
+    const invalidateContentBounds = () => {
+      this.wholeBounds = undefined;
+    };
+    this.nodes = new GraphNodes(
+      this.scene,
+      (surfaceChanged) => {
+        this.wholeBounds = undefined;
+        if (surfaceChanged) {
+          this.measuredCanvasSize = undefined;
+          onSurfaceResize();
+          return;
+        }
+
+        if (this.lastSnapshot && this.lastView) {
+          this.render(this.lastSnapshot, this.lastView);
+        }
+      },
+      invalidateContentBounds,
+    );
     this.routes = new GraphRoutes(
       this.nodes,
       () => this.connections.connections,
       () => this.lastSnapshot,
     );
-    this.connections = new GraphConnections(this.scene, this.nodes, this.routes);
+    this.connections = new GraphConnections(this.scene, this.nodes, this.routes, invalidateContentBounds);
     this.nodes.observeSizes();
   }
 
@@ -61,6 +82,12 @@ export class GraphRenderer {
     this.lastSnapshot = snapshot;
     this.lastView = view;
 
+    const markerPreview = !!view.connectionPositions?.size;
+    if (markerPreview || this.lastMarkerPreview || previousView?.connectionStyle !== view.connectionStyle) {
+      this.wholeBounds = undefined;
+    }
+
+    this.lastMarkerPreview = markerPreview;
     // Reuse existing cards when only the viewport or transient geometry changes.
     if (this.canRenderPreview(previous, previousView, snapshot, view, marksKey)) {
       this.renderPreview(snapshot, view);
@@ -68,6 +95,7 @@ export class GraphRenderer {
     }
 
     this.marksKey = marksKey;
+    this.wholeBounds = undefined;
     this.reconcileNodes(snapshot, view);
     this.connections.reconcileConnections(snapshot, view);
     this.connections.renderPending(view);
@@ -120,8 +148,27 @@ export class GraphRenderer {
     setText(this.scene.documentFeedback, feedback.labels.join(" · "));
   }
 
-  /** Reads visible bounds, optionally limiting cards/labels and including selected routes and their decorations. */
-  contentBounds(nodeIds?: ReadonlySet<string>, connectionIds?: ReadonlySet<string>): readonly GraphRect[] {
+  /**
+   * Measures enclosing visible bounds, including route detours and labels.
+   * @param nodeIds Optional filter for cards and their labels.
+   * @param connectionIds Included routes when filtering cards.
+   * @returns World bounds for the requested content, or null when empty.
+   */
+  contentBounds(nodeIds?: ReadonlySet<string>, connectionIds?: ReadonlySet<string>): GraphRect | null {
+    const bounds = enclosingBounds(this.measureContent(nodeIds, connectionIds));
+    if (!nodeIds) {
+      this.wholeBounds = bounds;
+    }
+
+    return bounds;
+  }
+
+  /** Cached enclosing visible bounds for zoom and viewport restoration. */
+  get wholeContentBounds(): GraphRect | null {
+    return this.wholeBounds === undefined ? this.contentBounds() : this.wholeBounds;
+  }
+
+  private measureContent(nodeIds?: ReadonlySet<string>, connectionIds?: ReadonlySet<string>): GraphRect[] {
     const bounds = [...this.nodes.bounds].filter(([id]) => !nodeIds || nodeIds.has(id)).map(([, rect]) => ({ ...rect }));
     const surface = this.surface.getBoundingClientRect();
     const add = (element: Element) => this.addElementBounds(bounds, element, surface);
@@ -199,8 +246,27 @@ export class GraphRenderer {
     return this.connections.connectionPosition(id);
   }
 
+  /** Canvas dimensions in surface pixels, cached until a size change. */
+  get canvasSize(): { readonly width: number; readonly height: number } {
+    return this.measuredCanvasSize ?? this.measureCanvasSize();
+  }
+
+  /** Measures current canvas dimensions and invalidates geometry when they change. */
+  measureCanvasSize(): { readonly width: number; readonly height: number } {
+    const size = { width: this.surface.clientWidth, height: this.surface.clientHeight };
+    const previous = this.measuredCanvasSize;
+    if (previous && (size.width !== previous.width || size.height !== previous.height)) {
+      this.invalidateMeasurements();
+    }
+
+    this.measuredCanvasSize = size;
+    return size;
+  }
+
   /** Invalidates card geometry after an explicit container resize. */
   invalidateMeasurements(): void {
+    this.wholeBounds = undefined;
+    this.measuredCanvasSize = undefined;
     this.nodes.invalidateMeasurements();
   }
 
@@ -230,5 +296,27 @@ export class GraphRenderer {
     // Refresh changed card bounds before projecting routes that depend on those obstacles and anchors.
     this.nodes.measurePreview(snapshot.document, changed);
     this.connections.renderPreview(snapshot, view, changed);
+    if (changed.size) {
+      this.wholeBounds = undefined;
+    }
   }
+}
+
+function enclosingBounds(bounds: readonly GraphRect[]): GraphRect | null {
+  if (!bounds.length) {
+    return null;
+  }
+
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const rect of bounds) {
+    left = Math.min(left, rect.left);
+    top = Math.min(top, rect.top);
+    right = Math.max(right, rect.left + rect.width);
+    bottom = Math.max(bottom, rect.top + rect.height);
+  }
+
+  return { left, top, width: right - left, height: bottom - top };
 }

@@ -2,13 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {expect} from "@playwright/test";
 import {graphLayout} from "../dist/application/graph/index.js";
-import {MIN_GRAPH_SCALE,MAX_GRAPH_SCALE,parseGraphViewport} from "../dist/workbench/graph/interactions/geometry.js";
+import { parseGraphViewport } from "../dist/workbench/graph/interactions/geometry.js";
 import {withParityGraph} from "./helpers/parity-graph-browser.mjs";
 
-test("viewport parsing preserves supported coordinates and rejects incompatible persisted transforms",()=>{
- for(const scale of [MIN_GRAPH_SCALE,1,MAX_GRAPH_SCALE])assert.deepEqual(parseGraphViewport({x:-91.5,y:280,scale}),{x:-91.5,y:280,scale});
- const original={x:10,y:-20,scale:1};assert.notEqual(parseGraphViewport(original),original);
- for(const value of [null,[],{},'viewport',{x:0,y:0,scale:2},{x:0,y:0,scale:.1},{x:Infinity,y:0,scale:1},{x:0,y:NaN,scale:1},{x:'0',y:0,scale:1},Object.create({x:0,y:0,scale:1})])assert.equal(parseGraphViewport(value),null);
+test("viewport parsing accepts detached finite transforms with positive scales", () => {
+  for (const scale of [0.1, 0.45, 1, 1.8, 2]) {
+    const viewport = { x: -91.5, y: 280, scale };
+    const parsed = parseGraphViewport(viewport);
+    assert.deepEqual(parsed, viewport);
+    assert.notEqual(parsed, viewport);
+  }
+
+  const invalid = [
+    null,
+    [],
+    {},
+    "viewport",
+    { x: 0, y: 0, scale: 0 },
+    { x: 0, y: 0, scale: -1 },
+    { x: 0, y: 0, scale: Infinity },
+    { x: Infinity, y: 0, scale: 1 },
+    { x: 0, y: NaN, scale: 1 },
+    { x: "0", y: 0, scale: 1 },
+    Object.create({ x: 0, y: 0, scale: 1 }),
+  ];
+  for (const value of invalid) {
+    assert.equal(parseGraphViewport(value), null);
+  }
 });
 
 test("layered Grid placement is stable for routes, isolated nodes and cycles",()=>{

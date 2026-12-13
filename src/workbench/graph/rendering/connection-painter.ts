@@ -44,8 +44,15 @@ export interface ConnectionElements {
 
 /** Creates and updates the retained DOM of a connection. */
 export class ConnectionPainter {
-  /** Uses the document and SVG namespace of the graph scene. */
-  constructor(private readonly scene: GraphScene) {}
+  /**
+   * Connects retained SVG controls to graph presentation.
+   * @param scene Owning graph scene.
+   * @param invalidateContentBounds Retires bounds when hover changes caption visibility.
+   */
+  constructor(
+    private readonly scene: GraphScene,
+    private readonly invalidateContentBounds: () => void,
+  ) {}
 
   /** Creates stable hit targets and display elements before they enter the canvas. */
   create(connection: ConnectionDocument): ConnectionElements {
@@ -86,11 +93,21 @@ export class ConnectionPainter {
     markerHit.setAttribute(GRAPH_DOM_ATTRIBUTES.connectionId, connection.id);
 
     for (const target of [hit, markerHit]) {
-      target.addEventListener(DOM_EVENT.pointerEnter, () => element.classList.add(GRAPH_DOM_CLASSES.connectionHovered));
-      target.addEventListener(DOM_EVENT.pointerLeave, () => element.classList.remove(GRAPH_DOM_CLASSES.connectionHovered));
+      target.addEventListener(DOM_EVENT.pointerEnter, () => this.setHovered(element, true));
+      target.addEventListener(DOM_EVENT.pointerLeave, () => this.setHovered(element, false));
     }
 
+    element.addEventListener(DOM_EVENT.pointerEnter, this.invalidateContentBounds);
+    element.addEventListener(DOM_EVENT.pointerLeave, this.invalidateContentBounds);
     return { element, hitGroup, hit, markerHit };
+  }
+
+  private setHovered(element: SVGGElement, hovered: boolean): void {
+    const classes = element.classList;
+    if (classes.contains(GRAPH_DOM_CLASSES.connectionHovered) !== hovered) {
+      classes.toggle(GRAPH_DOM_CLASSES.connectionHovered, hovered);
+      this.invalidateContentBounds();
+    }
   }
 
   private createConnectionVisuals(id: string) {

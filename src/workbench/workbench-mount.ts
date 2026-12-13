@@ -2,6 +2,38 @@ import { createEditor, type EditorSession } from "../application/index.js";
 import { SLOT_ATTRIBUTE } from "./ui/runtime-values.js";
 import { TOOLBAR_START_SLOT } from "./dom-hooks.js";
 import type { WorkbenchOptions } from "./types.js";
+import { resolveGraphNavigation } from "./graph/interactions/navigation-options.js";
+import { resolvePreferencePresets } from "./preferences.js";
+
+/** Validates and detaches host configuration before creating a workbench lifetime.
+ * @param options Host capabilities, initial data and per-mount settings.
+ * @returns Mount options with detached navigation and menu configuration.
+ * @throws {RangeError} If navigation settings or menu presets are invalid.
+ */
+export function prepareWorkbenchOptions(options: WorkbenchOptions): WorkbenchOptions {
+  const graphNavigation = resolveGraphNavigation(options.graphNavigation);
+  const preferencePresets = resolvePreferencePresets(options.preferencePresets);
+  return {
+    ...options,
+    schema: options.schema,
+    document: options.document,
+    documentOptions: options.documentOptions,
+    dataOptions: options.dataOptions,
+    actions: options.actions,
+    operations: options.operations,
+    observations: options.observations,
+    panelRenderers: options.panelRenderers,
+    metadataHints: options.metadataHints,
+    preferences: options.preferences,
+    storage: options.storage,
+    storageKey: options.storageKey,
+    toolbarStart: options.toolbarStart,
+    viewport: options.viewport,
+    initialUi: options.initialUi,
+    graphNavigation,
+    preferencePresets,
+  };
+}
 
 /** Creates the mount-owned editor. Observation delivery starts after the panel views are attached. */
 export function createWorkbenchEditor(options: WorkbenchOptions): EditorSession {

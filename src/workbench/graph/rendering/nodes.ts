@@ -41,10 +41,16 @@ export class GraphNodes {
   private observer: ResizeObserver | null = null;
   private disposed = false;
 
-  /** Connects node measurements to scene updates and scheduled refreshes. */
+  /**
+   * Connects node measurements to scene updates and scheduled refreshes.
+   * @param scene Owning graph scene.
+   * @param refresh Reconciles changes to measured cards or surface size.
+   * @param invalidateContentBounds Retires bounds when external label visibility changes.
+   */
   constructor(
     private readonly scene: GraphScene,
-    private readonly refresh: () => void,
+    private readonly refresh: (surfaceChanged: boolean) => void,
+    private readonly invalidateContentBounds: () => void,
   ) {}
 
   /** Requests mask measurements in browsers without resize observation. */
@@ -138,7 +144,7 @@ export class GraphNodes {
         }
 
         if (surfaceChanged || this.dirtyMeasurements.size) {
-          this.refresh();
+          this.refresh(surfaceChanged);
         }
       });
       this.observer.observe(this.scene.surface);
@@ -172,7 +178,7 @@ export class GraphNodes {
         node.id,
         () => this.cardLayoutChanged(node.id),
         this.expandedPorts.has(node.id),
-        () => this.updateLabelMask(node.id),
+        () => this.labelPresentationChanged(node.id),
       );
       this.nodes.set(node.id, card);
       this.scene.nodesElement.append(card.element);
@@ -244,7 +250,12 @@ export class GraphNodes {
     }
 
     this.dirtyMeasurements.add(id);
-    this.refresh();
+    this.refresh(false);
+  }
+
+  private labelPresentationChanged(id: string): void {
+    this.invalidateContentBounds();
+    this.updateLabelMask(id);
   }
 
   private moveNode(id: string, position: Point): boolean {

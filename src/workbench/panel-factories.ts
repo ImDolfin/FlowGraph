@@ -130,6 +130,7 @@ export class BuiltinPanelFactories {
       onChange: () => this.host.graphChanged(),
       storage: this.host.options.storage,
       storageKey: this.host.options.storageKey,
+      navigation: this.host.options.graphNavigation,
       toolbar: this.host.navigationBody(),
       viewport: restoreViewport(this.host.options, context.model.snapshot.document.id) ?? this.host.options.viewport,
       onViewportChange: (viewport) => {

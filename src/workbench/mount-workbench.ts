@@ -12,7 +12,7 @@ import { createWorkbenchChrome } from "./workbench-chrome.js";
 import { WorkbenchContent } from "./workbench-content.js";
 import { WorkbenchEvents } from "./events.js";
 import { WorkbenchLayout } from "./workbench-layout.js";
-import { attachWorkbench, createWorkbenchEditor } from "./workbench-mount.js";
+import { attachWorkbench, createWorkbenchEditor, prepareWorkbenchOptions } from "./workbench-mount.js";
 import { WorkbenchToolbarController } from "./workbench-toolbar-controller.js";
 import { WORKBENCH_EVENT } from "./types.js";
 import type { Workbench, WorkbenchEventMap, WorkbenchGraph, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
@@ -23,7 +23,7 @@ const WORKBENCH_ID_PREFIX = "flowgraph-";
 
 /** Mounts an independently owned schema-defined workbench shell under the supplied container. */
 export function mountWorkbench(container: HTMLElement, options: WorkbenchOptions): Workbench {
-  return new MountedWorkbench(container, options);
+  return new MountedWorkbench(container, prepareWorkbenchOptions(options));
 }
 
 class MountedWorkbench implements Workbench {
@@ -64,7 +64,7 @@ class MountedWorkbench implements Workbench {
     restoreUi(this.ui, options);
     this.listeners = new this.window.AbortController();
     const prefix = `${WORKBENCH_ID_PREFIX}${this.window.crypto?.randomUUID?.() ?? randomDomIdSuffix()}`;
-    const chrome = createWorkbenchChrome(document);
+    const chrome = createWorkbenchChrome(document, options.preferencePresets);
     this.root = chrome.root;
     this.observationStatus = chrome.toolbar.observationStatus;
     this.panels = new WorkbenchPanelShells(
@@ -90,10 +90,7 @@ class MountedWorkbench implements Workbench {
     this.mount(container, options);
   }
 
-  private createToolbar(
-    document: Document,
-    chrome: ReturnType<typeof createWorkbenchChrome>,
-  ): WorkbenchToolbarController {
+  private createToolbar(document: Document, chrome: ReturnType<typeof createWorkbenchChrome>): WorkbenchToolbarController {
     return new WorkbenchToolbarController(
       document,
       this.window,
@@ -160,8 +157,8 @@ class MountedWorkbench implements Workbench {
         this.toolbar.bind(this.listeners.signal);
         this.#editor.feedback.subscribe((feedback) => {
           this.observationStatus.hidden = feedback.observationError === null;
-          this.observationStatus.textContent = feedback.observationError === null
-            ? "" : `Observation unavailable: ${feedback.observationError}`;
+          this.observationStatus.textContent =
+            feedback.observationError === null ? "" : `Observation unavailable: ${feedback.observationError}`;
           this.syncContent();
         });
         this.refresh();

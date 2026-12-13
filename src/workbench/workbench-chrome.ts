@@ -6,9 +6,15 @@ import { WORKBENCH_ATTRIBUTE, WORKBENCH_CLASS } from "./dom-hooks.js";
 import { DOCK_SIDES } from "./layout/types.js";
 import { WORKBENCH_CSS } from "./styles.js";
 import { createWorkbenchToolbar } from "./toolbar.js";
+import type { WorkbenchPreferencePresets } from "./types.js";
 
-/** Creates the detached root, shadow contents and docking chrome in the owning document. */
-export function createWorkbenchChrome(document: Document) {
+/** Creates detached workbench chrome in the owning document.
+ * @param document Browser document that owns the chrome.
+ * @param preferencePresets Menu choices independent of accepted preference values.
+ * @returns Detached shell and its controls.
+ * @throws {RangeError} If menu choices contain invalid preference values.
+ */
+export function createWorkbenchChrome(document: Document, preferencePresets?: WorkbenchPreferencePresets) {
   const root = element(document, HTML_TAG.div, WORKBENCH_CLASS.root);
   root.setAttribute(WORKBENCH_ATTRIBUTE.root, "");
   // The root can receive focus for a pointer gesture without adding a Tab stop.
@@ -18,7 +24,7 @@ export function createWorkbenchChrome(document: Document) {
   const style = element(document, HTML_TAG.style);
   style.textContent = WORKBENCH_CSS + INSPECTOR_CSS + CUSTOM_PANEL_CSS;
   const frame = element(document, HTML_TAG.div, WORKBENCH_CLASS.frame);
-  const toolbar = createWorkbenchToolbar(document);
+  const toolbar = createWorkbenchToolbar(document, preferencePresets);
   const workspace = element(document, HTML_TAG.div, WORKBENCH_CLASS.workspace);
   const compass = element(document, HTML_TAG.div, WORKBENCH_CLASS.compass);
   compass.hidden = true;
