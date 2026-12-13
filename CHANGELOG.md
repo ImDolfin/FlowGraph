@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.1 - 2026-12-13
+
+### Fixed
+
+- Keep accepted asset search results and checked rows when switching demo tabs without changing the graph context.
+- Resume selection-triggered panel reads after hidden context changes or an interrupted pending read.
+  Accepted sibling results remain intact; manual-only reads stay explicit.
+- Replace the demo's unrelated Connection field with an assignment receipt naming the asset and station.
+  Current-assignment feedback follows graph state, including Undo and Redo, without background searches overwriting it.
+- Reject unavailable station targets and unconfirmed assignment responses before proposing graph changes.
+- Require exactly one checked asset before enabling the demo assignment action.
+
+### Changed
+
+- Rename Panels & callbacks to Asset assignment and explain the search, undoable graph update and separate local note form.
+  Demo state is temporary; Reset or reload clears it. Package entries and wire format remain unchanged.
+
 ## 0.10.0 - 2026-12-13
 
 ### Added
