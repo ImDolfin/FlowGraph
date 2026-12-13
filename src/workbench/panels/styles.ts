@@ -14,7 +14,7 @@ export const CUSTOM_PANEL_CSS = `
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fg-font-scale, 1));
   overflow-wrap: anywhere;
 }
 .${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.error}"],
@@ -34,7 +34,7 @@ export const CUSTOM_PANEL_CSS = `
 .${PANEL_CLASSES.list} h3,
 .${PANEL_CLASSES.layoutGroup} > h3 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fg-font-scale, 1));
 }
 .${PANEL_CLASSES.table} {
   overflow: auto;
@@ -44,7 +44,7 @@ export const CUSTOM_PANEL_CSS = `
   border-collapse: collapse;
   width: 100%;
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--fg-font-scale, 1));
 }
 .${PANEL_CLASSES.table} th,
 .${PANEL_CLASSES.table} td {
@@ -75,7 +75,7 @@ export const CUSTOM_PANEL_CSS = `
   margin-bottom: 12px;
 }
 .${PANEL_CLASSES.empty} {
-  font-size: 12px;
+  font-size: calc(12px * var(--fg-font-scale, 1));
   color: #adbaca;
 }
 .${PANEL_CLASSES.custom} > .${FIELD_CLASSES.error} {
@@ -83,7 +83,7 @@ export const CUSTOM_PANEL_CSS = `
 }
 .${PANEL_CLASSES.read} {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 .${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.error}"],
 .${PANEL_CLASSES.read}[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.unavailable}"] {
@@ -146,7 +146,7 @@ export const CUSTOM_PANEL_CSS = `
 }
 .${PANEL_CLASSES.layoutGroup} > summary {
   padding: 0.15rem 0.35rem;
-  font-size: 0.75rem;
+  font-size: calc(0.75rem * var(--fg-font-scale, 1));
   font-weight: 600;
 }
 .${PANEL_CLASSES.layoutGroup} > summary::before {
@@ -200,7 +200,7 @@ export const CUSTOM_PANEL_CSS = `
 }
 .${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} > small {
   max-width: 16rem;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem * var(--fg-font-scale, 1));
   overflow-wrap: anywhere;
 }
 .${PANEL_CLASSES.layoutRow} > .${PANEL_CLASSES.action} > small[${PANEL_ATTRIBUTES.status}="${PANEL_OPERATION_STATUS.success}"] {
@@ -215,6 +215,6 @@ export const CUSTOM_PANEL_CSS = `
 }
 .${PANEL_CLASSES.layoutRow} > h3 {
   margin-bottom: 0;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 `;

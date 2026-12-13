@@ -14,6 +14,8 @@ import { WorkbenchEvents } from "./events.js";
 import { WorkbenchLayout } from "./workbench-layout.js";
 import { attachWorkbench, createWorkbenchEditor, prepareWorkbenchOptions } from "./workbench-mount.js";
 import { WorkbenchToolbarController } from "./workbench-toolbar-controller.js";
+import { createWorkbenchDocking, createWorkbenchControls, bindThemeMeasurements } from "./workbench-composition.js";
+import type { WorkbenchThemeController } from "./themes/index.js";
 import { WORKBENCH_EVENT } from "./types.js";
 import type { Workbench, WorkbenchEventMap, WorkbenchGraph, WorkbenchOptions, WorkbenchPreferences } from "./types.js";
 import type { WorkbenchUiSnapshot } from "./types.js";
@@ -42,6 +44,7 @@ class MountedWorkbench implements Workbench {
   private readonly content: WorkbenchContent;
   private readonly events: WorkbenchEvents<WorkbenchEventMap>;
   private readonly observationStatus: HTMLElement;
+  private readonly theme: WorkbenchThemeController;
   private disposed = false;
   private pendingModelUpdate = false;
   private schemaUpdate = false;
@@ -60,12 +63,14 @@ class MountedWorkbench implements Workbench {
     this.content = this.createContent(options);
     const definitions = this.model.snapshot.schema.panels;
     checkPanelDefinitions(definitions);
-    this.ui = initialUi(definitions, options.preferences);
-    restoreUi(this.ui, options);
+    this.ui = initialUi(definitions, options.preferences, options.defaultThemeId);
     this.listeners = new this.window.AbortController();
     const prefix = `${WORKBENCH_ID_PREFIX}${this.window.crypto?.randomUUID?.() ?? randomDomIdSuffix()}`;
-    const chrome = createWorkbenchChrome(document, options.preferencePresets);
+    const chrome = createWorkbenchChrome(document, options.preferencePresets, options.themes);
     this.root = chrome.root;
+    this.theme = chrome.theme;
+    restoreUi(this.ui, options, (id) => this.theme.has(id));
+    this.theme.apply(this.ui.themeId);
     this.observationStatus = chrome.toolbar.observationStatus;
     this.panels = new WorkbenchPanelShells(
       document,
@@ -75,8 +80,24 @@ class MountedWorkbench implements Workbench {
       (id) => this.content.retire(id),
       (id) => this.setPanelVisible(id, true),
     );
-    this.docking = this.createDockingGesture(chrome);
-    this.toolbar = this.createToolbar(document, chrome);
+    this.docking = createWorkbenchDocking(
+      this,
+      chrome,
+      this.ui,
+      this.panels,
+      () => this.layout,
+      () => this.disposed,
+      () => this.changed(),
+    );
+    this.toolbar = createWorkbenchControls(
+      this,
+      chrome,
+      this.ui,
+      this.panels,
+      this.docking,
+      () => this.layout,
+      () => this.changed(),
+    );
     this.layout = new WorkbenchLayout(
       this.window,
       { ...chrome, toolbar: chrome.toolbar.toolbar },
@@ -88,26 +109,6 @@ class MountedWorkbench implements Workbench {
       () => this.content.layout(),
     );
     this.mount(container, options);
-  }
-
-  private createToolbar(document: Document, chrome: ReturnType<typeof createWorkbenchChrome>): WorkbenchToolbarController {
-    return new WorkbenchToolbarController(
-      document,
-      this.window,
-      this.root,
-      chrome.shadow,
-      chrome.toolbar,
-      this.ui,
-      this.panels,
-      this.docking,
-      this.commands,
-      {
-        setPanelVisible: (id, visible) => this.setPanelVisible(id, visible),
-        setPreferences: (preferences) => this.setPreferences(preferences),
-        changed: () => this.changed(),
-        scheduleLayout: () => this.layout.schedule(),
-      },
-    );
   }
 
   private createContent(options: WorkbenchOptions): WorkbenchContent {
@@ -128,24 +129,6 @@ class MountedWorkbench implements Workbench {
     );
   }
 
-  private createDockingGesture(chrome: ReturnType<typeof createWorkbenchChrome>): DockingGesture {
-    return new DockingGesture({
-      root: this.root,
-      compass: chrome.compass,
-      preview: chrome.preview,
-      toolbarHeight: () => chrome.toolbar.toolbar.offsetHeight,
-      ui: () => this.ui,
-      geometry: () => this.layout.geometry,
-      snapshot: () => this.uiSnapshot,
-      disposed: () => this.disposed,
-      groupLeader: (id) => this.panels.groupLeader(id),
-      isCentral: (id) => this.panels.isCentral(id),
-      renderLayout: () => this.layout.render(),
-      changed: () => this.changed(),
-      dockPanel: (id, side, relativeTo, placement) => this.dockPanel(id, side, relativeTo, placement),
-    });
-  }
-
   private mount(container: HTMLElement, options: WorkbenchOptions): void {
     attachWorkbench(
       container,
@@ -155,6 +138,7 @@ class MountedWorkbench implements Workbench {
         this.commands.subscribe(() => this.layout.schedule(), this.listeners.signal);
         registerWorkbenchCommands(this.commands);
         this.toolbar.bind(this.listeners.signal);
+        bindThemeMeasurements(this.root, this.listeners.signal, () => this.content.graphController?.invalidateMeasurements());
         this.#editor.feedback.subscribe((feedback) => {
           this.observationStatus.hidden = feedback.observationError === null;
           this.observationStatus.textContent =
@@ -179,6 +163,7 @@ class MountedWorkbench implements Workbench {
   get uiSnapshot(): WorkbenchUiSnapshot {
     return JSON.parse(
       JSON.stringify({
+        themeId: this.ui.themeId,
         panels: Object.fromEntries(this.ui.panels),
         panelOrder: this.ui.panelOrder,
         preferences: this.ui.preferences,
@@ -191,6 +176,10 @@ class MountedWorkbench implements Workbench {
 
   get graphSnapshot(): GraphViewSnapshot | null {
     return this.content.graphSnapshot;
+  }
+
+  get themeId(): string {
+    return this.ui.themeId;
   }
 
   get graph(): WorkbenchGraph | null {
@@ -350,6 +339,17 @@ class MountedWorkbench implements Workbench {
     this.changed();
   }
 
+  setTheme(id: string): void {
+    this.checkActive();
+    if (this.ui.themeId === id) {
+      return;
+    }
+    this.theme.apply(id);
+    this.ui.themeId = id;
+    this.content.graphController?.invalidateMeasurements();
+    this.changed();
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;
@@ -363,6 +363,7 @@ class MountedWorkbench implements Workbench {
     this.docking.dispose();
     this.listeners.abort();
     this.layout.dispose();
+    this.theme.dispose();
     this.root.remove();
     this.panels.clear();
   }

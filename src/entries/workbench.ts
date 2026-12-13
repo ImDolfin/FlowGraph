@@ -1,6 +1,9 @@
 /** Public entry point for mounting and configuring the workbench. */
 export {
   mountWorkbench,
+  parseWorkbenchTheme,
+  type WorkbenchTheme,
+  type ThemeColor,
   type WorkbenchPreferences,
   type WorkbenchPreferencePresets,
   type WorkbenchStorage,

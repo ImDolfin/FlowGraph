@@ -14,15 +14,13 @@ const TEXT_INPUT_SELECTOR = `${HTML_TAG.input}:not([type="${INPUT_TYPE.checkbox}
 export const INSPECTOR_CONTROL_CSS = `
 .${FIELD_CLASSES.root} {
   color: var(--fg-text, #e8edf4);
-  font:
-    13px/${FIELD_LINE_HEIGHT} system-ui,
-    sans-serif;
+  font: calc(13px * var(--fg-font-scale, 1))/${FIELD_LINE_HEIGHT} var(--fg-font, system-ui, sans-serif);
   overflow: auto;
   min-width: 0;
 }
 .${FIELD_CLASSES.root} h3 {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fg-font-scale, 1));
 }
 .${FIELD_CLASSES.root} [hidden] {
   display: none !important;
@@ -49,9 +47,9 @@ export const INSPECTOR_CONTROL_CSS = `
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
-  background: #172332;
-  color: inherit;
+  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, var(--field-border, #526277));
+  background: var(--field-bg, #172332);
+  color: var(--fg-input-foreground, inherit);
   border-radius: 4px;
   padding: 6px 8px;
   font: inherit;
@@ -62,6 +60,7 @@ export const INSPECTOR_CONTROL_CSS = `
 }
 .${FIELD_CLASSES.control} ${HTML_TAG.input}[type="${INPUT_TYPE.range}"] {
   width: 100%;
+  accent-color: var(--accent-strong, #76b8f4);
 }
 .${FIELD_CLASSES.root} button {
   border: 1px solid #526277;
@@ -80,13 +79,13 @@ export const INSPECTOR_CONTROL_CSS = `
   cursor: default;
 }
 .${FIELD_CLASSES.root} :focus-visible {
-  outline: 2px solid #88c3ff;
+  outline: 2px solid var(--focus-ring, #88c3ff);
   outline-offset: 2px;
 }
 .${FIELD_CLASSES.root} small {
   display: block;
   color: #adbaca;
-  font-size: 11px;
+  font-size: calc(11px * var(--fg-font-scale, 1));
 }
 .${FIELD_CLASSES.group} {
   margin: 0 0 12px;
@@ -115,7 +114,7 @@ export const INSPECTOR_CONTROL_CSS = `
   flex-basis: 100%;
 }
 .${FIELD_CLASSES.titleLine} {
-  border-top: 1px solid #526277;
+  border-top: 1px solid var(--panel-card-border, #526277);
   padding-top: 7px;
 }
 .${FIELD_CLASSES.titleIndent} {
@@ -189,9 +188,9 @@ export const INSPECTOR_CONTROL_CSS = `
 }
 .${FIELD_CLASSES.suffixOverlay} {
   gap: 0;
-  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
+  border: 1px solid var(${FIELD_STYLE_PROPERTY.color}, var(--field-border, #526277));
   border-radius: 4px;
-  background: #172332;
+  background: var(--field-bg, #172332);
 }
 .${FIELD_CLASSES.suffixOverlay} input,
 .${FIELD_CLASSES.suffixOverlay} select,
@@ -204,7 +203,7 @@ export const INSPECTOR_CONTROL_CSS = `
   align-self: stretch;
   display: flex;
   align-items: center;
-  border-left: 1px solid var(${FIELD_STYLE_PROPERTY.color}, #526277);
+  border-left: 1px solid var(${FIELD_STYLE_PROPERTY.color}, var(--field-border, #526277));
   padding: 0 8px;
   pointer-events: none;
 }
@@ -226,19 +225,17 @@ export const INSPECTOR_CONTROL_CSS = `
   color: #ffb3ad;
 }
 .${FIELD_CLASSES.error} {
-  font-size: 12px;
+  font-size: calc(12px * var(--fg-font-scale, 1));
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .${FIELD_CLASSES.raw} {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font:
-    11px/1.5 ui-monospace,
-    monospace;
+  font: calc(11px * var(--fg-font-scale, 1))/1.5 var(--fg-font, ui-monospace, monospace);
 }
 .${FIELD_CLASSES.authored} {
-  border-top: 1px solid #43536a;
+  border-top: 1px solid var(--panel-card-border, #43536a);
   padding-top: 8px;
 }
 .${FIELD_CLASSES.toggleLeft} {
@@ -257,19 +254,19 @@ export const INSPECTOR_CONTROL_CSS = `
 .${FIELD_CLASSES.progress} {
   position: relative;
   margin-top: 6px;
-  background: #132131;
+  background: var(--field-bg, #132131);
   border-radius: 3px;
   overflow: hidden;
 }
 .${FIELD_CLASSES.progressFill} {
   height: 100%;
-  background: #447db3;
+  background: var(--accent, #447db3);
 }
 .${FIELD_CLASSES.progress} > span {
   position: absolute;
   inset: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: calc(11px * var(--fg-font-scale, 1));
   z-index: 1;
 }
 .${FIELD_CLASSES.progressSegmented}::after {
@@ -280,6 +277,7 @@ export const INSPECTOR_CONTROL_CSS = `
   background-image: repeating-linear-gradient(
     90deg,
     transparent 0 calc(var(${FIELD_STYLE_PROPERTY.progressSegmentSize}) - 1px),
-    #172332 calc(var(${FIELD_STYLE_PROPERTY.progressSegmentSize}) - 1px) var(${FIELD_STYLE_PROPERTY.progressSegmentSize})
+    var(--field-bg, #172332)
+      calc(var(${FIELD_STYLE_PROPERTY.progressSegmentSize}) - 1px) var(${FIELD_STYLE_PROPERTY.progressSegmentSize})
   );
 }`;

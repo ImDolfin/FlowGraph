@@ -6,6 +6,7 @@ import type { GraphConnectionStyle, GraphNavigationOptions, GraphViewSnapshot, G
 import type { MetadataHintRegistry } from "./fields/metadata-registry.js";
 import type { KeyValueStorage } from "./ui/dom.js";
 import type { CommandRegistry } from "./ui/commands.js";
+import type { WorkbenchTheme } from "./themes/index.js";
 
 /** Editor preferences kept outside authored graph data. */
 export interface WorkbenchPreferences {
@@ -42,6 +43,10 @@ export interface WorkbenchOptions extends EditorOptions {
   readonly preferences?: Partial<WorkbenchPreferences>;
   /** Per-mount menu choices; omitted lists use the standard presets. */
   readonly preferencePresets?: WorkbenchPreferencePresets;
+  /** Additional versioned visual themes available in this instance's chooser. */
+  readonly themes?: readonly WorkbenchTheme[];
+  /** Initial theme after stored and initial UI choices; defaults to system. */
+  readonly defaultThemeId?: string;
   /** Per-mount zoom, fitting and retention settings; omitted values use the standard defaults. */
   readonly graphNavigation?: GraphNavigationOptions;
   /** Persistence is enabled only with an explicit storage object and storage key. */
@@ -113,6 +118,8 @@ export interface WorkbenchPanelState {
 
 /** Detached instance UI state, separate from document history. */
 export interface WorkbenchUiSnapshot {
+  /** Selected visual theme; system retains host styling and OS appearance. */
+  readonly themeId: string;
   readonly panels: Readonly<Record<string, WorkbenchPanelState>>;
   readonly panelOrder: readonly string[];
   readonly preferences: WorkbenchPreferences;
@@ -127,6 +134,8 @@ export interface WorkbenchUiSnapshot {
 export interface Workbench {
   /** Owned host element with an open shadow root; disposal removes only this element. */
   readonly root: HTMLElement;
+  /** Selected visual theme, separate from authored document data. */
+  readonly themeId: string;
   readonly model: DocumentModel;
   readonly commands: CommandRegistry<Workbench>;
   readonly graph: WorkbenchGraph | null;
@@ -149,6 +158,13 @@ export interface Workbench {
   resetLayout(): void;
   /** Updates supported preferences; invalid values leave the corresponding preference unchanged. */
   setPreferences(preferences: Partial<WorkbenchPreferences>): void;
+  /**
+   * Selects a registered visual theme without changing the document or authored history.
+   * @param id Built-in or registered theme identity.
+   * @throws {RangeError} If the theme is not registered.
+   * @throws {Error} If the workbench has been disposed.
+   */
+  setTheme(id: string): void;
   /** Returns the owned content region for a declared panel; feature renderers own its children. */
   panelBody(id: string): HTMLElement;
   /** Returns detached generated-panel state and operation feedback; built-in panels return null. */

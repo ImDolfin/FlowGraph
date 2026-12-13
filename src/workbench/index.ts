@@ -1,5 +1,6 @@
 /** Browser workbench and rendering contracts used by samples. */
 export { mountWorkbench } from "./mount-workbench.js";
+export { parseWorkbenchTheme, type WorkbenchTheme, type ThemeColor } from "./themes/index.js";
 export * from "./types.js";
 export type * from "./graph/types.js";
 export { GRAPH_CONNECTION_STYLE } from "./graph/types.js";

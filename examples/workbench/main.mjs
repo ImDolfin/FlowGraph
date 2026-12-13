@@ -1,5 +1,6 @@
 import { WIRE_FORMAT_VERSION } from "@flowgraph/editor";
 import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor/workbench";
+import { exampleThemes } from "../shared/themes.mjs";
 import { mountExampleShell } from "../shared/shell.mjs";
 import { getExampleViewportKey } from "../shared/viewport-key.mjs";
 
@@ -98,6 +99,7 @@ const workbenches = new Map(["review", "comparison"].map(id => {
   } catch { /* Invalid or unavailable navigation preferences get a fresh fit. */ }
   if (!hasSavedViewport) viewsToFit.add(id);
   return [id, mountWorkbench(document.getElementById(id), {
+    themes: exampleThemes,
     schema, document: documentValue, storage, storageKey,
     preferences: { reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
     dataOptions: { load: async () => ({ items: [{ id: "maintenance", name: "Maintenance record" }, { id: "inspection", name: "Inspection report" }] }) },

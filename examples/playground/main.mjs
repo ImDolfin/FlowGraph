@@ -1,4 +1,5 @@
 import { mountWorkbench, parseGraphViewport } from "@flowgraph/editor/workbench";
+import { exampleThemes } from "../shared/themes.mjs";
 import { mountExampleShell } from "../shared/shell.mjs";
 import { getExampleViewportKey } from "../shared/viewport-key.mjs";
 import { samples } from "./samples.mjs";
@@ -63,6 +64,7 @@ function refreshStatus() {
 }
 
 function mount(value, previous) {
+  const themeId = editor?.themeId;
   const storageKey = `playground:${sample.id}`;
   let hasSavedViewport = false;
   try {
@@ -73,12 +75,16 @@ function mount(value, previous) {
   const host = document.createElement("div");
   host.style.height = "100%";
   const next = mountWorkbench(host, {
+    themes: exampleThemes,
     schema: sample.schema, document: value,
     storage, storageKey,
     ...(previous?.ui ? { initialUi: previous.ui } : {}),
     ...(previous?.viewport ? { viewport: previous.viewport } : {}),
     preferences: { reduceMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
   });
+  if (themeId) {
+    next.setTheme(themeId);
+  }
   stopStatus();
   editor?.dispose();
   workspace.replaceChildren(host);

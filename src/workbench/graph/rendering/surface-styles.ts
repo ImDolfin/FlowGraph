@@ -24,7 +24,7 @@ export const GRAPH_SURFACE_CSS = `
   background:
     linear-gradient(var(--graph-stage-grid, rgba(97, 243, 255, 0.07)) 1px, transparent 1px),
     linear-gradient(90deg, var(--graph-stage-grid, rgba(97, 243, 255, 0.07)) 1px, transparent 1px),
-    linear-gradient(180deg, var(--graph-stage-glow, rgba(255, 78, 205, 0.06)), rgba(255, 78, 205, 0)),
+    linear-gradient(180deg, var(--graph-stage-glow, rgba(255, 78, 205, 0.06)), transparent),
     linear-gradient(180deg, var(--graph-stage-bg-start, #0b0d1e), var(--graph-stage-bg-end, #090b18));
   background-size:
     var(--grid-size, ${GRAPH_LAYOUT_CSS.stageGridSize}) var(--grid-size, ${GRAPH_LAYOUT_CSS.stageGridSize}),

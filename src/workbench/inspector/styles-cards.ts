@@ -14,13 +14,13 @@ const TEXT_INPUT_SELECTOR = `${HTML_TAG.input}:not([type="${INPUT_TYPE.checkbox}
 /** Scoped inspector cards and gallery overrides. Panel and block headers already label embedded inspectors. */
 export const INSPECTOR_CARD_CSS = `
 .${FIELD_CLASSES.root} {
-  color: var(--text);
+  color: var(--fg-editor-foreground, var(--text));
   font: inherit;
   line-height: normal;
 }
 .${FIELD_CLASSES.root} h3 {
   margin: 0 0 0.6rem;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--fg-font-scale, 1));
 }
 .panel[data-panel-role="${PANEL_ROLE.inspector}"] > .${FIELD_CLASSES.root} > h3,
 .panel[data-panel-role="${PANEL_ROLE.document}"] > .${FIELD_CLASSES.root} > h3,
@@ -45,7 +45,7 @@ export const INSPECTOR_CARD_CSS = `
 }
 .${FIELD_CLASSES.identity} {
   color: var(--muted);
-  font-size: 0.6rem;
+  font-size: calc(0.6rem * var(--fg-font-scale, 1));
   line-height: 1.4;
 }
 .${FIELD_CLASSES.field} {
@@ -57,7 +57,7 @@ export const INSPECTOR_CARD_CSS = `
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
   font-weight: 400;
   padding-inline-start: 0.34rem;
 }
@@ -65,11 +65,11 @@ export const INSPECTOR_CARD_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 0.85rem;
-  height: 0.85rem;
+  width: max(0.85rem, 1em);
+  height: max(0.85rem, 1em);
   border: 1px solid var(--panel-card-border);
   border-radius: 50%;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem * var(--fg-font-scale, 1));
   color: var(--muted);
   cursor: help;
 }
@@ -93,9 +93,9 @@ export const INSPECTOR_CARD_CSS = `
   background: var(--panel-secondary-button-bg);
   border-color: var(--panel-card-border);
   border-radius: var(--radius-sm);
-  color: var(--text);
+  color: var(--fg-button-foreground, var(--text));
   padding: 0.2rem 0.35rem;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem * var(--fg-font-scale, 1));
 }
 .${FIELD_CLASSES.root} button:hover {
   background: var(--panel-secondary-button-hover-bg);
@@ -137,6 +137,9 @@ export const INSPECTOR_CARD_CSS = `
   color: var(--danger);
   border-color: var(--danger);
 }
+.${FIELD_CLASSES.message}[${FIELD_ATTRIBUTES.tone}="${FEEDBACK_TONE.success}"] {
+  border-color: var(--ok);
+}
 .${FIELD_CLASSES.suffixOverlay} {
   background: var(--field-bg);
   border-color: var(--field-border);
@@ -173,7 +176,7 @@ export const INSPECTOR_CARD_CSS = `
 }
 .${FIELD_CLASSES.slotHeader} h4 {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 .${FIELD_CLASSES.blockPicker} {
   display: grid;
@@ -188,7 +191,7 @@ export const INSPECTOR_CARD_CSS = `
   border: 1px dashed var(--panel-card-border);
   border-radius: var(--radius-sm);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 .${FIELD_CLASSES.block} {
   min-width: 0;
@@ -210,15 +213,15 @@ export const INSPECTOR_CARD_CSS = `
 }
 :host([data-gallery-preview]) .${FIELD_CLASSES.label},
 :host([data-gallery-preview]) .${FIELD_CLASSES.control} textarea {
-  font-size: 0.68rem;
+  font-size: calc(0.68rem * var(--fg-font-scale, 1));
 }
 ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.root} {
-  font-size: 0.875rem;
+  font-size: calc(0.875rem * var(--fg-font-scale, 1));
   line-height: 1.5;
 }
 ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.label},
 ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.control} textarea {
-  font-size: 0.875rem;
+  font-size: calc(0.875rem * var(--fg-font-scale, 1));
 }
 ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.fields} {
   gap: 16px;
@@ -229,7 +232,7 @@ ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.blocks} {
   box-shadow: none;
 }
 ${GALLERY_COLUMNS_SCOPE} .${FIELD_CLASSES.root} button {
-  font-size: 0.8125rem;
+  font-size: calc(0.8125rem * var(--fg-font-scale, 1));
   min-height: 30px;
   padding: 5px 9px;
 }

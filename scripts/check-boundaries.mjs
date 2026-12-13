@@ -48,12 +48,14 @@ const internalDependencies = {
     graph: ["graph", "ui"],
     inspector: ["inspector", "fields", "ui"],
     panels: ["panels", "fields", "ui"],
-    workbench: ["workbench", "graph", "fields", "inspector", "panels", "ui"],
+    themes: ["themes"],
+    workbench: ["workbench", "graph", "fields", "inspector", "panels", "themes", "ui"],
   },
 };
 const publicEntries = new Set([
   ...[...allowedDependencies.keys()].map((module) => `${module}/index.ts`),
   ...facadeEntries.values(),
+  "workbench/themes/index.ts",
 ]);
 
 async function filesIn(rootDirectory, include, directory = rootDirectory) {
@@ -232,6 +234,9 @@ function checkModuleEdge(file, owner, facadeEntry, target, moduleEdges, violatio
   if (targetOwner === owner) {
     const from = internalFeature(owner, file);
     const to = internalFeature(owner, target);
+    if (owner === "workbench" && from !== "themes" && to === "themes" && target !== "workbench/themes/index.ts") {
+      violations.push(`${file}: dependency bypasses the themes public entry (found ${target})`);
+    }
     if (from && !internalDependencies[owner][from]?.includes(to)) {
       violations.push(`${file}: forbidden internal dependency on ${target}`);
     }
@@ -239,6 +244,10 @@ function checkModuleEdge(file, owner, facadeEntry, target, moduleEdges, violatio
   }
   if (targetOwner) {
     moduleEdges.get(owner).add(targetOwner);
+  }
+  if (owner === "workbench" && internalFeature(owner, file) === "themes" && targetOwner !== "contracts") {
+    violations.push(`${file}: forbidden theme dependency on ${target}`);
+    return;
   }
   if (!allowedDependencies.get(owner).includes(targetOwner)) {
     violations.push(`${file}: forbidden module dependency on ${target}`);

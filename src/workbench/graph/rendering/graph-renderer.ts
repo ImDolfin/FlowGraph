@@ -270,6 +270,12 @@ export class GraphRenderer {
     this.nodes.invalidateMeasurements();
   }
 
+  /** Retires measured cards, port masks, captions and feedback after a font change. */
+  invalidateTypography(): void {
+    this.invalidateMeasurements();
+    this.connections.invalidateTextMeasurements();
+  }
+
   /** Releases only this renderer's owned nodes. */
   dispose(): void {
     if (this.disposed) {

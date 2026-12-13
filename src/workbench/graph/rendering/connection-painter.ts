@@ -22,6 +22,8 @@ const SVG_TEXT_ALIGNMENT = "middle";
 interface TextLayout {
   readonly value: string;
   readonly width: number;
+  readonly offset: number;
+  readonly verticalExtent: number;
 }
 /** Retained SVG controls, labels and geometry for one connection. */
 export interface ConnectionElements {
@@ -48,10 +50,12 @@ export class ConnectionPainter {
    * Connects retained SVG controls to graph presentation.
    * @param scene Owning graph scene.
    * @param invalidateContentBounds Retires bounds when hover changes caption visibility.
+   * @param captionWidth Finds text capacity around the marker and measured card bounds.
    */
   constructor(
     private readonly scene: GraphScene,
     private readonly invalidateContentBounds: () => void,
+    private readonly captionWidth: (route: RoutedConnection, verticalExtent: number) => number,
   ) {}
 
   /** Creates stable hit targets and display elements before they enter the canvas. */
@@ -168,27 +172,33 @@ export class ConnectionPainter {
     elements: ConnectionElements,
     route: RoutedConnection,
   ): void {
-    const midpoint = route.midpoint;
     const sourceLabel = getNodeRules(snapshot.schema, snapshot.document, connection.source.nodeId)?.ports.find(
       (port) => port.id === connection.source.portId,
     )?.label;
     const caption = connectionCaption(connection, snapshot.schema, sourceLabel);
-    const captionWidth = Math.min(GRAPH_CAPTION_MAX_WIDTH, route.captionMaxWidth);
 
-    elements.captionLayout = this.fitText(elements.caption, caption, captionWidth, elements.captionLayout);
-    elements.caption.setAttribute(SVG_ATTRIBUTE.textAnchor, SVG_TEXT_ALIGNMENT);
-    elements.caption.setAttribute(SVG_ATTRIBUTE.x, String(midpoint.x));
-    elements.caption.setAttribute(SVG_ATTRIBUTE.y, String(midpoint.y - CONNECTION_TEXT_OFFSET));
-    this.updateConnectionFeedback(connection.id, elements, view, midpoint, caption, captionWidth);
+    elements.captionLayout = this.fitText(elements.caption, caption, route, false, elements.captionLayout);
+    this.updateConnectionFeedback(connection.id, elements, view, route, caption);
+  }
+
+  /** Refits retained labels against current card bounds without moving the route or marker. */
+  refitConnectionText(elements: ConnectionElements, route: RoutedConnection): void {
+    const { caption, captionLayout, feedback, feedbackLayout } = elements;
+    if (captionLayout) {
+      elements.captionLayout = this.fitText(caption, captionLayout.value, route, false, captionLayout);
+    }
+
+    if (feedbackLayout) {
+      elements.feedbackLayout = this.fitText(feedback, feedbackLayout.value, route, true, feedbackLayout);
+    }
   }
 
   private updateConnectionFeedback(
     id: string,
     elements: ConnectionElements,
     view: GraphRenderView,
-    midpoint: Point,
+    route: RoutedConnection,
     caption: string,
-    captionWidth: number,
   ): void {
     const feedback = feedbackFor({ kind: ELEMENT_KIND.connection, id: id }, view.annotations, view.diagnostics, view.feedback);
     elements.element.setAttribute(GRAPH_DOM_ATTRIBUTES.tone, feedback.tone);
@@ -199,15 +209,7 @@ export class ConnectionPainter {
     setText(elements.title, [caption, ...feedback.labels].join(" · "));
 
     elements.feedback.style.display = feedback.labels.length ? "" : CSS_VALUE.none;
-    elements.feedbackLayout = this.fitText(
-      elements.feedback,
-      feedback.labels.join(" · "),
-      captionWidth,
-      elements.feedbackLayout,
-    );
-    elements.feedback.setAttribute(SVG_ATTRIBUTE.textAnchor, SVG_TEXT_ALIGNMENT);
-    elements.feedback.setAttribute(SVG_ATTRIBUTE.x, String(midpoint.x));
-    elements.feedback.setAttribute(SVG_ATTRIBUTE.y, String(midpoint.y + CONNECTION_TEXT_OFFSET));
+    elements.feedbackLayout = this.fitText(elements.feedback, feedback.labels.join(" · "), route, true, elements.feedbackLayout);
   }
 
   /** Keeps selected connection blocks interactive in their current panel. */
@@ -249,8 +251,20 @@ export class ConnectionPainter {
     elements.blockObject.setAttribute(SVG_ATTRIBUTE.y, String(bodyTop));
   }
 
-  private fitText(element: SVGTextElement, value: string, maximumWidth: number, previous?: TextLayout): TextLayout {
+  private fitText(
+    element: SVGTextElement,
+    value: string,
+    route: RoutedConnection,
+    belowMarker: boolean,
+    previous?: TextLayout,
+  ): TextLayout {
+    const metrics = previous?.value === value ? previous : this.measureText(element, value, belowMarker);
+    element.setAttribute(SVG_ATTRIBUTE.textAnchor, SVG_TEXT_ALIGNMENT);
+    element.setAttribute(SVG_ATTRIBUTE.x, String(route.midpoint.x));
+    element.setAttribute(SVG_ATTRIBUTE.y, String(route.midpoint.y + metrics.offset));
+
     // Round space down for a stable cache key that keeps text within the safe width.
+    const maximumWidth = Math.min(GRAPH_CAPTION_MAX_WIDTH, this.captionWidth(route, metrics.verticalExtent));
     const width = Math.floor(maximumWidth * TEXT_WIDTH_ROUNDING_FACTOR) / TEXT_WIDTH_ROUNDING_FACTOR;
     if (previous?.value === value && previous.width === width) {
       return previous;
@@ -265,6 +279,27 @@ export class ConnectionPainter {
     element.setAttribute(ARIA_ATTRIBUTE.label, value);
     element.dataset.truncated = String(display !== value);
 
-    return { value, width };
+    return { value, width, offset: metrics.offset, verticalExtent: metrics.verticalExtent };
+  }
+
+  private measureText(
+    element: SVGTextElement,
+    value: string,
+    belowMarker: boolean,
+  ): Pick<TextLayout, "offset" | "verticalExtent"> {
+    const defaultOffset = belowMarker ? CONNECTION_TEXT_OFFSET : -CONNECTION_TEXT_OFFSET;
+    if (!value) {
+      return { offset: defaultOffset, verticalExtent: 0 };
+    }
+
+    element.setAttribute(SVG_ATTRIBUTE.y, "0");
+    setText(element, value);
+    const style = this.scene.document.defaultView?.getComputedStyle(element);
+    const fontSize = Number.parseFloat(style?.fontSize ?? "");
+    const offset = belowMarker ? Math.max(defaultOffset, fontSize || defaultOffset) : defaultOffset;
+    const outlineRadius = (Number.parseFloat(style?.strokeWidth ?? "") || 0) / 2;
+    const bounds = element.getBBox();
+    const verticalExtent = Math.max(-bounds.y - offset, bounds.y + bounds.height + offset) + outlineRadius;
+    return { offset, verticalExtent };
   }
 }

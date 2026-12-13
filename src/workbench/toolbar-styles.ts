@@ -9,10 +9,12 @@ export const TOOLBAR_CSS = `
   height: 100%;
   min-height: 320px;
   min-width: 0;
+  background-color: var(--fg-editor-background, transparent);
   --fg-text: var(--text);
   --focus: var(--focus-ring);
   ${WORKBENCH_CSS_PROPERTY.gridSize}: ${DEFAULT_GRAPH_GRID_SIZE}px;
-  font-size: 16px;
+  font-size: calc(16px * var(--fg-font-scale, 1));
+  font-family: var(--fg-font, "Bahnschrift", "Trebuchet MS", "Aptos", sans-serif);
   letter-spacing: 0.01em;
 }
 * {
@@ -26,14 +28,27 @@ input,
 select,
 textarea {
   font: inherit;
-  color: var(--text);
   border-radius: var(--radius-sm);
 }
-button,
+summary {
+  color: var(--fg-button-foreground, inherit);
+}
+button {
+  color: var(--fg-button-foreground, var(--text));
+}
+input,
 select,
+textarea {
+  color: var(--fg-input-foreground, var(--text));
+}
+button,
 summary {
   background: var(--panel-secondary-button-bg);
   border: 1px solid var(--panel-card-border);
+}
+select {
+  background: var(--fg-input-background, var(--panel-secondary-button-bg));
+  border: 1px solid var(--fg-input-border, var(--panel-card-border));
 }
 button {
   cursor: pointer;
@@ -59,6 +74,7 @@ textarea:focus-visible,
 .${WORKBENCH_CLASS.frame} {
   position: relative;
   height: 100%;
+  color: var(--fg-editor-foreground, inherit);
   min-height: 320px;
   overflow: hidden;
   background:
@@ -88,7 +104,7 @@ textarea:focus-visible,
     0 0 0 1px var(--panel-shell-border),
     0 10px 24px #00000014,
     inset 0 1px 0 #ffffff0a;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--fg-font-scale, 1));
 }
 .${WORKBENCH_CLASS.toolbar}:has(details[open]) {
   z-index: 1200;
@@ -113,15 +129,15 @@ textarea:focus-visible,
 .${WORKBENCH_CLASS.toolbar} button,
 .${WORKBENCH_CLASS.toolbar} summary {
   min-width: 1.95rem;
-  height: 1.55rem;
+  height: max(1.55rem, calc(1em + 2px));
   padding: 0 0.5rem;
   line-height: 1;
   white-space: nowrap;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 .${WORKBENCH_CLASS.toolbar} button[${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.togglePanel}"] {
   min-width: 6.9rem;
-  font-family: Consolas, SFMono-Regular, monospace;
+  font-family: var(--fg-font, Consolas, SFMono-Regular, monospace);
 }
 .${WORKBENCH_CLASS.toolbar} details {
   position: relative;
@@ -156,7 +172,7 @@ summary::-webkit-details-marker {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
 }
 .${WORKBENCH_CLASS.menu} select {
   margin-left: auto;
@@ -173,7 +189,7 @@ summary::-webkit-details-marker {
 }
 .${WORKBENCH_CLASS.menu} legend {
   padding: 0 0.2rem;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--fg-font-scale, 1));
   color: var(--muted);
 }
 .${WORKBENCH_CLASS.menu} button {

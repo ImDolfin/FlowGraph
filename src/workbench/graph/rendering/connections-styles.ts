@@ -34,12 +34,12 @@ export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
   pointer-events: none;
 }
 .${GRAPH_CLASS.connection}.${GRAPH_CLASS.selected} .${GRAPH_CLASS.connectionPath} {
-  stroke: var(--accent-strong, #ff4ecd);
+  stroke: var(--fg-edge-selected-stroke, var(--accent-strong, #ff4ecd));
   stroke-width: ${GRAPH_LAYOUT_CSS.selectedConnectionWidth};
   filter: drop-shadow(0 0 8px var(--graph-edge-selected-glow, rgba(255, 78, 205, 0.35)));
 }
 .${GRAPH_CLASS.connection}.${GRAPH_CLASS.selected} .${GRAPH_CLASS.connectionRing} {
-  stroke: var(--accent-strong, #ff4ecd);
+  stroke: var(--fg-edge-selected-stroke, var(--accent-strong, #ff4ecd));
   fill: var(--graph-edge-marker-active-fill, rgba(21, 31, 40, 0.98));
 }
 .${GRAPH_CLASS.connection}[${GRAPH_DOM_ATTRIBUTES.tone}="${FEEDBACK_TONE.error}"] .${GRAPH_CLASS.connectionPath} {
@@ -54,7 +54,7 @@ export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
 .${GRAPH_CLASS.connectionCaption} {
   visibility: hidden;
   fill: var(--text, #ecf8ff);
-  font: 10px var(--fg-font, "Bahnschrift", sans-serif);
+  font: calc(10px * var(--fg-font-scale, 1)) var(--fg-font, "Bahnschrift", sans-serif);
   paint-order: stroke;
   stroke: var(--graph-stage-bg-start, #0b0d1e);
   stroke-width: ${GRAPH_LAYOUT_CSS.captionOutlineWidth};
@@ -67,7 +67,7 @@ export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
 }
 .${GRAPH_CLASS.connectionFeedback} {
   fill: var(--text, #ecf8ff);
-  font: 10px var(--fg-font, "Bahnschrift", sans-serif);
+  font: calc(10px * var(--fg-font-scale, 1)) var(--fg-font, "Bahnschrift", sans-serif);
   paint-order: stroke;
   stroke: var(--graph-stage-bg-start, #0b0d1e);
   stroke-width: ${GRAPH_LAYOUT_CSS.feedbackOutlineWidth};
@@ -80,7 +80,7 @@ export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
   background: var(--surface, rgba(15, 18, 36, 0.94));
   border: 1px solid var(--surface-border, rgba(96, 221, 255, 0.18));
   border-radius: ${GRAPH_LAYOUT_CSS.edgeBlockBodyCornerRadius};
-  font: 11px/1.4 var(--fg-font, "Bahnschrift", sans-serif);
+  font: calc(11px * var(--fg-font-scale, 1))/1.4 var(--fg-font, "Bahnschrift", sans-serif);
   max-height: ${GRAPH_LAYOUT_CSS.edgeBlockBodyMaximumHeight};
   overflow: auto;
 }
@@ -106,7 +106,7 @@ export const GRAPH_CONNECTIONS_CSS = `.${GRAPH_CLASS.connectionPath} {
 }
 .${GRAPH_CLASS.pendingConnection} text {
   fill: var(--text, #ecf8ff);
-  font: 11px var(--fg-font, "Bahnschrift", sans-serif);
+  font: calc(11px * var(--fg-font-scale, 1)) var(--fg-font, "Bahnschrift", sans-serif);
 }
 .${GRAPH_CLASS.empty} {
   position: absolute;

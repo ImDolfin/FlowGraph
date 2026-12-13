@@ -641,6 +641,14 @@ test("static build and linked examples run beneath a hosting subpath", async () 
     await page.goto(`${url}/project/?sample=data-pipeline`);
     await expect(page.locator("#sample-title")).toHaveText("Data pipeline");
     await expect(page.getByRole("region", { name: "Graph canvas", exact: true })).toBeVisible();
+    // Theme assets work under the published CSP and keep the active choice across flows and reloads.
+    await page.locator('summary[aria-label="Workspace Options"]').click();
+    await page.getByLabel("Color theme", { exact: true }).selectOption("slate");
+    await page.locator('summary[aria-label="Workspace Options"]').click();
+    await page.getByRole("button", { name: "Open Support triage sample" }).click();
+    await expect(page.getByLabel("Color theme", { exact: true })).toHaveValue("slate");
+    await page.reload();
+    await expect(page.getByLabel("Color theme", { exact: true })).toHaveValue("slate");
     await expect(page.getByRole("navigation", { name: "Explore examples", exact: true }).getByRole("link")).toHaveText([
       "Graph playground",
       "Multiple workspaces",

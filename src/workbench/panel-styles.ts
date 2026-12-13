@@ -44,14 +44,19 @@ export const PANEL_CSS = `.${WORKBENCH_CLASS.workspace} {
     0 0 0 1px var(--panel-shell-border),
     0 10px 24px #00000014,
     inset 0 1px 0 #ffffff0a;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--fg-font-scale, 1));
 }
 .${WORKBENCH_CLASS.panel}::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(180deg, #61f3ff0d, #ff4ecd04 46%, transparent);
+  background: linear-gradient(
+    180deg,
+    var(--panel-shell-gloss-start, #61f3ff0d),
+    var(--panel-shell-gloss-mid, #ff4ecd04) 46%,
+    transparent
+  );
   pointer-events: none;
 }
 .${WORKBENCH_CLASS.panel}[${WORKBENCH_ATTRIBUTE.panelRole}="${PANEL_ROLE.inspector}"] {
@@ -85,7 +90,7 @@ export const PANEL_CSS = `.${WORKBENCH_CLASS.workspace} {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--fg-font-scale, 1));
   font-weight: 700;
 }
 .${WORKBENCH_CLASS.panelHeader} > [${WORKBENCH_ATTRIBUTE.action}="${WORKBENCH_ACTION.hidePanel}"] {
@@ -151,10 +156,7 @@ ${CONSOLE_LINE} {
   margin-bottom: 0.2rem;
   border-radius: var(--radius-sm);
   background: var(--soft-surface-bg);
-  font:
-    12px/1.4 Consolas,
-    SFMono-Regular,
-    monospace;
+  font: calc(12px * var(--fg-font-scale, 1))/1.4 var(--fg-font, Consolas, SFMono-Regular, monospace);
 }
 ${CONSOLE_LINE}[data-tone="${FEEDBACK_TONE.error}"] {
   background: var(--console-error-bg);
@@ -169,10 +171,7 @@ ${CONSOLE_LINE}[data-tone="${FEEDBACK_TONE.error}"] {
   border: 1px solid var(--code-border);
   border-radius: var(--radius-md);
   color: var(--code-text);
-  font:
-    12px/1.4 Consolas,
-    SFMono-Regular,
-    monospace;
+  font: calc(12px * var(--fg-font-scale, 1))/1.4 var(--fg-font, Consolas, SFMono-Regular, monospace);
 }
 .${WORKBENCH_CLASS.panelTabs} {
   display: flex;
@@ -184,7 +183,7 @@ ${CONSOLE_LINE}[data-tone="${FEEDBACK_TONE.error}"] {
 }
 .${WORKBENCH_CLASS.panelTabs} button {
   padding: 0.15rem 0.35rem;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem * var(--fg-font-scale, 1));
   min-height: 20px;
   border: 1px solid var(--panel-card-border);
   background: transparent;

@@ -194,6 +194,13 @@ export class GraphController {
     this.view.resize();
   }
 
+  /** Remeasures the current graph projection after a font change, including active gestures. */
+  invalidateMeasurements(): void {
+    this.checkActive();
+    this.renderer.invalidateTypography();
+    this.view.render(true);
+  }
+
   /** Replaces detached annotations without changing authored content or history. */
   setAnnotations(annotations: readonly Annotation[]): void {
     this.checkActive();

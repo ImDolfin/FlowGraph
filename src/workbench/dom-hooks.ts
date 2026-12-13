@@ -27,6 +27,7 @@ export const PREFERENCE_CONTROL = Object.freeze({
   connectionStyle: "connection-style",
   reduceMotion: "reduce-motion",
   listRows: "timeline-rows",
+  theme: "color-theme",
 } as const);
 
 /** Recognized toolbar preference controls. */

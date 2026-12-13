@@ -26,6 +26,7 @@ const TOOLBAR_MENU_BOUNDS = { horizontalInset: 8, bottomInset: 12, minimumHeight
 interface ToolbarActions {
   setPanelVisible(id: string, visible: boolean): void;
   setPreferences(preferences: Partial<WorkbenchPreferences>): void;
+  setTheme(id: string): void;
   changed(): void;
   scheduleLayout(): void;
 }
@@ -184,6 +185,9 @@ export class WorkbenchToolbarController {
   private handleChange(event: Event): void {
     const control = event.composedPath()[0] as HTMLInputElement;
     const preference = control.getAttribute?.(WORKBENCH_ATTRIBUTE.preference);
+    if (preference === PREFERENCE_CONTROL.theme) {
+      this.actions.setTheme(this.controls.theme.value);
+    }
 
     if (preference === PREFERENCE_CONTROL.snapGrid) {
       this.actions.setPreferences({ snapNodesToGrid: this.controls.snap.checked });
@@ -260,6 +264,7 @@ export class WorkbenchToolbarController {
     this.controls.connectionStyle.value = this.ui.preferences.connectionStyle ?? GRAPH_CONNECTION_STYLE.curved;
     this.controls.motion.checked = this.ui.preferences.reduceMotion;
     this.controls.setListVisibleRows(this.ui.preferences.listVisibleRows);
+    this.controls.theme.value = this.ui.themeId;
 
     for (const button of this.toolbar.querySelectorAll<HTMLButtonElement>(`button[${WORKBENCH_ATTRIBUTE.action}]`)) {
       const id = TOOLBAR_COMMANDS[button.getAttribute(WORKBENCH_ATTRIBUTE.action)!];

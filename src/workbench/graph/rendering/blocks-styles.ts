@@ -38,7 +38,7 @@ export const GRAPH_BLOCKS_CSS = `.${GRAPH_CLASS.blockSlots} {
   min-height: ${GRAPH_LAYOUT_CSS.blockRowHeight};
   padding-left: ${GRAPH_LAYOUT_CSS.blockOverflowIndent};
   font-weight: 700;
-  color: var(--text, #ecf8ff);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
 }
 .${GRAPH_CLASS.node} .${GRAPH_CLASS.blockSlot}[${GRAPH_DOM_ATTRIBUTES.empty}="true"] {
   display: none;
@@ -119,7 +119,7 @@ export const GRAPH_BLOCKS_CSS = `.${GRAPH_CLASS.blockSlots} {
   line-height: ${GRAPH_LAYOUT_CSS.blockActionLineHeight};
   font-size: ${GRAPH_LAYOUT_CSS.blockDetailFontSize};
   background: var(--control-secondary-bg, rgba(18, 22, 44, 0.44));
-  color: var(--text, #ecf8ff);
+  color: var(--fg-button-foreground, var(--text, #ecf8ff));
   box-shadow: none;
 }
 .${GRAPH_CLASS.blockFeedback} {
@@ -146,10 +146,10 @@ export const GRAPH_BLOCKS_CSS = `.${GRAPH_CLASS.blockSlots} {
   display: block;
   font-size: ${GRAPH_LAYOUT_CSS.compactDetailFontSize};
   line-height: ${GRAPH_LAYOUT_CSS.blockLineHeight};
-  min-height: ${GRAPH_LAYOUT_CSS.blockRowHeight};
+  min-height: var(${GRAPH_STYLE_PROPERTIES.blockRowHeight});
   margin-top: ${GRAPH_LAYOUT_CSS.blockOverflowMargin};
   padding-left: ${GRAPH_LAYOUT_CSS.blockOverflowIndent};
   font-weight: 700;
-  color: var(--text, #ecf8ff);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
 }
 `;

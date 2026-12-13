@@ -17,7 +17,7 @@ const GRAPH_VIEW_LAYOUT = {
   menuHeadingMargin: "5px 0",
   menuEntryMargin: "3px 0",
   menuDetailOpacity: 0.7,
-  smallTextSize: "12px",
+  smallTextSize: "calc(12px * var(--fg-font-scale, 1))",
   statusPadding: "0 6px",
   marqueeLayer: 20,
   marqueeAccentWeight: "16%",

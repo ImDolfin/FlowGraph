@@ -209,7 +209,7 @@ ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelHeader} {
   min-height: 0;
 }
 ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelHeader} h2 {
-  font-size: 0.875rem;
+  font-size: calc(0.875rem * var(--fg-font-scale, 1));
   font-weight: 600;
 }
 ${GALLERY_COLUMNS_SCOPE} .${WORKBENCH_CLASS.panelBody} {

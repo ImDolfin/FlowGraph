@@ -4,17 +4,21 @@ import { TOOLBAR_START_SLOT } from "./dom-hooks.js";
 import type { WorkbenchOptions } from "./types.js";
 import { resolveGraphNavigation } from "./graph/interactions/navigation-options.js";
 import { resolvePreferencePresets } from "./preferences.js";
+import { prepareThemeOptions } from "./themes/index.js";
 
 /** Validates and detaches host configuration before creating a workbench lifetime.
  * @param options Host capabilities, initial data and per-mount settings.
- * @returns Mount options with detached navigation and menu configuration.
- * @throws {RangeError} If navigation settings or menu presets are invalid.
+ * @returns Mount options with detached navigation, menu and theme configuration.
+ * @throws {TypeError} If theme definitions are malformed.
+ * @throws {RangeError} If settings, menu presets or theme selections are invalid.
  */
 export function prepareWorkbenchOptions(options: WorkbenchOptions): WorkbenchOptions {
   const graphNavigation = resolveGraphNavigation(options.graphNavigation);
   const preferencePresets = resolvePreferencePresets(options.preferencePresets);
+  const themes = prepareThemeOptions(options.themes, options.defaultThemeId);
   return {
     ...options,
+    ...themes,
     schema: options.schema,
     document: options.document,
     documentOptions: options.documentOptions,

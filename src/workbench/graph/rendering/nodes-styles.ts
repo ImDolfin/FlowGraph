@@ -22,7 +22,7 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   padding: ${GRAPH_LAYOUT_CSS.nodePadding};
   border: 2px solid var(--graph-node-border, rgba(196, 215, 226, 0.42));
   border-radius: var(--radius-md, 8px);
-  color: var(--text, #ecf8ff);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
   background: var(--graph-node-bg, rgba(17, 19, 40, 0.7));
   box-shadow:
     var(--graph-node-shadow, 0 18px 40px rgba(0, 0, 0, 0.34)),
@@ -31,7 +31,7 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   transform-origin: top left;
   user-select: none;
   touch-action: none;
-  font-size: 16px;
+  font-size: calc(16px * var(--fg-font-scale, 1));
   line-height: normal;
 }
 .${GRAPH_CLASS.compactNode} {
@@ -41,16 +41,24 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   width: ${GRAPH_LAYOUT_CSS.terminalNodeWidth};
 }
 .${GRAPH_CLASS.coloredNode} {
-  border-color: color-mix(in srgb, var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 62%, white);
+  border-color: color-mix(
+    in srgb,
+    var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 62%,
+    var(--fg-node-accent-border, white)
+  );
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 26%, rgba(255, 255, 255, 0.04)),
-    color-mix(in srgb, var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 14%, rgba(9, 12, 18, 0.98))
+    color-mix(
+      in srgb,
+      var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 26%,
+      var(--fg-node-accent-gloss, rgba(255, 255, 255, 0.04))
+    ),
+    color-mix(in srgb, var(${GRAPH_STYLE_PROPERTIES.nodeAccent}) 14%, var(--fg-node-accent-base, rgba(9, 12, 18, 0.98)))
   );
 }
 .${GRAPH_CLASS.node}.${GRAPH_CLASS.selected} {
   outline: none;
-  border-color: var(--accent, #61f3ff);
+  border-color: var(--fg-node-selected-border, var(--accent, #61f3ff));
   box-shadow:
     0 0 0 1px var(--graph-node-selected-ring, rgba(92, 194, 209, 0.34)),
     var(--graph-node-selected-shadow, 0 22px 46px rgba(0, 0, 0, 0.36));
@@ -135,7 +143,7 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
 }
 .${GRAPH_CLASS.nodeSubtitle} {
   margin: 0;
-  color: var(--text, #ecf8ff);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
   font-size: ${GRAPH_LAYOUT_CSS.nodeIdentityFontSize};
   line-height: 1.1;
   opacity: 0.92;
@@ -227,8 +235,8 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   border: 1px solid var(--graph-port-border, rgba(96, 221, 255, 0.28));
   border-radius: 50%;
   background: var(--graph-port-bg, rgba(13, 18, 38, 0.74));
-  color: var(--text, #ecf8ff);
-  font: 9.28px/1 var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
+  font: calc(9.28px * var(--fg-font-scale, 1))/1 var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
   box-shadow: none;
   touch-action: none;
   cursor: pointer;
@@ -256,7 +264,7 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   border-radius: ${GRAPH_LAYOUT_CSS.portToggleCornerRadius};
   background: var(--graph-port-bg, rgba(13, 18, 38, 0.74));
   color: var(--muted, #9db2d9);
-  font: 10px/1 var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
+  font: calc(10px * var(--fg-font-scale, 1))/1 var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
   cursor: pointer;
   box-shadow: none;
 }
@@ -281,8 +289,9 @@ export const GRAPH_NODES_CSS = `.${GRAPH_CLASS.node} {
   align-self: center;
   width: max-content;
   max-width: ${PORT_LABEL_MAX_WIDTH};
-  font: 9px/12px var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
-  color: var(--text, #ecf8ff);
+  font: calc(9px * var(--fg-font-scale, 1))/calc(12px * var(--fg-font-scale, 1))
+    var(--fg-font, "Bahnschrift", "Trebuchet MS", sans-serif);
+  color: var(--fg-node-foreground, var(--text, #ecf8ff));
   white-space: normal;
   overflow-wrap: anywhere;
   pointer-events: auto;

@@ -2,7 +2,8 @@ import type { ConnectionDocument, Point } from "../../../contracts/index.js";
 import type { DocumentSnapshot } from "../../../application/index.js";
 import { CSS_VALUE } from "../../ui/runtime-values.js";
 import { GRAPH_DOM_ATTRIBUTES, GRAPH_DOM_CLASSES, GRAPH_DOM_SELECTORS } from "../dom-hooks.js";
-import { connectionPreviewEnd } from "../geometry.js";
+import { connectionPreviewEnd, intersects } from "../geometry.js";
+import { measuredCaptionWidth, ROUTE_OBSTACLE_CLEARANCE, type RoutedConnection } from "../routing.js";
 import { ConnectionPainter, type ConnectionElements } from "./connection-painter.js";
 import { orderChildren, setText } from "./dom.js";
 import type { GraphNodes } from "./nodes.js";
@@ -35,14 +36,17 @@ export class GraphConnections {
     private readonly routes: GraphRoutes,
     invalidateContentBounds: () => void,
   ) {
-    this.painter = new ConnectionPainter(scene, invalidateContentBounds);
+    this.painter = new ConnectionPainter(scene, invalidateContentBounds, (route, verticalExtent) =>
+      measuredCaptionWidth(route, verticalExtent, this.nodes.routingObstacles()),
+    );
   }
 
   /** Updates only connections affected by a moved card or marker. */
   renderPreview(snapshot: DocumentSnapshot, view: GraphRenderView, changed: ReadonlySet<string>): void {
     for (const connection of this.routes.orderedConnections(snapshot.document)) {
       // A moved card can affect a route even when neither endpoint is on that card.
-      const cached = this.connections.get(connection.id)?.geometry;
+      const elements = this.connections.get(connection.id);
+      const cached = elements?.geometry;
       const waypoint = view.connectionPositions?.get(connection.id) ?? connection.position ?? undefined;
       if (
         this.routes.restoredPreviewRoutes ||
@@ -51,6 +55,8 @@ export class GraphConnections {
         (cached && (this.routes.routeAffected(cached) || !sameOptionalPoint(cached.waypoint, waypoint)))
       ) {
         this.updateConnection(connection, snapshot, view, true);
+      } else if (elements && cached && this.captionSpaceAffected(elements, cached.route)) {
+        this.painter.refitConnectionText(elements, cached.route);
       }
     }
 
@@ -59,10 +65,42 @@ export class GraphConnections {
     this.renderPending(view);
   }
 
+  private captionSpaceAffected(elements: ConnectionElements, route: RoutedConnection): boolean {
+    const changes = this.nodes.obstacleChanges;
+    if (!changes.size || route.captionMaxWidth <= 0) {
+      return false;
+    }
+
+    const verticalExtent = Math.max(elements.captionLayout?.verticalExtent ?? 0, elements.feedbackLayout?.verticalExtent ?? 0);
+    // Include cards close enough to narrow text capacity before they overlap the painted label.
+    const horizontalExtent = route.captionMaxWidth / 2 + ROUTE_OBSTACLE_CLEARANCE;
+    const bounds = {
+      left: route.midpoint.x - horizontalExtent,
+      top: route.midpoint.y - verticalExtent,
+      width: horizontalExtent * 2,
+      height: verticalExtent * 2,
+    };
+    for (const { before, after } of changes.values()) {
+      if ((before && intersects(bounds, before)) || (after && intersects(bounds, after))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   /** Drops detached connection and pending route references. */
   clear(): void {
     this.connections.clear();
     this.pendingGeometry = undefined;
+  }
+
+  /** Retires fitted text when the caption and feedback typography changes. */
+  invalidateTextMeasurements(): void {
+    for (const elements of this.connections.values()) {
+      elements.captionLayout = undefined;
+      elements.feedbackLayout = undefined;
+    }
   }
 
   /** Reconciles rendered links in document order and routes them in stable identity order. */

@@ -7,14 +7,20 @@ import { DOCK_SIDES } from "./layout/types.js";
 import { WORKBENCH_CSS } from "./styles.js";
 import { createWorkbenchToolbar } from "./toolbar.js";
 import type { WorkbenchPreferencePresets } from "./types.js";
+import { WorkbenchThemeController, type WorkbenchTheme } from "./themes/index.js";
 
 /** Creates detached workbench chrome in the owning document.
  * @param document Browser document that owns the chrome.
  * @param preferencePresets Menu choices independent of accepted preference values.
+ * @param themes Validated custom themes available in this mount.
  * @returns Detached shell and its controls.
  * @throws {RangeError} If menu choices contain invalid preference values.
  */
-export function createWorkbenchChrome(document: Document, preferencePresets?: WorkbenchPreferencePresets) {
+export function createWorkbenchChrome(
+  document: Document,
+  preferencePresets?: WorkbenchPreferencePresets,
+  themes: readonly WorkbenchTheme[] = [],
+) {
   const root = element(document, HTML_TAG.div, WORKBENCH_CLASS.root);
   root.setAttribute(WORKBENCH_ATTRIBUTE.root, "");
   // The root can receive focus for a pointer gesture without adding a Tab stop.
@@ -24,7 +30,8 @@ export function createWorkbenchChrome(document: Document, preferencePresets?: Wo
   const style = element(document, HTML_TAG.style);
   style.textContent = WORKBENCH_CSS + INSPECTOR_CSS + CUSTOM_PANEL_CSS;
   const frame = element(document, HTML_TAG.div, WORKBENCH_CLASS.frame);
-  const toolbar = createWorkbenchToolbar(document, preferencePresets);
+  const theme = new WorkbenchThemeController(root, themes);
+  const toolbar = createWorkbenchToolbar(document, preferencePresets, theme.choices);
   const workspace = element(document, HTML_TAG.div, WORKBENCH_CLASS.workspace);
   const compass = element(document, HTML_TAG.div, WORKBENCH_CLASS.compass);
   compass.hidden = true;
@@ -34,7 +41,7 @@ export function createWorkbenchChrome(document: Document, preferencePresets?: Wo
   preview.hidden = true;
   frame.append(toolbar.toolbar, workspace, preview, compass);
   shadow.append(style, frame);
-  return { root, shadow, frame, toolbar, workspace, compass, preview };
+  return { root, shadow, frame, toolbar, workspace, compass, preview, theme };
 }
 
 function populateCompass(document: Document, compass: HTMLElement): void {

@@ -3,6 +3,7 @@ import { GRAPH_CONNECTION_STYLE } from "./graph/types.js";
 import { element as createElement } from "./ui/dom.js";
 import { resolvePreferencePresets } from "./preferences.js";
 import type { WorkbenchPreferencePresets } from "./types.js";
+import type { ThemeChoice } from "./themes/index.js";
 import {
   PREFERENCE_CONTROL,
   TOOLBAR_COLLAPSE_LABEL,
@@ -23,14 +24,19 @@ const WORKSPACE_OPTIONS_TITLE = "Workspace Options";
  * @returns The toolbar and its controls.
  * @throws {RangeError} The supplied configuration, preset list or preset value is invalid.
  */
-export function createWorkbenchToolbar(document: Document, preferencePresets?: WorkbenchPreferencePresets) {
-  return new WorkbenchToolbarBuilder(document, resolvePreferencePresets(preferencePresets)).create();
+export function createWorkbenchToolbar(
+  document: Document,
+  preferencePresets?: WorkbenchPreferencePresets,
+  themes: readonly ThemeChoice[] = [],
+) {
+  return new WorkbenchToolbarBuilder(document, resolvePreferencePresets(preferencePresets), themes).create();
 }
 
 class WorkbenchToolbarBuilder {
   constructor(
     private readonly document: Document,
     private readonly preferencePresets: Required<WorkbenchPreferencePresets>,
+    private readonly themes: readonly ThemeChoice[],
   ) {}
 
   /** Creates the toolbar and its independently addressable controls. */
@@ -116,6 +122,12 @@ class WorkbenchToolbarBuilder {
   }
 
   private interfacePreferences(parent: HTMLElement) {
+    const theme = this.select(
+      parent,
+      "Color theme",
+      PREFERENCE_CONTROL.theme,
+      this.themes.map(({ id, label }) => [id, label]),
+    );
     const timelineRows = this.numberSelect(
       parent,
       "List rows visible",
@@ -124,7 +136,7 @@ class WorkbenchToolbarBuilder {
       (value) => `${value} rows`,
     );
     const motion = this.checkbox("Reduce motion", parent, PREFERENCE_CONTROL.reduceMotion);
-    return { timelineRows: timelineRows.control, setListVisibleRows: timelineRows.setValue, motion };
+    return { timelineRows: timelineRows.control, setListVisibleRows: timelineRows.setValue, motion, theme };
   }
 
   private numberSelect(

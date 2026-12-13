@@ -13,6 +13,7 @@ export interface MutablePanelState {
 }
 
 export interface MutableUiState {
+  themeId: string;
   panels: Map<string, MutablePanelState>;
   panelOrder: string[];
   preferences: WorkbenchPreferences;
@@ -39,8 +40,9 @@ export function initialPanel(definition: PanelSchema): MutablePanelState {
   };
 }
 
-export function initialUi(panels: readonly PanelSchema[], preferences: unknown): MutableUiState {
+export function initialUi(panels: readonly PanelSchema[], preferences: unknown, themeId = "system"): MutableUiState {
   return {
+    themeId,
     panels: new Map(panels.map((panel) => [panel.id, initialPanel(panel)])),
     panelOrder: panels.map((panel) => panel.id),
     preferences: restoreWorkbenchPreferences(preferences),
@@ -54,9 +56,14 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function restoreUi(state: MutableUiState, options: WorkbenchOptions): void {
+/** Restores valid caller state, then saved instance state.
+ * @param state Mutable defaults to refine.
+ * @param options Initial state and optional storage scope.
+ * @param hasTheme Whether a theme ID is registered in this mount.
+ */
+export function restoreUi(state: MutableUiState, options: WorkbenchOptions, hasTheme: (id: string) => boolean): void {
   // Apply the caller's initial layout first, then layer on any saved preferences.
-  restoreSavedUi(state, options.initialUi);
+  restoreSavedUi(state, options.initialUi, hasTheme);
 
   if (!options.storage || !options.storageKey) {
     return;
@@ -65,18 +72,21 @@ export function restoreUi(state: MutableUiState, options: WorkbenchOptions): voi
   try {
     const raw = options.storage.getItem(`${UI_STORAGE_PREFIX}${options.storageKey}`);
     const saved: unknown = raw === null ? null : JSON.parse(raw);
-    restoreSavedUi(state, saved);
+    restoreSavedUi(state, saved, hasTheme);
   } catch {
     // UI preferences are optional; unavailable or malformed storage leaves usable defaults.
   }
 }
 
-function restoreSavedUi(state: MutableUiState, saved: unknown): void {
+function restoreSavedUi(state: MutableUiState, saved: unknown, hasTheme: (id: string) => boolean): void {
   if (!object(saved)) {
     return;
   }
 
   state.preferences = restoreWorkbenchPreferences(saved.preferences, state.preferences);
+  if (typeof saved.themeId === "string" && hasTheme(saved.themeId)) {
+    state.themeId = saved.themeId;
+  }
   if (typeof saved.toolbarCollapsed === "boolean") {
     state.toolbarCollapsed = saved.toolbarCollapsed;
   }
@@ -132,17 +142,14 @@ function restorePanels(state: MutableUiState, panels: Record<string, unknown>): 
 
     const layout = entry.layout;
     // Coordinates may be negative. Dimensions accept positive sizes, with null leaving sizing to the layout.
-  for (const key of [PANEL_GEOMETRY_FIELD.left, PANEL_GEOMETRY_FIELD.top] as const) {
+    for (const key of [PANEL_GEOMETRY_FIELD.left, PANEL_GEOMETRY_FIELD.top] as const) {
       if (typeof layout[key] === "number" && Number.isFinite(layout[key])) {
         panel.layout[key] = layout[key];
       }
     }
 
-  for (const key of [PANEL_GEOMETRY_FIELD.width, PANEL_GEOMETRY_FIELD.height, PANEL_GEOMETRY_FIELD.dockSpan] as const) {
-      if (
-        layout[key] === null ||
-        (typeof layout[key] === "number" && Number.isFinite(layout[key]) && layout[key] > 0)
-      ) {
+    for (const key of [PANEL_GEOMETRY_FIELD.width, PANEL_GEOMETRY_FIELD.height, PANEL_GEOMETRY_FIELD.dockSpan] as const) {
+      if (layout[key] === null || (typeof layout[key] === "number" && Number.isFinite(layout[key]) && layout[key] > 0)) {
         panel.layout[key] = layout[key];
       }
     }
@@ -170,6 +177,7 @@ export function saveUi(state: MutableUiState, options: WorkbenchOptions): void {
     options.storage.setItem(
       `${UI_STORAGE_PREFIX}${options.storageKey}`,
       JSON.stringify({
+        themeId: state.themeId,
         // Compact mode is derived from the host width and recalculated on each mount.
         panels: Object.fromEntries(state.panels),
         panelOrder: state.panelOrder,

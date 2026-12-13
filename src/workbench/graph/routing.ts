@@ -4,9 +4,32 @@ import { GRAPH_CONNECTION_STYLE } from "./types.js";
 import { validatePoint } from "./routes/route-geometry.js";
 import { orthogonalRoute } from "./routes/orthogonal-route.js";
 import { curvedRoute } from "./routes/curved-route.js";
+import { rectangle } from "./routes/route-obstacles.js";
+import { captionSpace } from "./routes/route-output.js";
 export { ROUTE_OBSTACLE_CLEARANCE } from "./routes/route-settings.js";
 export { translateRoutedConnection } from "./routes/route-state.js";
 export type { RouteCubic, RouteObstacle, RouteOptions, RoutedConnection } from "./routes/route-types.js";
+
+/**
+ * Narrows the route's caption capacity when painted text needs more vertical clearance.
+ * @param route Route whose marker remains fixed.
+ * @param verticalExtent Largest distance from the marker to the caption's painted bounds.
+ * @param obstacles Measured world-space card bounds.
+ * @returns Available caption width in world units.
+ */
+export function measuredCaptionWidth(
+  route: RoutedConnection,
+  verticalExtent: number,
+  obstacles: readonly RouteObstacle[],
+): number {
+  const normalClearance = 24;
+  if (verticalExtent <= normalClearance || route.captionMaxWidth <= 0) {
+    return route.captionMaxWidth;
+  }
+
+  const width = captionSpace(route.midpoint, obstacles.map(rectangle), verticalExtent);
+  return Math.min(route.captionMaxWidth, width ?? 0);
+}
 
 /** Routes around measured cards with rightward output and leftward input portals.
  * @param start Exact output anchor in world coordinates.
