@@ -57,7 +57,8 @@ npm.cmd run pack
 
 This builds the library and writes a versioned tarball into `artifacts/packages/`. Package identity is `@flowgraph/editor`; the current package version is declared in `package.json`. The package is private and can be installed from its tarball. Registry publication is not configured.
 
-Built library files, the package manifest, README and reference docs belong in the distribution. Tests, examples, tools and reports stay outside it. Rebuild `dist/` from source; do not edit generated files.
+Built library files, the package manifest, README, changelog and reference docs belong in the distribution.
+Tests, examples, tools and reports stay outside it. Rebuild `dist/` from source; do not edit generated files.
 
 ## CI
 

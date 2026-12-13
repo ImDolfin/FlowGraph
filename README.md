@@ -1,5 +1,7 @@
 # FlowGraph
 
+Current version: **0.9.0**. See the [changelog](CHANGELOG.md) for release notes and import migration guidance.
+
 FlowGraph turns an application's schema into a visual graph editor. Browser and headless callers share the same graph commands, document history, inspector rules and generated-panel operations. The host supplies persistence, execution and live feedback.
 
 An `EditorSchema` describes node, block and connection definitions, fields, graph presentation, panels and named operations. An `EditorDocument` contains authored identities, values, positions and connections. Focused provider interfaces connect persistence, options, validation, actions and observations.
@@ -38,6 +40,29 @@ try {
 The session keeps graph edits in the document and live feedback outside its undo history. Its snapshots are deeply frozen and shared. Clone a snapshot before editing it outside a transaction. See [headless authoring](docs/editing.md#headless-authoring).
 
 See [generated panels](docs/panels.md), [inspectors](docs/inspectors.md), [graph editing](docs/graph.md), [mounting the workbench](docs/workbench.md), [local editing](docs/editing.md), [data contracts](docs/contracts.md) and [provider contracts](docs/providers.md) for usage and integration rules.
+
+## Compatibility and integration
+
+The package is private and distributed as a versioned tarball. `npm.cmd run pack` produces
+`artifacts/packages/flowgraph-editor-0.9.0.tgz`. Install that file in the consuming application:
+
+```powershell
+npm.cmd install <path-to-package>/flowgraph-editor-0.9.0.tgz
+```
+
+Use the four documented package entries above. The former `@flowgraph/editor/model` subpath has been removed;
+supported model APIs are available from the package root. The JSON wire format remains `1.0`, independently of
+the package version and application-owned schema or persistence revisions.
+
+- `parseContract` returns a raw JSON envelope. Validate document structure and schema references before treating
+  imported data as an `EditorDocument`; see [contract validation limits](docs/contracts.md#implemented-json-helpers).
+- Operation `ValueShape` declarations describe payloads. Integrations own payload validation, persistence,
+  transport and execution; see [providers](docs/providers.md).
+- The browser view has fixed zoom bounds of 0.45–1.8 and a finite set of grid sizes and list row counts.
+  See [graph navigation](docs/graph.md#gestures-and-commands) and
+  [workbench preferences](docs/workbench.md) for supported settings.
+
+See the [known issues](CHANGELOG.md#known-issues) for current editing limitations.
 
 ## Try the playground
 

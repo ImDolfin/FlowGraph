@@ -12,6 +12,42 @@
 - Edit source, configuration, and manifests. Keep generated files, downloaded tools, caches, browser binaries, and reports out of Git and production packages.
 - Keep user secrets, machine-specific paths, and local identifiers out of committed files.
 
+## Git Commit Conventions
+
+Follow the **Conventional Commits** specification for all commit messages:
+
+`<type>[optional scope]: <description>`
+
+### Allowed Types
+- `feat`: New user-facing feature (`MINOR` version bump)
+- `fix`: Bug fix (`PATCH` version bump)
+- `chore`: Routine maintenance, dependencies, or tooling with no behavior/test changes
+- `docs`: Documentation-only changes
+- `refactor`: Code restructuring with no behavior change
+- `test`: Adding or updating tests
+- `style`: Formatting, whitespace, or lint fixes with no logic change
+- `perf`: Performance improvements
+- `ci` / `build`: CI/CD pipeline or build configuration updates
+
+### Rules
+- Use imperative, lowercase descriptions without a trailing period (e.g., `feat(auth): add passkey login`).
+- Append `!` before `:` or include `BREAKING CHANGE:` in the footer for breaking changes (`MAJOR` version bump).
+- Keep commits atomic and focused on a single type of change.
+
+## Release maintenance
+
+- Keep `package.json` and both root version fields in `package-lock.json` synchronized.
+  Choose the next package version from the scope of the change; keep wire format versions separate.
+- Update `CHANGELOG.md` with the version, release date, user-visible changes and any migration guidance.
+  Describe existing behavior accurately; do not list review recommendations as implemented fixes.
+- Keep the README version, tarball example, package entries and integration limits aligned with the release.
+  Include `CHANGELOG.md` in the package allowlist and retain the installed-package boundary check.
+- Run `npm.cmd ci`, `npm.cmd run verify` and `npm.cmd run pack` before release handoff.
+  Check that the generated tarball version and contents match the manifest; report any blocked checks.
+- Keep detailed review reports and supplemental before/after comparisons outside the repository in a task-specific
+  folder under the session scratch directory or `%TEMP%/Codex/artifacts/FlowGraph/`.
+  Record confirmed issues, proposed fixes and verification separately from product contracts.
+
 ## Hexagonal source layout
 
 - Put schema, authored document and feedback data contracts in `src/contracts/`. Put pure editing rules in `src/model/`.
